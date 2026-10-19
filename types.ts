@@ -1,5 +1,4 @@
 
-// ... existing enums ...
 export enum LocationId {
   DORM = 'DORM',
   TOWER_HALL = 'TOWER_HALL',
@@ -8,7 +7,6 @@ export enum LocationId {
   GARDEN = 'GARDEN',
   WASTELAND = 'WASTELAND',
   CONFINEMENT = 'CONFINEMENT',
-  COMMISSARY = 'COMMISSARY',
   CORRIDOR = 'CORRIDOR',
   BLACK_MARKET = 'BLACK_MARKET',
   SEWER_OUTLET = 'SEWER_OUTLET',
@@ -57,7 +55,6 @@ export interface ThemeConfig {
 
 export enum CharacterId {
   NONE = 'NONE',
-// ... rest of the file stays same ...
   ALEX = 'ALEX', 
   SAMUEL = 'SAMUEL',
   ZERO = 'ZERO',

@@ -14,6 +14,9 @@
 //   A8  内容非空            三个主数据文件都非空
 //   A11 engine 硬编码一致   engine/ 源码里的内容 ID 字面量必须能在数据侧找到
 //   A13 家具行动可达        constants.ts 家具 actionIds ⊆ 宿舍 actions（warn 级）
+//   A14 enum ↔ JSON 差集    LocationId/CharacterId 与 locations/characters.json 双向比对：
+//                           enum 有 JSON 无 = error（运行期 undefined）；JSON 有 enum 无 =
+//                           warn（用户在编辑器里新增内容是正常高频动作，不卡构建）
 //
 // 用法：node scripts/check-content.mjs   （error>0 时 exit 1）
 // ============================================================
@@ -184,25 +187,64 @@ if (unlocks && typeof unlocks === 'object' && !Array.isArray(unlocks)) {
 // 扫描口径：engine/*.ts 中引号包裹的 snake_case 字符串（=== 比较、表键等硬编码的常见形态），
 // 加上一份「已冻结基线」清单（CODE-AUDIT-2026-10-19 附录 B 定案的未引号对象键）。
 const ENGINE_DIR = join(ROOT, 'engine');
-const ENGINE_INTERNAL = new Set([
-    // 字段名（字符串访问用）与枚举值/运算符/类型标记，均非内容 ID
-    'action', 'compatibility', 'current', 'gte', 'lte', 'narrative', 'number', 'object', 'system', 'type', 'zone',
-    // 存档信封的字段名与形态标记（engine/saveSchema.ts，第 2 批新增）——
-    // 它们是 JSON 属性访问用的键名，不是剧情/角色/行动 ID，改名不涉及内容数据
-    'bare', 'characters', 'check', 'data', 'envelope', 'kind', 'null', 'player', 'slots', 'string',
+// 豁免清单【按文件分派】。此前是一份全局 Set：为 saveSchema.ts 一个文件加的 10 个词
+// 对所有 engine/*.ts 一律放行 —— 将来 engine/actions.ts 里真出现硬编码的 'characters'
+// （哪怕当 flag 用），A11 也不会再报警，守卫自己失明了。
+// 每个词都必须能指出它在哪几个文件里出现，说不出来源的一律不放进来。
+const ENGINE_INTERNAL_COMMON = new Set([
+    // typeof 结果与通用类型标记：actions.ts / conditions.ts / saveSchema.ts 都在用
+    'number', 'object',
+    // 日志类型标记：actions.ts / tick.ts / travel.ts 都在用
+    'system',
 ]);
+const ENGINE_INTERNAL_BY_FILE = {
+    // 字段名（字符串访问用）与运算符，均非内容 ID
+    'actions.ts': new Set(['action', 'compatibility', 'type', 'zone']),
+    'conditions.ts': new Set(['current', 'gte', 'lte']),
+    'travel.ts': new Set(['narrative']),
+    // 存档信封的字段名与形态标记（第 2 批新增）—— 它们是 JSON 属性访问用的键名，
+    // 不是剧情/角色/行动 ID，改名不涉及内容数据
+    'saveSchema.ts': new Set(['bare', 'characters', 'check', 'data', 'envelope', 'kind', 'null', 'player', 'slots', 'string']),
+    // tick.ts / eventEngine.ts / time.ts / unlocks.ts 只需 COMMON
+};
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
-const KNOWN_ENGINE_ACTION_REFS = ['rest_on_sofa']; // ACTION_COOLDOWNS 表键
+// F9 / 附录 A 定案的完整 8 个 —— 其中任何一个在 locations.json 里被改名或删除，
+// npm test 立刻红（扩基线前只有 1 个，其余 7 个是零报错静默失效）
+const KNOWN_ENGINE_ACTION_REFS = [
+    'deep_sleep', 'rest_on_sofa', 'take_shower', 'process_files',
+    'check_mirror', 'view_collection', 'invite_samuel_dorm', 'meet_dealer',
+]; // ACTION_COOLDOWNS 表键等
 const KNOWN_ENGINE_FLAGS = ['trade_inhibitor_started']; // 已知债务：第三批数据化
 const engineFiles = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts'));
-for (const f of engineFiles) {
+const engineScan = engineFiles.map((f) => {
     const src = readFileSync(join(ENGINE_DIR, f), 'utf8');
     const found = new Set();
     for (const m of src.matchAll(/['"]([a-z][a-z0-9_]{2,})['"]/g)) found.add(m[1]);
+    return { f, found };
+});
+for (const { f, found } of engineScan) {
+    const allow = new Set([...ENGINE_INTERNAL_COMMON, ...(ENGINE_INTERNAL_BY_FILE[f] || [])]);
     for (const s of found) {
-        if (ENGINE_INTERNAL.has(s)) continue;
+        if (allow.has(s)) continue;
         if (actionIds.has(s) || eventIds.has(s) || locIds.has(s) || charIds.has(s) || PLAYER_STATS.has(s) || CHAR_STATS.has(s) || flagNames.has(s)) continue;
         err('A11', `engine/${f}`, `字符串「${s}」疑似新的硬编码内容 ID（不在任何数据文件里）——若它被当作 id/flag 使用，改名后将静默失效`);
+    }
+}
+// 防豁免腐败（守卫的守卫）：豁免清单自己也会烂。
+//   ① 文件专属清单里的词若在该文件里根本没出现 → 这条豁免过期了，留着就是给将来的
+//      同名硬编码 ID 开后门。
+//   ② COMMON 里的词若只剩一个文件在用 → 它已经不「common」了，应下沉到单文件清单。
+for (const { f, found } of engineScan) {
+    for (const w of ENGINE_INTERNAL_BY_FILE[f] || []) {
+        if (!found.has(w)) {
+            warn('A11', `engine/${f}`, `豁免词「${w}」在该文件里已不再出现——这条豁免过期了，请从 ENGINE_INTERNAL_BY_FILE 里删掉`);
+        }
+    }
+}
+for (const w of ENGINE_INTERNAL_COMMON) {
+    const users = engineScan.filter((s) => s.found.has(w)).map((s) => s.f);
+    if (users.length < 2) {
+        warn('A11', 'ENGINE_INTERNAL_COMMON', `「${w}」只在 ${users.join('/') || '（无）'} 里出现——已不够「通用」，请下沉到 ENGINE_INTERNAL_BY_FILE 对应文件`);
     }
 }
 // 已冻结基线清单逐一验证
@@ -212,6 +254,60 @@ for (const id of KNOWN_ENGINE_ACTION_REFS) {
 for (const flag of KNOWN_ENGINE_FLAGS) {
     if (!flagNames.has(flag)) {
         warn('A11', 'engine/actions.ts', `「${flag}」是 engine 写死的 flag（数据侧无登记，已知债务·第三批数据化）`);
+    }
+}
+
+// ---------- A14 enum ↔ JSON 双向差集 ----------
+// types.ts 的 LocationId / CharacterId 与 content/data/*.json 是双源真相，已经漂移过
+// 一次（COMMISSARY）。致命方向是「删」：删掉 JSON 里的条目后，代码里 LocationId.X 照常
+// 编译通过、运行期拿到 undefined —— content/validateContent.ts 里的 as unknown as X[]
+// 双重强转让这类漂移永远零报错，所以只能在这里拿源码正则兜住。
+//
+// 方向分级（用户是代码小白，判据要贴着他的日常动作）：
+//   enum 有 / JSON 无 → error：真漂移，运行期 undefined，必须立刻修
+//   JSON 有 / enum 无 → warn：他在编辑器里新增内容是高频正常动作，绝不能卡构建
+//                       （设成 error 只会让人把整条断言关掉，那是更坏的结果）
+const a14Stats = [];
+{
+    const typesSrc = readFileSync(join(ROOT, 'types.ts'), 'utf8');
+    /** 从 types.ts 源码里解析一个 enum 的「成员名 → 值」表 */
+    const parseEnum = (enumName) => {
+        const head = typesSrc.indexOf(`export enum ${enumName} {`);
+        if (head < 0) return null;
+        const bodyStart = typesSrc.indexOf('{', head) + 1;
+        let depth = 1, i = bodyStart;
+        while (i < typesSrc.length && depth > 0) {
+            const c = typesSrc[i];
+            if (c === '{') depth++; else if (c === '}') depth--;
+            i++;
+        }
+        const body = typesSrc.slice(bodyStart, i - 1);
+        return new Map([...body.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*'([^']+)'/g)].map((m) => [m[2], m[1]]));
+    };
+    // 哨兵值：按设计就不该出现在数据文件里（NONE = 世界线/无角色事件），不参与差集。
+    // 注意这不是「把 error 降级成 warn」——其它任何成员缺失照样是 error。
+    const ENUM_SENTINELS = { 'CharacterId': new Set(['NONE']) };
+    const pairs = [
+        { name: 'LocationId', jsonName: 'locations.json', jsonIds: locIds },
+        { name: 'CharacterId', jsonName: 'characters.json', jsonIds: charIds },
+    ];
+    for (const p of pairs) {
+        const enumMembers = parseEnum(p.name);
+        if (enumMembers === null) {
+            err('A14', 'types.ts', `找不到 enum ${p.name}（源码结构变了？）——本条断言已失效，请修解析`);
+            continue;
+        }
+        const sentinel = ENUM_SENTINELS[p.name] || new Set();
+        const enumVals = [...enumMembers.keys()];
+        const missingInJson = enumVals.filter((v) => !sentinel.has(v) && !p.jsonIds.has(v));
+        const missingInEnum = [...p.jsonIds].filter((v) => !enumMembers.has(v));
+        for (const v of missingInJson) {
+            err('A14', `types.ts ${p.name}`, `enum 成员 ${p.name}.${enumMembers.get(v)} = '${v}' 在 ${p.jsonName} 里没有对应条目——代码引用它会拿到 undefined（是不是刚删了内容却忘了删枚举？）`);
+        }
+        for (const v of missingInEnum) {
+            warn('A14', p.jsonName, `数据里有「${v}」但 types.ts 的 ${p.name} 枚举里没有——编辑器新增内容属正常动作，把成员补进 types.ts 即可（不阻断构建）`);
+        }
+        a14Stats.push(`${p.name}：enum ${enumVals.length}${sentinel.size > 0 ? `（含 ${sentinel.size} 哨兵）` : ''} ↔ JSON ${p.jsonIds.size}，缺于 JSON ${missingInJson.length} / 缺于 enum ${missingInEnum.length}`);
     }
 }
 
@@ -235,6 +331,7 @@ try {
 // ---------- 汇总 ----------
 console.log('===== 内容数据体检 (check-content) =====');
 console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / ${locIds.size} 地点 / ${actionIds.size} 行动 / ${flagNames.size} flag`);
+if (a14Stats.length > 0) console.log(`A14 枚举对齐：${a14Stats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);
