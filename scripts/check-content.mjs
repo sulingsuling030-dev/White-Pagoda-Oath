@@ -19,6 +19,8 @@
 //                           warn（用户在编辑器里新增内容是正常高频动作，不卡构建）
 //   A15 初始状态装配         App.tsx / editor/sandbox.ts 必须走 buildInitialState(，
 //                           且不得再出现整份初始状态字面量（H14 的持久化护栏）
+//   A16 行动 special         locations.json 的 special：值不在白名单 = error；
+//                           值合法但 engine 里搜不到 = warn（数据已就位、引擎待兑现）
 //
 // 用法：node scripts/check-content.mjs   （error>0 时 exit 1）
 // ============================================================
@@ -354,6 +356,57 @@ const a15Stats = [];
     }
 }
 
+// ---------- A16 行动 special：取值合法 + 与 engine 实现对齐 ----------
+// special 是「数据先就位、引擎后实现」的标记：locations.json 里写了，engine 里可能
+// 还没有对应逻辑。两个方向的严重性完全不同，必须分级（判据同 A14）：
+//   值不在白名单 → error：手改/编辑器写错了，运行期要么走错分支要么静默无效果，必须立刻修
+//   值合法但 engine 里搜不到 → warn：数据已就位、引擎尚未实现，是「待兑现」不是「坏了」
+// 设成同级最后一定会被当噪音整条关掉。
+//
+// 白名单写死字面量（不从模块 import），另加一条「守卫的守卫」：拿 types.ts 里解析出的
+// ACTION_SPECIALS 跟它比对，两边不一致立刻报错 —— 否则将来 types.ts 加了第 8 个值、
+// 这里还守着旧的 7 个，合法数据会被误判成非法（这正是 A11 那条豁免清单踩过的坑）。
+const a16Stats = [];
+{
+    const ACTION_SPECIALS_LITERAL = [
+        'DEEP_SLEEP', 'RESTORE_CLEANLINESS', 'CLEAR_UNREAD_MAIL', 'CYCLE_SCENT',
+        'VIEW_COLLECTION', 'INVITE_NPC_TO_DORM', 'GRANT_ITEM',
+    ];
+    const typesSrc = readFileSync(join(ROOT, 'types.ts'), 'utf8');
+    const decl = typesSrc.match(/export const ACTION_SPECIALS\s*=\s*\[([\s\S]*?)\]/);
+    const declared = decl ? [...decl[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+    if (declared === null) {
+        err('A16', 'types.ts', '解析不到 ACTION_SPECIALS（源码结构变了？）——本条断言已失效，请修解析');
+    } else {
+        const onlyHere = ACTION_SPECIALS_LITERAL.filter((v) => !declared.includes(v));
+        const onlyTypes = declared.filter((v) => !ACTION_SPECIALS_LITERAL.includes(v));
+        if (onlyHere.length > 0 || onlyTypes.length > 0) {
+            err('A16', 'types.ts', `ACTION_SPECIALS 与本断言写死的白名单不一致（仅本文件有：${onlyHere.join('/') || '无'}；仅 types.ts 有：${onlyTypes.join('/') || '无'}）——两处必须同步改`);
+        }
+    }
+    const engineSrc = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts'))
+        .map((f) => readFileSync(join(ENGINE_DIR, f), 'utf8')).join('\n');
+    const used = [];
+    for (const l of (Array.isArray(locations) ? locations : [])) {
+        if (!l || typeof l !== 'object') continue;
+        for (const a of (Array.isArray(l.actions) ? l.actions : [])) {
+            if (!a || typeof a !== 'object' || a.special === undefined) continue;
+            const v = a.special;
+            used.push(v);
+            const at = `locations ${l.id || '?'} 行动 ${a.id || '?'}`;
+            if (typeof v !== 'string' || !ACTION_SPECIALS_LITERAL.includes(v)) {
+                err('A16', at, `special「${String(v)}」不在允许的取值内（合法值：${ACTION_SPECIALS_LITERAL.join(' / ')}）——保存时会被剔除，行动退化成普通行动`);
+                continue;
+            }
+            if (!engineSrc.includes(v)) {
+                warn('A16', at, `special「${v}」数据侧已就位，但 engine/ 里搜不到这个字面量——引擎尚未实现，属「待兑现」不是错误`);
+            }
+        }
+    }
+    const uniq = [...new Set(used)];
+    a16Stats.push(`special 使用 ${used.length} 处（${uniq.length} 种）${uniq.length > 0 ? '：' + uniq.join(' / ') : ''}`);
+}
+
 // ---------- A13 家具行动可达（warn 级：沙发死链待设计终审） ----------
 try {
     const constantsSrc = readFileSync(join(ROOT, 'constants.ts'), 'utf8');
@@ -376,6 +429,7 @@ console.log('===== 内容数据体检 (check-content) =====');
 console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / ${locIds.size} 地点 / ${actionIds.size} 行动 / ${flagNames.size} flag`);
 if (a14Stats.length > 0) console.log(`A14 枚举对齐：${a14Stats.join('；')}`);
 if (a15Stats.length > 0) console.log(`A15 初始状态装配：${a15Stats.join('；')}`);
+if (a16Stats.length > 0) console.log(`A16 行动 special：${a16Stats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);

@@ -229,6 +229,27 @@ export interface ActionCondition {
   value: number | boolean;
 }
 
+// 行动的「特殊效果」标记。
+// 写法刻意与 CharacterClass / Affiliation 一致（常量 + 字面量联合，不用 enum）：
+// 本轮只做数据侧就位、engine 一个字都不改，标记值要能由 JSON 直接给出。
+//
+// 【为什么现在加】原本判为「以后做」，但升级信号（用户开始在编辑器里自己改 actions）
+// 已命中 —— 先让数据契约就位，等 engine 真正实现时再逐个兑现。
+// 【为什么只有这 7 个】rest_on_sofa 不是 special，它只有冷却，走 cooldownHours。
+// 【为什么没有 npcId / grantItem / setFlags】INVITE_NPC_TO_DORM / GRANT_ITEM 各只用一次，
+// 参数形态未定型；现在加三个没人读的字段 = 在数据契约里埋一个「看起来支持、实际不生效」
+// 的假开关，那正是前两批全力堵的静默失效。等真的要实现了再一起加。
+export const ACTION_SPECIALS = [
+  'DEEP_SLEEP',
+  'RESTORE_CLEANLINESS',
+  'CLEAR_UNREAD_MAIL',
+  'CYCLE_SCENT',
+  'VIEW_COLLECTION',
+  'INVITE_NPC_TO_DORM',
+  'GRANT_ITEM',
+] as const;
+export type ActionSpecial = typeof ACTION_SPECIALS[number];
+
 export interface LocationAction {
   id: string;
   label: string;
@@ -239,6 +260,10 @@ export interface LocationAction {
   resultLog: string; 
   condition?: ActionCondition;
   disabledText?: string;
+  /** 特殊效果标记；值必须在 ACTION_SPECIALS 内，非法值会被 validateContent 剔除（降级为普通行动） */
+  special?: ActionSpecial;
+  /** 冷却小时数（如 rest_on_sofa 的 3 小时）；非数字会被剔除 */
+  cooldownHours?: number;
 }
 
 export interface GameLocation {

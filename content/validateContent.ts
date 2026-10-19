@@ -16,6 +16,8 @@
 // ============================================================
 
 import type { GameEvent, Character, GameLocation, EventConditions } from '../types';
+import { ACTION_SPECIALS } from '../types';
+import type { ActionSpecial } from '../types';
 import type { UnlockRule } from './progress';
 
 export interface DataIssue {
@@ -32,6 +34,10 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
+/** 行动 special 的取值守卫：值来自 JSON，必须运行时校验 */
+const isActionSpecial = (v: unknown): v is ActionSpecial =>
+    isStr(v) && (ACTION_SPECIALS as readonly string[]).includes(v);
 
 const TRIGGER_TYPES = new Set(['ACTION', 'THRESHOLD', 'ENTER']);
 const COMPARISONS = new Set(['gte', 'lte', 'gt', 'lt', 'eq']);
@@ -155,6 +161,14 @@ export function validateLocations(raw: unknown): DataIssue[] {
                 if (!isStr(a.label)) issues.push({ level: 'warn', at: aat, text: '行动缺少 label' });
                 if (a.staminaCost !== undefined && !isNum(a.staminaCost)) issues.push({ level: 'warn', at: aat, text: 'staminaCost 不是数字' });
                 if (a.condition !== undefined) validateConditions(a.condition, `${aat} condition`, issues);
+                // special 是「数据先就位、引擎后实现」的标记：值不在白名单 → 降级为普通行动
+                // （剔除该字段、行动本身保留），而不是把整条行动丢掉。
+                if (a.special !== undefined && !isActionSpecial(a.special)) {
+                    issues.push({ level: 'warn', at: aat, text: `special「${String(a.special)}」不在允许的取值内——已按普通行动处理（该字段被剔除）` });
+                }
+                if (a.cooldownHours !== undefined && !isNum(a.cooldownHours)) {
+                    issues.push({ level: 'warn', at: aat, text: 'cooldownHours 不是数字——该字段被剔除' });
+                }
             });
         }
     });
@@ -165,7 +179,21 @@ export function sanitizeLocations(raw: unknown): unknown[] {
     if (!Array.isArray(raw)) return [];
     return raw
         .filter((l): l is Record<string, unknown> => isObj(l) && isStr(l.id) && !!l.id.trim() && isStr(l.name))
-        .map(l => (Array.isArray(l.actions) ? l : { ...l, actions: [] }));
+        .map(l => {
+            const actions = (Array.isArray(l.actions) ? l.actions : []).map(a => {
+                // 只剔除「值非法」的那一个字段，行动本身与其余未建模字段一律保留
+                // （这里绝不能按字段白名单重建对象，否则 JSON 里编辑器没有建模的
+                //  字段会在保存时被静默抹掉）
+                if (!isObj(a)) return a;
+                if ((a.special === undefined || isActionSpecial(a.special))
+                    && (a.cooldownHours === undefined || isNum(a.cooldownHours))) return a;
+                const next: Record<string, unknown> = { ...a };
+                if (a.special !== undefined && !isActionSpecial(a.special)) delete next.special;
+                if (a.cooldownHours !== undefined && !isNum(a.cooldownHours)) delete next.cooldownHours;
+                return next;
+            });
+            return { ...l, actions };
+        });
 }
 
 // ---------------------------------------------------------------
