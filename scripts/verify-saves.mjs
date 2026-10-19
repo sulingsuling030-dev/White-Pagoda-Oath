@@ -22,6 +22,7 @@ import {
     SAVE_VERSION, canonicalJson, fnv1a32, fingerprintOfJsonText,
     validateImportedSave, reconcileCharacters, buildSaveFile,
     parseSaveBank, serializeSaveBank, SAVE_SLOT_COUNT,
+    SAVE_TOP_LEVEL_KEYS, deepMergePlain,
 } from '../engine/saveSchema.ts';
 
 let pass = 0, fail = 0;
@@ -165,6 +166,61 @@ ok('导出含 exportedAt ISO', typeof file.exportedAt === 'string' && !Number.is
 ok('导出含 check', /^[0-9a-f]{8}$/.test(file.check));
 ok('导出含 playerName/day/summary', file.playerName === '向导A' && file.day === 3 && file.summary === 'Day 3');
 ok('导出 check 能通过 round-trip 校验', validateImportedSave(file).checkMatched === true);
+
+console.log('\n--- 6. D3 未知顶层字段剥离 ---');
+// 锚定：白名单长度写死 19 —— 它决定了「哪些字段会被写回 localStorage」，
+// 多一个少一个都是静默丢/脏数据，必须盯着（不能跟随实现长度）
+ok('SAVE_TOP_LEVEL_KEYS 长度锚定 = 19（GameState 顶层键白名单，增删字段须连本断言一起改）',
+    SAVE_TOP_LEVEL_KEYS.length === 19, '实际 = ' + SAVE_TOP_LEVEL_KEYS.length);
+for (const key of ['player', 'characters', 'flags', 'completedEventIds', 'logHistory']) {
+    ok('白名单含「' + key + '」', SAVE_TOP_LEVEL_KEYS.includes(key));
+}
+ok('白名单无重复键', new Set(SAVE_TOP_LEVEL_KEYS).size === SAVE_TOP_LEVEL_KEYS.length);
+
+// 阳性对照：一份「当前版本完整存档」round-trip 后必须一个字段都不丢
+const fullState = { ...mkState() };
+for (const key of SAVE_TOP_LEVEL_KEYS) if (!(key in fullState)) fullState[key] = null;
+const fullKeysBefore = Object.keys(fullState).sort().join(',');
+const rFull = validateImportedSave(fullState);
+ok('完整存档：剥离数 = 0（不能误伤正常存档）',
+    rFull.ok === true && rFull.droppedKeys.length === 0,
+    rFull.ok ? JSON.stringify(rFull.droppedKeys) : String(rFull));
+ok('完整存档：白名单 19 个键一个都不少',
+    rFull.ok === true && SAVE_TOP_LEVEL_KEYS.every(k => k in rFull.data));
+ok('完整存档：键集合与输入完全一致',
+    rFull.ok === true && Object.keys(rFull.data).sort().join(',') === fullKeysBefore);
+
+// 负例：未知字段必须被剥离，且要如实告诉用户丢了什么
+const junkState = { ...mkState(), zzzJunk: 1, anotherJunk: 'x' };
+const rJunk = validateImportedSave(junkState);
+ok('未知字段被剥离（zzzJunk / anotherJunk 不在结果里）',
+    rJunk.ok === true && !('zzzJunk' in rJunk.data) && !('anotherJunk' in rJunk.data));
+ok('droppedKeys 如实上报被丢的键名',
+    rJunk.ok === true && rJunk.droppedKeys.includes('zzzJunk') && rJunk.droppedKeys.includes('anotherJunk'),
+    rJunk.ok ? JSON.stringify(rJunk.droppedKeys) : '');
+ok('warn 里有「N 个不认识的字段已忽略」且点名',
+    rJunk.ok === true && rJunk.warn.some(w => w.includes('不认识的字段已忽略') && w.includes('zzzJunk')),
+    rJunk.ok ? JSON.stringify(rJunk.warn) : '');
+const junkEnv = { kind: 'WT_SAVE', v: SAVE_VERSION, data: { ...mkState(), zzzJunk: 1 } };
+junkEnv.check = fingerprintOfJsonText(JSON.stringify(junkEnv.data)).fp;
+const rJunkEnv = validateImportedSave(junkEnv);
+ok('信封形态同样剥离未知字段', rJunkEnv.ok === true && !('zzzJunk' in rJunkEnv.data) && rJunkEnv.droppedKeys.includes('zzzJunk'));
+
+console.log('\n--- 7. D6 角色深合并（嵌套对象不再被整体覆盖）---');
+const baseChar = { id: 'A', name: 'base', shield: 1, profile: { age: 20, tag: 'base-tag' }, tags: [1, 2, 3] };
+const rec2 = reconcileCharacters({ A: baseChar }, { A: { id: 'A', name: 'saved', profile: { age: 33 } } });
+ok('顶层：老档值覆盖（name=saved）', rec2.merged.A.name === 'saved');
+ok('顶层：基准新字段补上（shield=1）', rec2.merged.A.shield === 1);
+ok('嵌套对象：老档值覆盖（profile.age=33）', rec2.merged.A.profile.age === 33);
+ok('嵌套对象：基准新增子字段保留（profile.tag=base-tag）', rec2.merged.A.profile.tag === 'base-tag');
+const rec3 = reconcileCharacters({ A: { ...baseChar, tags: [1, 2, 3] } }, { A: { id: 'A', tags: [9] } });
+ok('数组整体替换，不逐元素合并（tags=[9]）', JSON.stringify(rec3.merged.A.tags) === '[9]',
+    JSON.stringify(rec3.merged.A.tags));
+ok('deepMergePlain：两边非对象 → 取 saved', deepMergePlain(1, 2) === 2);
+ok('deepMergePlain：saved 是数组 → 整体替换', JSON.stringify(deepMergePlain({ a: 1 }, [7, 8])) === '[7,8]');
+ok('deepMergePlain：saved 的 undefined 不冲掉 base', deepMergePlain({ a: 1 }, { a: undefined }).a === 1);
+ok('deepMergePlain：base 有、saved 无的键保留', deepMergePlain({ a: 1, b: 2 }, { a: 9 }).b === 2);
+ok('deepMergePlain：三层也合并', deepMergePlain({ x: { y: { z: 1, w: 2 } } }, { x: { y: { z: 9 } } }).x.y.w === 2);
 
 console.log(`\n===== verify-saves 结果：${pass} 通过 / ${fail} 失败 =====`);
 if (fail > 0) {

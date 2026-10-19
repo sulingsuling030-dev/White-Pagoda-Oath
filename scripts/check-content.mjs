@@ -204,7 +204,12 @@ const ENGINE_INTERNAL_BY_FILE = {
     'travel.ts': new Set(['narrative']),
     // 存档信封的字段名与形态标记（第 2 批新增）—— 它们是 JSON 属性访问用的键名，
     // 不是剧情/角色/行动 ID，改名不涉及内容数据
-    'saveSchema.ts': new Set(['bare', 'characters', 'check', 'data', 'envelope', 'kind', 'null', 'player', 'slots', 'string']),
+    // weather / conversations / furniture / flags：SAVE_TOP_LEVEL_KEYS（D3 白名单）里的
+    // GameState 顶层字段名，同样是键名不是内容 ID（camelCase 的那几个不入正则，无需列）
+    'saveSchema.ts': new Set([
+        'bare', 'characters', 'check', 'data', 'envelope', 'kind', 'null', 'player', 'slots', 'string',
+        'weather', 'conversations', 'furniture', 'flags',
+    ]),
     // tick.ts / eventEngine.ts / time.ts / unlocks.ts 只需 COMMON
 };
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）

@@ -187,15 +187,37 @@ export const buildSaveFile = (slot: SaveSlotMeta, now = Date.now()): string => {
 export type ImportedShape = 'envelope' | 'bare' | 'legacy-bank';
 
 export type ImportResult =
-    | { ok: true; data: GameState; shape: ImportedShape; checkMatched: boolean | null; warn: string[] }
+    | { ok: true; data: GameState; shape: ImportedShape; checkMatched: boolean | null; warn: string[]; droppedKeys: string[] }
     | { ok: false; reason: string; hard: boolean };
+
+/** 未知顶层字段被剥掉时给用户的提示（没有丢弃就不提示） */
+const droppedWarn = (keys: string[]): string | null =>
+    keys.length === 0 ? null : `存档里有 ${keys.length} 个不认识的字段已忽略：${keys.join('、')}`;
 
 // 注意：本项目未开启 strict，布尔字面量判别式不会被收窄，
 // 所以下面一律写 x.ok === false 而不是 !x.ok —— 后者 tsc 不认，
 // 会报 Property reason does not exist。这是 fsStore 里已有约定的延伸。
 
-/** 三种形态都落到这一步：确认它至少是个能用的 GameState */
-const normalizeState = (data: unknown): { ok: true; data: GameState } | { ok: false; reason: string } => {
+// ---------------------------------------------------------------
+// D3 · 顶层字段白名单
+//
+// 为什么写死字面量、不从 INITIAL_GAME_STATE 派生：
+//   派生的白名单会跟着「当前版本有哪些字段」走，于是「删字段」和「白名单」互相掩盖 ——
+//   删掉一个字段后，白名单也跟着少一个，老存档里那份数据被静默丢掉且无人知晓。
+//   写死之后，删字段的人必须显式改这里，改的时候就会想一遍「老档里的值要不要留」。
+// 白名单必须与 GameState 顶层键一一对应（当前 19 个），漏一个就会静默丢玩家数据。
+// ---------------------------------------------------------------
+export const SAVE_TOP_LEVEL_KEYS = [
+    'currentScreen', 'player', 'characters', 'currentHour', 'currentLocationId',
+    'logHistory', 'weather', 'conversations', 'chatStates', 'activeMissionId',
+    'actionCooldowns', 'hasUnreadMail', 'playerPosition', 'furniture',
+    'npcInDorm', 'npcPosition', 'npcTargetFurnitureId', 'flags', 'completedEventIds',
+] as const;
+
+/** 三种形态都落到这一步：确认它至少是个能用的 GameState，并按白名单剥掉未知顶层字段 */
+const normalizeState = (
+    data: unknown,
+): { ok: true; data: GameState; droppedKeys: string[] } | { ok: false; reason: string } => {
     if (!isPlainObject(data)) {
         return { ok: false, reason: '存档内容为空或不是对象（缺少玩家与角色数据）' };
     }
@@ -205,9 +227,19 @@ const normalizeState = (data: unknown): { ok: true; data: GameState } | { ok: fa
     if (!isPlainObject(data['characters'])) {
         return { ok: false, reason: '存档的 characters 字段不是角色表（应为按 id 索引的对象）' };
     }
-    const normalized = { ...data } as unknown as GameState;
+
+    // D3：只保留白名单内的顶层键，其余丢弃（不回写进 localStorage，避免脏字段一代代传下去）
+    const allowed = new Set<string>(SAVE_TOP_LEVEL_KEYS);
+    const picked: Record<string, unknown> = {};
+    const droppedKeys: string[] = [];
+    for (const key of Object.keys(data)) {
+        if (allowed.has(key)) picked[key] = data[key];
+        else droppedKeys.push(key);
+    }
+
+    const normalized = picked as unknown as GameState;
     if (!Array.isArray(normalized.logHistory)) normalized.logHistory = [];
-    return { ok: true, data: normalized };
+    return { ok: true, data: normalized, droppedKeys };
 };
 
 /** 从旧 v1「整份 localStorage」里挑最后一个还能用的槽位 */
@@ -217,9 +249,12 @@ const pickLegacySlot = (list: unknown[]): ImportResult => {
         if (!slot) continue;
         const norm = normalizeState(slot.data);
         if (norm.ok === false) continue;
+        const warn = ['这是旧版存档格式（整份槽位表），已自动取最后一个可用槽位'];
+        const dw = droppedWarn(norm.droppedKeys);
+        if (dw) warn.push(dw);
         return {
             ok: true, data: norm.data, shape: 'legacy-bank', checkMatched: null,
-            warn: ['这是旧版存档格式（整份槽位表），已自动取最后一个可用槽位'],
+            warn, droppedKeys: norm.droppedKeys,
         };
     }
     return { ok: false, hard: true, reason: '文件里没有任何可用的存档槽位（可能已全部损坏）' };
@@ -269,15 +304,20 @@ export const validateImportedSave = (parsed: unknown): ImportResult => {
             if (!checkMatched) warn.push('校验值不匹配（可能被手改过），已按内容导入');
         }
         if (v !== SAVE_VERSION) warn.push(`存档版本为 v${v}，已按 v${SAVE_VERSION} 的兼容方式载入`);
-        return { ok: true, data: norm.data, shape: 'envelope', checkMatched, warn };
+        const envDw = droppedWarn(norm.droppedKeys);
+        if (envDw) warn.push(envDw);
+        return { ok: true, data: norm.data, shape: 'envelope', checkMatched, warn, droppedKeys: norm.droppedKeys };
     }
 
     // 裸 GameState（编辑器「测试沙盒」导出的就是这种）
     const bare = normalizeState(obj);
     if (bare.ok === false) return { ok: false, hard: true, reason: bare.reason };
+    const warn = ['这是裸 GameState（编辑器沙盒导出格式），已直接载入'];
+    const bareDw = droppedWarn(bare.droppedKeys);
+    if (bareDw) warn.push(bareDw);
     return {
         ok: true, data: bare.data, shape: 'bare', checkMatched: null,
-        warn: ['这是裸 GameState（编辑器沙盒导出格式），已直接载入'],
+        warn, droppedKeys: bare.droppedKeys,
     };
 };
 
@@ -296,6 +336,29 @@ export interface ReconcileResult {
     extraIds: string[];
 }
 
+/**
+ * 合并两个值（D6）：普通对象递归往下合并，数组 / 原始值 / null 整体取 saved。
+ *
+ * 为什么只深合并「普通对象」而不碰数组：
+ *   数组逐元素合并会串味（老档 3 条 + 新版 2 条 → 拼出 5 条或错位覆盖），
+ *   而对象才是「新版加了子字段、老档没这个子字段」这种真实丢数据的场景。
+ *   所以：对象取并集（saved 覆盖、base 补缺），数组整体替换。
+ */
+export const deepMergePlain = (base: unknown, saved: unknown): unknown => {
+    // 只有两边都是普通对象才递归；否则（含数组、null、原始值）整体取 saved
+    if (!isPlainObject(base) || !isPlainObject(saved)) return saved;
+    const b = base as Record<string, unknown>;
+    const s = saved as Record<string, unknown>;
+    const out: Record<string, unknown> = { ...b };
+    for (const key of Object.keys(s)) {
+        const sv = s[key];
+        // 老档里显式写 undefined 不算「有值」，不能把 base 的缺省值冲掉
+        if (sv === undefined) continue;
+        out[key] = Object.prototype.hasOwnProperty.call(b, key) ? deepMergePlain(b[key], sv) : sv;
+    }
+    return out;
+};
+
 export const reconcileCharacters = (
     base: Record<CharacterId, Character>,
     saved: unknown,
@@ -309,8 +372,10 @@ export const reconcileCharacters = (
         const baseChar = base[key];
         const savedChar = savedObj ? savedObj[key as string] : undefined;
         if (isPlainObject(savedChar)) {
-            // 逐字段浅合并：新字段有缺省、旧数值不丢
-            merged[key] = { ...baseChar, ...(savedChar as unknown as Character) };
+            // D6：顶层字段浅合并 + 嵌套普通对象再合并一层（数组整体替换）。
+            // 原来是 {...base, ...saved} 的纯浅合并 —— 老档里带着的旧版嵌套对象会把
+            // 基准里新加的子字段（profile/compatibility/quantumBeast 之类）整个冲掉。
+            merged[key] = deepMergePlain(baseChar, savedChar) as Character;
         } else {
             merged[key] = baseChar;
             addedIds.push(key as string);
