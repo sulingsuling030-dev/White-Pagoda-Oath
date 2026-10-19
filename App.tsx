@@ -27,6 +27,7 @@ import { applyTravel } from './engine/travel';
 import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
 import { reconcileCharacters } from './engine/saveSchema';
+import { buildInitialState } from './engine/initialState';
 import { getLockedCharacterIds, getLockedLocations, isCharacterUnlocked } from './engine/unlocks';
 import { resetAllEvents, setAllEvents } from './content/eventRegistry';
 import {
@@ -101,27 +102,12 @@ const RetroCornerDecors = () => (
     </>
 );
 
-export const INITIAL_GAME_STATE: GameState = {
-    currentScreen: 'MAP',
+// 共享默认值在 engine/initialState.ts（editor/sandbox.ts 的沙盒预览也用它）——
+// 这里只覆盖真实开局特有的两份数据：玩家与角色表。
+export const INITIAL_GAME_STATE: GameState = buildInitialState({
     player: INITIAL_PLAYER,
     characters: INITIAL_CHARACTERS,
-    currentHour: 8,
-    currentLocationId: null,
-    logHistory: [],
-    weather: WeatherType.SUNNY,
-    conversations: {},
-    chatStates: {},
-    activeMissionId: null,
-    actionCooldowns: {},
-    hasUnreadMail: false,
-    playerPosition: { x: 150, y: 150 },
-    furniture: INITIAL_FURNITURE,
-    npcInDorm: null,
-    npcPosition: null,
-    npcTargetFurnitureId: null,
-    flags: {},
-    completedEventIds: [],
-};
+});
 
 // --- MAIN APP COMPONENT CONTENT ---
 const AppContent = () => {

@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { INITIAL_PLAYER, INITIAL_FURNITURE } from '../constants';
 import { evalEventConditions, evalStatCondition, getStatValue } from '../engine/conditions';
+import { buildInitialState } from '../engine/initialState';
 import { UnlockData, statLabel, COMPARISONS } from './model';
 import { UnlockRule } from '../content/progress';
 
@@ -93,27 +94,15 @@ export const buildGameState = (
         }
     }
 
-    return {
-        currentScreen: 'MAP',
+    // 共享默认值走 engine/initialState.ts（与真实开局同源），
+    // 只有这 4 个字段用沙盒自己的值覆盖 —— 别改成直接用 INITIAL_GAME_STATE，
+    // 那会把沙盒面板调过的数值盖掉。
+    return buildInitialState({
         player,
         characters: roster,
-        currentHour: 8,
-        currentLocationId: null,
-        logHistory: [],
-        weather: WeatherType.SUNNY,
-        conversations: {},
-        chatStates: {},
-        activeMissionId: null,
-        actionCooldowns: {},
-        hasUnreadMail: false,
-        playerPosition: { x: 150, y: 150 },
-        furniture: INITIAL_FURNITURE,
-        npcInDorm: null,
-        npcPosition: null,
-        npcTargetFurnitureId: null,
         flags: { ...sandbox.flags },
         completedEventIds: [...sandbox.completedEventIds],
-    };
+    });
 };
 
 // ---------------------------------------------------------------

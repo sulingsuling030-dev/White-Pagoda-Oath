@@ -7,7 +7,7 @@ import { LOCATIONS } from '../constants';
 import { formatTimeStr, advanceTime } from './time';
 import { getTravelWeatherMod, getEntryWeatherMod, getWeatherLabel } from './tick';
 import { getEventForEntering } from './eventEngine';
-import { appendLog } from './actions';
+import { appendLog, clampStat } from './actions';
 import { isLocationUnlocked } from './unlocks';
 import { LOCATION_UNLOCKS } from '../content/progress';
 
@@ -44,8 +44,10 @@ export const applyTravel = (prev: GameState, locationId: LocationId): TravelResu
 
     const { day, hour } = advanceTime(prev.player.day, prev.currentHour, travelTimeCost);
     const entrySanityMod = getEntryWeatherMod(prev.weather, loc.zone);
-    const newStamina = prev.player.stamina - travelStaminaCost;
-    const newSanity = prev.player.sanity - (loc.entrySanityCost || 0) - entrySanityMod;
+    // 夹紧到合法区间：以前这里是裸减法，体力/理智可以被扣成负数
+    // （负数会让进度条、条件判断拿到越界值）
+    const newStamina = clampStat(prev.player.stamina - travelStaminaCost);
+    const newSanity = clampStat(prev.player.sanity - (loc.entrySanityCost || 0) - entrySanityMod);
 
     let narrative = `【${loc.name}】\n你抵达了此地。`;
     if (locationId !== LocationId.DORM) {
