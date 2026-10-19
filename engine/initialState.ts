@@ -15,8 +15,17 @@
 // 所以这里只放「两边相同的那 17 个默认字段」，差异部分由调用方传进来覆盖。
 // 抽成一个导出的常量对象再两边直接用的做法，会把沙盒值盖掉 —— 别那么做。
 //
-// 【纯模块约定】不 import React、不碰 DOM —— engine/ 下的模块要能被
-// node --experimental-strip-types 直接 import 做断言。
+// 【模块边界】不 import React、不碰 DOM —— 这是 engine/ 层的约定。
+// 但它**不能**被 `node --experimental-strip-types` 直接 import 实跑：
+// 本文件 import 了 constants.ts 的 INITIAL_FURNITURE 和 types.ts 的 WeatherType
+// （enum），而 node 的 strip-only 模式不支持 enum，且项目里的 type-only 具名
+// import（如 `import { Character } from '../types'`）在 node 下会报
+// "does not provide an export named"。
+// 需要跑断言时请走 esbuild 打包后实跑（项目自带 esbuild，见 vite 依赖）：
+//   esbuild 打包 → node 跑打包产物
+// 能被裸装的是「决策逻辑」模块（如 engine/saveSchema.ts，只 import type），
+// 本文件是装配，不是决策 —— 别为了能被裸装而把 furniture 改成调用方传入，
+// 那会把「共享默认值」拆散到两处。
 // ============================================================
 
 import { GameState, WeatherType } from '../types';

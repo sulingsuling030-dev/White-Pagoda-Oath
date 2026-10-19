@@ -17,6 +17,8 @@
 //   A14 enum ↔ JSON 差集    LocationId/CharacterId 与 locations/characters.json 双向比对：
 //                           enum 有 JSON 无 = error（运行期 undefined）；JSON 有 enum 无 =
 //                           warn（用户在编辑器里新增内容是正常高频动作，不卡构建）
+//   A15 初始状态装配         App.tsx / editor/sandbox.ts 必须走 buildInitialState(，
+//                           且不得再出现整份初始状态字面量（H14 的持久化护栏）
 //
 // 用法：node scripts/check-content.mjs   （error>0 时 exit 1）
 // ============================================================
@@ -316,6 +318,42 @@ const a14Stats = [];
     }
 }
 
+// ---------- A15 初始状态必须走 buildInitialState（H14 的持久化护栏）----------
+// H14 把 App.tsx 与 editor/sandbox.ts 各自手抄的 19 字段初始状态合并到了
+// engine/initialState.ts。这类「消除重复」的修复最容易被悄悄回滚 ——
+// 下一个人（或下一个 AI）在 sandbox.ts 里重新手抄一份字面量，不会报任何错，
+// 而两边一旦漂移，「沙盒预览和真实开局行为不一致」这种问题在编辑器里根本看不出来。
+// 所以用源码文本级断言钉住两条：
+//   ① 两个调用方都必须出现 buildInitialState(
+//   ② 同一文件里同时命中几个初始值锚点 → 判定为「疑似又手抄了一份」
+// 锚点取 3 个同时命中才报，避免被单个同名字段误伤（App.tsx 里到处都有 playerPosition:）。
+const a15Stats = [];
+{
+    const callers = [
+        { label: 'App.tsx', path: join(ROOT, 'App.tsx') },
+        { label: 'editor/sandbox.ts', path: join(ROOT, 'editor', 'sandbox.ts') },
+    ];
+    // 写死字面量：不从模块 import，改坏了才会红
+    const handCopyMarkers = ['currentHour: 8', 'weather: WeatherType.SUNNY', 'playerPosition:'];
+    for (const c of callers) {
+        let src = null;
+        try { src = readFileSync(c.path, 'utf8'); } catch { /* 读不到 → 下面报错 */ }
+        if (src === null) {
+            err('A15', c.label, '读不到文件——无法确认初始状态的装配方式');
+            continue;
+        }
+        const uses = src.includes('buildInitialState(');
+        if (!uses) {
+            err('A15', c.label, '没有调用 buildInitialState( —— 初始状态必须走 engine/initialState.ts 的 buildInitialState，不要手抄一份');
+        }
+        const hits = handCopyMarkers.filter((m) => src.includes(m));
+        if (hits.length === handCopyMarkers.length) {
+            err('A15', c.label, `疑似手抄了一份初始状态字面量（同时出现 ${hits.join(' / ')}）—— 请改用 buildInitialState(...) 只传差异字段`);
+        }
+        a15Stats.push(`${c.label}：${uses ? '走 buildInitialState' : '★未走★'}，手抄锚点命中 ${hits.length}/${handCopyMarkers.length}`);
+    }
+}
+
 // ---------- A13 家具行动可达（warn 级：沙发死链待设计终审） ----------
 try {
     const constantsSrc = readFileSync(join(ROOT, 'constants.ts'), 'utf8');
@@ -337,6 +375,7 @@ try {
 console.log('===== 内容数据体检 (check-content) =====');
 console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / ${locIds.size} 地点 / ${actionIds.size} 行动 / ${flagNames.size} flag`);
 if (a14Stats.length > 0) console.log(`A14 枚举对齐：${a14Stats.join('；')}`);
+if (a15Stats.length > 0) console.log(`A15 初始状态装配：${a15Stats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);
