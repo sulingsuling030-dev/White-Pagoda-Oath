@@ -187,6 +187,9 @@ const ENGINE_DIR = join(ROOT, 'engine');
 const ENGINE_INTERNAL = new Set([
     // 字段名（字符串访问用）与枚举值/运算符/类型标记，均非内容 ID
     'action', 'compatibility', 'current', 'gte', 'lte', 'narrative', 'number', 'object', 'system', 'type', 'zone',
+    // 存档信封的字段名与形态标记（engine/saveSchema.ts，第 2 批新增）——
+    // 它们是 JSON 属性访问用的键名，不是剧情/角色/行动 ID，改名不涉及内容数据
+    'bare', 'characters', 'check', 'data', 'envelope', 'kind', 'null', 'player', 'slots', 'string',
 ]);
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
 const KNOWN_ENGINE_ACTION_REFS = ['rest_on_sofa']; // ACTION_COOLDOWNS 表键

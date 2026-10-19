@@ -26,6 +26,7 @@ import { applyHourTick } from './engine/tick';
 import { applyTravel } from './engine/travel';
 import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
+import { reconcileCharacters } from './engine/saveSchema';
 import { getLockedCharacterIds, getLockedLocations, isCharacterUnlocked } from './engine/unlocks';
 import { resetAllEvents, setAllEvents } from './content/eventRegistry';
 import {
@@ -143,6 +144,13 @@ const AppContent = () => {
   const [showMobileStats, setShowMobileStats] = useState(false);
   const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
   const [resultLog, setResultLog] = useState<string | null>(null);
+  // 读档合并等「一句话提示」，几秒自动消失，不需要用户点关闭
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+      if (!notice) return;
+      const t = setTimeout(() => setNotice(null), 6000);
+      return () => clearTimeout(t);
+  }, [notice]);
 
   // --- 编辑器「从这条剧情直接试玩」握手 ---
   // 编辑器会把起点事件 ID、初始覆盖项、以及尚未保存的整份剧情数据送过来，
@@ -204,17 +212,37 @@ const AppContent = () => {
   };
 
   const handleLoadGame = (savedState: GameState) => {
-      // 旧存档兼容：补齐新增字段
-      setGameState({
+      // 旧存档兼容：
+      // 顶层字段浅合并，新增/删减的结构性字段走缺省……
+      const flags = savedState.flags ?? {};
+      const completedEventIds = savedState.completedEventIds ?? [];
+      const actionCooldowns = savedState.actionCooldowns ?? {};
+
+      // ……但 characters 是 Record<CharacterId, Character>，绝不能整体替换：
+      // 新版本加了角色后，读老档会把新角色静默抹掉（表现＝档案/地图上凭空少人）。
+      // 所以按 id 逐字段浅合并：老档里有的数值保留，缺失的用新版本缺省补齐。
+      const rec = reconcileCharacters(INITIAL_GAME_STATE.characters, savedState.characters);
+      if (rec.addedIds.length > 0 || rec.extraIds.length > 0) {
+          console.info('[读档] 已按 id 合并角色档案：补齐 ' + rec.addedIds.join('、')
+              + (rec.extraIds.length > 0 ? `；存档里还有已下线角色 ${rec.extraIds.join('、')}，已保留` : ''));
+      }
+
+      const nextState: GameState = {
           ...INITIAL_GAME_STATE,
           ...savedState,
           player: { ...INITIAL_PLAYER, ...savedState.player },
-          flags: savedState.flags ?? {},
-          completedEventIds: savedState.completedEventIds ?? [],
-          actionCooldowns: savedState.actionCooldowns ?? {},
-      });
+          characters: rec.merged,
+          flags,
+          completedEventIds,
+          actionCooldowns,
+      };
+      setGameState(nextState);
       setHasLoggedIn(true);
       setShowSaveLoad({ show: false, mode: 'LOAD' });
+
+      if (rec.addedIds.length > 0) {
+          setNotice(`已补齐 ${rec.addedIds.length} 位新增角色档案（老存档里的数值原样保留）。`);
+      }
   };
 
   const handleLogout = () => {
@@ -625,6 +653,14 @@ const AppContent = () => {
 
        {resultLog && (
            <ResultModal log={resultLog} onClose={() => setResultLog(null)} />
+       )}
+
+       {notice && (
+           <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[300] max-w-md px-4 py-2.5 rounded-lg
+               bg-emerald-50 dark:bg-emerald-950 border border-emerald-300 text-emerald-800 text-xs font-bold shadow-lg
+               animate-in slide-in-from-top-2 fade-in text-center pointer-events-none">
+               {notice}
+           </div>
        )}
     </div>
   );
