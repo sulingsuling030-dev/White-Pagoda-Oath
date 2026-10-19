@@ -5,7 +5,10 @@ cd /d "%~dp0"
 
 set "NODE_EXE="
 for /f "delims=" %%i in ('where node 2^>nul') do if not defined NODE_EXE set "NODE_EXE=%%i"
-if not defined NODE_EXE if exist "C:\Users\suling\.workbuddy\binaries\node\versions\22.22.2-3\node.exe" set "NODE_EXE=C:\Users\suling\.workbuddy\binaries\node\versions\22.22.2-3\node.exe"
+if not defined NODE_EXE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
+if not defined NODE_EXE if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles(x86)%\nodejs\node.exe"
+if not defined NODE_EXE if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_EXE=%LOCALAPPDATA%\Programs\nodejs\node.exe"
+for /d %%d in ("%USERPROFILE%\.workbuddy\binaries\node\versions\*") do if not defined NODE_EXE if exist "%%d\node.exe" set "NODE_EXE=%%d\node.exe"
 if not defined NODE_EXE goto nonode
 
 "%NODE_EXE%" scripts\build-with-log.mjs --check-only
@@ -17,7 +20,8 @@ pause
 exit /b 0
 
 :nonode
-echo [ERROR] Node.js not found. Please install Node.js first.
+echo [ERROR] Node.js not found. Please install Node.js first,
+echo         or set NODE_EXE at the top of this .bat file to your node.exe path.
 pause
 exit /b 1
 
