@@ -38,6 +38,7 @@ import { CharacterPanel } from './CharacterPanel';
 import { UnlockPanel } from './UnlockPanel';
 import { SandboxPanel } from './SandboxPanel';
 import { HistoryPanel } from './HistoryPanel';
+import { MoreMenu } from './MoreMenu';
 import {
     connectContentDir, getConnectedDir, reauthorizeDir, disconnectDir,
     writeFileToDir, supportsDirPicker, hasRememberedDir,
@@ -714,7 +715,8 @@ export const EditorApp: React.FC = () => {
 
     const activeTabClass = 'bg-indigo-600 text-white';
     const idleTabClass = 'text-slate-400 hover:text-white hover:bg-slate-800';
-    const iconBtn = 'px-2 py-1.5 rounded text-xs transition-colors disabled:opacity-30';
+    // 注：原先的 iconBtn（顶栏小图标按钮样式）已随「⋯ 更多」收纳移入 MoreMenu.tsx，
+    // 顶栏现在只留状态项与保存主按钮，不再需要它。
 
     return (
         <div className="h-screen w-screen flex flex-col bg-slate-100 text-slate-800 select-none">
@@ -735,14 +737,10 @@ export const EditorApp: React.FC = () => {
                     ))}
                 </nav>
 
+                {/* 顶栏右侧只留「状态 + 高频操作」：错误徽标 / 连接状态 / 自动保存 / 保存。
+                    撤销、重做、版本历史、备份、导入、重置等低频项全部收进「⋯ 更多」，
+                    见 editor/MoreMenu.tsx —— 以后加/删菜单项只改下面那个 groups 数组。 */}
                 <div className="ml-auto flex items-center gap-1.5">
-                    <button onClick={undo} disabled={!canUndo} title="撤销 (Ctrl+Z)"
-                        className={`${iconBtn} text-slate-300 hover:bg-slate-800`}>↶ 撤销</button>
-                    <button onClick={redo} disabled={!canRedo} title="重做 (Ctrl+Shift+Z)"
-                        className={`${iconBtn} text-slate-300 hover:bg-slate-800`}>↷ 重做</button>
-
-                    <span className="w-px h-5 bg-slate-700 mx-1" />
-
                     {(errorCount > 0 || warnCount > 0) && (
                         <button onClick={() => setShowIssues(s => !s)}
                             className={`text-xs font-bold px-2 py-1 rounded ${errorCount > 0 ? 'text-red-400 hover:bg-red-900/30' : 'text-amber-400 hover:bg-amber-900/30'}`}>
@@ -751,30 +749,6 @@ export const EditorApp: React.FC = () => {
                             {warnCount > 0 ? `${warnCount} 警告` : ''}
                         </button>
                     )}
-                    <button onClick={() => { setHistoryMeta(listHistoryMeta(doc)); setShowHistory(s => !s); }}
-                        className={`${iconBtn} ${showHistory ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-                        历史
-                    </button>
-                    <button onClick={handleOpenBackups}
-                        disabled={dirState !== 'connected'}
-                        title={dirState === 'connected'
-                            ? '磁盘上 content/data/ 留的 3 代 .json 备份，可一键恢复'
-                            : '需要先连接目录才能读写磁盘备份'}
-                        className={`${iconBtn} ${showBackups ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'} disabled:opacity-30`}>
-                        磁盘备份
-                    </button>
-                    <button onClick={() => exportBackup(doc)}
-                        title="导出完整备份 .json"
-                        className={`${iconBtn} text-slate-400 hover:text-white hover:bg-slate-800`}>备份</button>
-                    <button onClick={() => backupInputRef.current?.click()}
-                        title="导入备份 .json"
-                        className={`${iconBtn} text-slate-400 hover:text-white hover:bg-slate-800`}>导入</button>
-                    <input ref={backupInputRef} type="file" accept="application/json,.json" className="hidden"
-                        onChange={e => { const f = e.target.files?.[0]; if (f) void handleImportBackup(f); e.target.value = ''; }} />
-                    <button onClick={handleResetToProject}
-                        className="text-xs text-slate-400 hover:text-white px-2 py-1.5">重置为项目数据</button>
-                    <span className="w-px h-5 bg-slate-700 mx-1" />
-
                     {dirState === 'connected' ? (
                         <button onClick={handleDisconnectDir}
                             title={`已连接目录「${dirName}」，保存会直接写入。点击断开。`}
@@ -819,6 +793,56 @@ export const EditorApp: React.FC = () => {
                             className="relative w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"
                         />
                     )}
+                    {/* 隐藏的文件选择框：不占横向空间，由「⋯ 更多 → 导入备份」触发点击 */}
+                    <input ref={backupInputRef} type="file" accept="application/json,.json" className="hidden"
+                        onChange={e => { const f = e.target.files?.[0]; if (f) void handleImportBackup(f); e.target.value = ''; }} />
+
+                    <MoreMenu
+                        buttonTitle="更多操作：撤销 / 重做 / 版本历史 / 备份 / 重置"
+                        highlight={showHistory || showBackups}
+                        groups={[
+                            {
+                                title: '编辑',
+                                items: [
+                                    { label: '撤销', hint: 'Ctrl+Z', onClick: undo, disabled: !canUndo },
+                                    { label: '重做', hint: 'Ctrl+Shift+Z', onClick: redo, disabled: !canRedo },
+                                    {
+                                        label: '版本历史',
+                                        onClick: () => { setHistoryMeta(listHistoryMeta(doc)); setShowHistory(s => !s); },
+                                    },
+                                    {
+                                        label: '重置为项目数据',
+                                        title: '丢弃当前所有改动，回到打包进项目的那份数据',
+                                        onClick: handleResetToProject,
+                                        danger: true,
+                                    },
+                                ],
+                            },
+                            {
+                                title: '备份',
+                                items: [
+                                    { label: '导出备份', title: '导出完整备份 .json', onClick: () => exportBackup(doc) },
+                                    { label: '导入备份', title: '导入备份 .json', onClick: () => backupInputRef.current?.click() },
+                                    {
+                                        label: '磁盘备份',
+                                        title: dirState === 'connected'
+                                            ? '磁盘上 content/data/ 留的 3 代 .json 备份，可一键恢复'
+                                            : '需要先连接目录才能读写磁盘备份',
+                                        onClick: handleOpenBackups,
+                                        disabled: dirState !== 'connected',
+                                    },
+                                    ...(dirState === 'connected'
+                                        ? [{
+                                            label: '断开目录',
+                                            title: `已连接「${dirName}」，断开后保存将改为逐个文件另存为`,
+                                            onClick: handleDisconnectDir,
+                                            danger: true as const,
+                                        }]
+                                        : []),
+                                ],
+                            },
+                        ]} />
+
                     <button onClick={handleSave} disabled={saving}
                         className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-bold rounded transition-colors">
                         {saving ? '保存中…' : supportsDirectSave() ? '保存到项目' : '导出数据文件'}
