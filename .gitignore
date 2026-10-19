@@ -16,6 +16,14 @@ dist-editor
 白塔誓约.html
 剧情编辑器.html
 
+# 编辑器在 content/data/ 旁边写的磁盘备份与辅助文件（不入库）：
+#   *.bak1/.bak2/.bak3 —— 三代备份，每次保存都会轮转，入库只会刷屏
+#   *.broken-*.json   —— 磁盘上语法坏掉的 JSON 被挪开的副本（只写不读）
+#   .wt-meta.json     —— 「编辑器上次写盘的指纹」sidecar，换台机器就没意义
+content/data/*.bak*
+content/data/*.broken-*.json
+content/data/.wt-meta.json
+
 # .workbuddy 工作目录（测试用的 Edge profile、调试脚本与截图均为临时产物，不入库；
 # 只保留 memory/ 项目记忆 —— 见 CODE-AUDIT-2026-10-19）
 .workbuddy/*

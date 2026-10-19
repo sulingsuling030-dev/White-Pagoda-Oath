@@ -11,14 +11,23 @@
 // 可能返回 'prompt'，此时必须由用户手势触发 requestPermission（一个
 // 「允许写入」确认条，不是文件选择框），所以这里提供 reauthorizeDir。
 //
-// 写入：数据文件在 content/data/ 下（writeDataFileWithBackup 会自动进
-// 子目录），覆盖前旧版本另存为 <文件名>.bak —— 磁盘上的最后退路。
+// 写入：数据文件在 content/data/ 下（backupStore 的三代轮转会自动进
+// 子目录），覆盖前旧版本另存为 <文件名>.bak1/.bak2/.bak3 —— 磁盘上的最后退路。
 // ---------------------------------------------------------------
+
+export interface FSBlobLike {
+    text(): Promise<string>;
+    /** 备份列表要显示「这份是哪天写的」，不能靠我们自己另存元数据 */
+    lastModified?: number;
+    name?: string;
+    size?: number;
+}
 
 export interface FSFileHandleLike {
     createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
     /** 读旧内容用（生成 .bak）。mock 句柄可能没有，调用处需容错 */
-    getFile?(): Promise<{ text(): Promise<string> }>;
+    getFile?(): Promise<FSBlobLike>;
+    remove?(): Promise<void>;
 }
 
 export interface FSDirHandleLike {
@@ -27,6 +36,9 @@ export interface FSDirHandleLike {
     requestPermission(opts: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
     getFileHandle(name: string, opts?: { create?: boolean }): Promise<FSFileHandleLike>;
     getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<FSDirHandleLike>;
+    /** 删除目录里的条目。事务回滚要用（原文件本不存在时把新建的删回去）；
+     *  部分浏览器没有这个方法，标成可选，调用处必须容错 */
+    removeEntry?(name: string, opts?: { recursive?: boolean }): Promise<void>;
 }
 
 type DirPicker = (opts?: { id?: string; mode?: 'read' | 'readwrite' }) => Promise<FSDirHandleLike>;
@@ -202,6 +214,100 @@ const enterSubDirs = async (dir: FSDirHandleLike, relPath: string): Promise<{ di
     return { dir: cur, name: parts[parts.length - 1] };
 };
 
+/**
+ * 按 'data/events.json' 这类相对路径定位所在目录与文件名。
+ * create=false 时不建子目录（只读路径绝对不能顺手建目录）。
+ */
+export const resolveRelPath = async (dir: FSDirHandleLike, relPath: string, opts: { create?: boolean } = {}):
+    Promise<{ dir: FSDirHandleLike; name: string } | null> => {
+    const parts = relPath.split('/').filter(Boolean);
+    if (parts.length === 0) return null;
+    let cur = dir;
+    for (const p of parts.slice(0, -1)) {
+        try {
+            cur = await cur.getDirectoryHandle(p, { create: opts.create });
+        } catch {
+            return null; // 子目录不存在，且不该新建
+        }
+    }
+    return { dir: cur, name: parts[parts.length - 1] };
+};
+
+/**
+ * 只读「现有」文件句柄：文件不存在返回 null，不抛异常。
+ * 注意 create 千万别传 true —— 「看一下有没有」这个动作不能凭空造文件。
+ */
+export const getExistingFileHandle = async (dir: FSDirHandleLike, relPath: string): Promise<FSFileHandleLike | null> => {
+    const loc = await resolveRelPath(dir, relPath);
+    if (!loc) return null;
+    try {
+        return await loc.dir.getFileHandle(loc.name);
+    } catch {
+        return null; // NotFoundError：文件不存在
+    }
+};
+
+export type ReadResult =
+    | { status: 'ok'; text: string; lastModified?: number; size?: number }
+    | { status: 'missing' }
+    | { status: 'error'; reason: string };
+
+/** 读文件内容。文件不存在 → missing；句柄不支持读 → error；一律不抛异常 */
+export const readFileFromDir = async (dir: FSDirHandleLike, relPath: string): Promise<ReadResult> => {
+    const fh = await getExistingFileHandle(dir, relPath);
+    if (!fh) return { status: 'missing' };
+    if (typeof fh.getFile !== 'function') {
+        return { status: 'error', reason: '当前环境的目录句柄不支持读取文件内容' };
+    }
+    try {
+        const file = await fh.getFile();
+        const text = await file.text();
+        return { status: 'ok', text, lastModified: file.lastModified, size: file.size };
+    } catch (e) {
+        return { status: 'error', reason: (e as Error).message };
+    }
+};
+
+/** 列目录条目名（用于发现遗留的 .bak / .broken-* 等文件）。列不出返回 null，不抛异常 */
+export const listDirEntries = async (dir: FSDirHandleLike, relPath: string): Promise<string[] | null> => {
+    const loc = relPath === '' ? { dir, name: '' } : await resolveRelPath(dir, relPath);
+    if (!loc) return null;
+    try {
+        const target = relPath === '' ? loc.dir : await loc.dir.getDirectoryHandle(loc.name);
+        const names: string[] = [];
+        const it = (target as unknown as {
+            entries?(): AsyncIterableIterator<[string, { kind?: string }]>;
+            keys?(): AsyncIterableIterator<string>;
+        });
+        if (typeof it.entries === 'function') {
+            for await (const [name] of it.entries()) names.push(name);
+        } else if (typeof it.keys === 'function') {
+            for await (const name of it.keys()) names.push(name);
+        } else {
+            return null; // 老浏览器没有异步迭代器：备份列表退化为按名逐个探测
+        }
+        return names;
+    } catch {
+        return null;
+    }
+};
+
+/** 删除条目（事务回滚用）。不支持或被拒 → 返回失败原因，不抛异常 */
+export const removeEntryFromDir = async (dir: FSDirHandleLike, relPath: string): Promise<{ ok: boolean; reason?: string }> => {
+    const loc = await resolveRelPath(dir, relPath);
+    if (!loc) return { ok: false, reason: '路径不合法' };
+    const targetDir = loc.dir;
+    if (typeof targetDir.removeEntry !== 'function') {
+        return { ok: false, reason: '当前环境的目录句柄不支持删除条目' };
+    }
+    try {
+        await targetDir.removeEntry(loc.name);
+        return { ok: true };
+    } catch (e) {
+        return { ok: false, reason: (e as Error).message };
+    }
+};
+
 /** 写入单个文件（支持 'data/events.json' 这类相对路径，不存在则创建） */
 export const writeFileToDir = async (dir: FSDirHandleLike, relPath: string, content: string): Promise<void> => {
     const { dir: targetDir, name } = await enterSubDirs(dir, relPath);
@@ -211,24 +317,3 @@ export const writeFileToDir = async (dir: FSDirHandleLike, relPath: string, cont
     await w.close();
 };
 
-/**
- * 写数据文件并留磁盘备份：覆盖前把旧内容另存为 `<文件名>.bak`（只留一代）。
- *
- * 为什么需要：保存是「直接覆盖」，浏览器里的历史快照在清浏览数据后会全没，
- * .bak 是磁盘上唯一的后悔药。备份失败（首次保存文件不存在、句柄不支持读）
- * 不影响主流程，静默跳过。
- */
-export const writeDataFileWithBackup = async (dir: FSDirHandleLike, relPath: string, content: string): Promise<void> => {
-    const { dir: targetDir, name } = await enterSubDirs(dir, relPath);
-    try {
-        const old = await targetDir.getFileHandle(name);
-        const oldText = await old.getFile?.().then(f => f.text());
-        if (typeof oldText === 'string' && oldText !== content) {
-            const bh = await targetDir.getFileHandle(`${name}.bak`, { create: true });
-            const bw = await bh.createWritable();
-            await bw.write(oldText);
-            await bw.close();
-        }
-    } catch { /* 文件不存在或不可读：没有可备份的旧版本，跳过 */ }
-    await writeFileToDir(dir, relPath, content);
-};

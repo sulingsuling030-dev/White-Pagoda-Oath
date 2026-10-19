@@ -7,6 +7,11 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 // 剧情编辑器的独立构建配置：产出单文件 dist-editor/editor.html
 export default defineConfig({
     base: './',
+    define: {
+        // 打包时间戳：编辑器用它判断「磁盘文件的修改时间早于还是晚于打包时间」，
+        // 作为「磁盘 vs 内置快照」弹窗里的辅助方向信息（拿不到就退化成方向不明）
+        __BUILD_TS__: Date.now(),
+    },
     plugins: [
         react(),
         tailwindcss(),

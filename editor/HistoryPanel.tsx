@@ -24,8 +24,8 @@ const Chip: React.FC<{ kind: 'added' | 'changed' | 'removed'; n: number; unit: s
         );
     };
 
-/** 一行彩色徽标摘要：+2 剧情 ~1 角色 -1 地点 解锁规则 */
-const DiffChips: React.FC<{ d: DocDiffDetail | null }> = ({ d }) => {
+/** 一行彩色徽标摘要：+2 剧情 ~1 角色 -1 地点 解锁规则（磁盘备份面板也复用） */
+export const DiffChips: React.FC<{ d: DocDiffDetail | null }> = ({ d }) => {
     if (!d || d.total === 0) return <span className="text-[10px] text-slate-400">无变化</span>;
     return (
         <div className="flex flex-wrap gap-1 mt-1">

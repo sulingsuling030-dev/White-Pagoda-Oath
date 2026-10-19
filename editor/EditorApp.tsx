@@ -40,8 +40,16 @@ import { SandboxPanel } from './SandboxPanel';
 import { HistoryPanel } from './HistoryPanel';
 import {
     connectContentDir, getConnectedDir, reauthorizeDir, disconnectDir,
-    writeDataFileWithBackup, supportsDirPicker, hasRememberedDir,
+    writeFileToDir, supportsDirPicker, hasRememberedDir,
 } from './fsStore';
+import type { FSDirHandleLike } from './fsStore';
+import {
+    BackupEntry, DataFileKey, SourceDecision, TxFile, brokenNameOf, dataPath, metaOf,
+    scanDiskSource, decideContentSource, describeSourceConflict, buildDocFromParts,
+    substitutePart, listBackups, restoreBackupToDisk, saveDataFilesTransactional,
+    describeSaveFailure, writeSidecar, countLabelOf,
+} from './backupStore';
+import { BackupPanel } from './BackupPanel';
 
 type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'UNLOCKS' | 'SANDBOX';
 
@@ -79,6 +87,9 @@ export const EditorApp: React.FC = () => {
     });
     /** 本次会话是否真的改过东西（撤销/重做也算） */
     const dirtyRef = useRef(false);
+    /** 异步回调里要拿「此刻的文档」，用 state 闭包会读到旧值 */
+    const docRef = useRef<EditorDoc>(doc);
+    docRef.current = doc;
     /** 上次压入历史快照的时间，用于给自动保存节流 */
     const lastPushRef = useRef(0);
     const [tab, setTab] = useState<Tab>('EVENTS');
@@ -90,6 +101,13 @@ export const EditorApp: React.FC = () => {
     const [showHistory, setShowHistory] = useState(false);
     const [historyMeta, setHistoryMeta] = useState(() => listHistoryMeta(doc));
     const [repeatPlaytest, setRepeatPlaytest] = useState(false);
+    /** 「磁盘版 / 内置版」还没裁决完 —— 期间自动保存必须挂起，一个字都不能写盘 */
+    const [sourcePending, setSourcePending] = useState(false);
+    /** 磁盘备份抽屉 */
+    const [showBackups, setShowBackups] = useState(false);
+    const [backupEntries, setBackupEntries] = useState<BackupEntry[]>([]);
+    /** 自动保存时备份没写成 → 顶栏琥珀圆点（不打断用户） */
+    const [backupWarn, setBackupWarn] = useState<string | null>(null);
 
     // --- content 目录连接 ---
     const [dirState, setDirState] = useState<DirState>('unknown');
@@ -100,6 +118,10 @@ export const EditorApp: React.FC = () => {
     const [autoSave, setAutoSave] = useState<boolean>(() => {
         try { return localStorage.getItem(AUTO_SAVE_KEY) === '1'; } catch { return false; }
     });
+    /** 保存互斥：3 秒定时器能在上一次异步写盘未完成时重入，光靠 setSaving 拦不住 */
+    const savingRef = useRef(false);
+    /** 自动保存连续失败计数：连续 2 次就自动关掉，别让它每秒重试把磁盘搅乱 */
+    const autoFailRef = useRef(0);
 
     // --- 撤销 / 重做 ---
     const undoRef = useRef<{ past: EditorDoc[]; future: EditorDoc[]; lastTs: number }>(
@@ -161,10 +183,17 @@ export const EditorApp: React.FC = () => {
         syncOrigin(proj, doc);
     }, []);
 
-    const showToast = (msg: string) => {
+    /** ms 传大值给失败提示用 —— 三段式文案不是一眼能读完的 */
+    const showToast = (msg: string, ms = 6000) => {
         setToast(msg);
-        setTimeout(() => setToast(null), 6000);
+        setTimeout(() => setToast(null), ms);
     };
+
+    /** 把内置快照转成事务写需要的形状（docToDataFiles 的 key 是 string） */
+    const builtinFiles = (): TxFile[] =>
+        docToDataFiles(projectDoc()).map(f => ({
+            key: f.key as DataFileKey, name: f.name, path: f.path, json: f.json,
+        }));
 
     const issues = useMemo(() => validateDoc(doc), [doc]);
     const errorCount = issues.filter(i => i.level === 'error').length;
@@ -246,6 +275,12 @@ export const EditorApp: React.FC = () => {
     const doSave = async (opts: { silent?: boolean } = {}): Promise<void> => {
         const silent = !!opts.silent;
 
+        // 并发互斥：3 秒一次的定时器能在上一次异步写盘还没落地时重入，
+        // 光靠 setSaving 拦不住（state 更新是异步的）
+        if (savingRef.current) return;
+        savingRef.current = true;
+
+        try {
         if (!silent && !dirtyRef.current) {
             showToast('没有需要保存的改动。');
             return;
@@ -296,22 +331,53 @@ export const EditorApp: React.FC = () => {
         }
         setSaving(true);
         try {
-            const files = docToDataFiles(doc);
+            const dataFiles = docToDataFiles(doc);
+            const txFiles: TxFile[] = dataFiles.map(f => ({
+                key: f.key as DataFileKey, name: f.name, path: f.path, json: f.json,
+            }));
             const dir = await getConnectedDir();
             if (dir) {
-                for (const f of files) {
-                    await writeDataFileWithBackup(dir, f.path, f.json);
+                // 四个文件要么全成，要么全回到原样 —— 不做「写到一半留个跨文件死链」
+                const out = await saveDataFilesTransactional(dir, txFiles, silent ? 'auto' : 'manual');
+                if (out.ok === false) {
+                    showToast(describeSaveFailure(out), 15000);
+                    if (silent) {
+                        autoFailRef.current += 1;
+                        if (autoFailRef.current >= 2) {
+                            disableAutoSave('连续两次自动保存失败，已自动关闭自动保存。\n'
+                                + '原因：' + out.errorText + '（' + out.errorName + '）\n'
+                                + '修好之后可以在顶栏重新勾选「自动保存」，期间请手动点「保存到项目」。');
+                        } else {
+                            showToast(`⚠ 自动保存失败（第 ${autoFailRef.current} 次）：${out.errorText}\n`
+                                + '磁盘内容没有被改写（已回滚）。再失败一次会自动关闭自动保存。', 15000);
+                        }
+                    }
+                    return;
                 }
+                autoFailRef.current = 0;
+                // 写 sidecar：记录这次写出的指纹，下次打开就知道磁盘是自己写的那份
+                await writeSidecar(dir, txFiles);
                 markSaved();
                 setDirState('connected');
                 if (!dirName) setDirName(dir.name);
-                showToast(`✅ 已写入 ${dir.name}/data/ 下的 4 个 JSON 数据文件${silent ? '（自动保存）' : ''}，旧版本已留 .bak。\n`
-                    + 'dev 服务器运行时游戏已自动热更新；双击版请运行「重新打包并试玩.bat」。');
+
+                const warn = out.backupWritten
+                    ? ''
+                    : `⚠ 备份写入失败${out.backupReason ? `（${out.backupReason}）` : ''}：本次保存已生效，`
+                        + `但磁盘上没有新的 .bak（旧的那几代还在，需要时用「磁盘备份」找回）。\n`;
+                if (warn && silent) {
+                    // 自动保存每 3 秒一次，备份失败不能每次都弹窗打扰 → 只在顶栏留个琥珀点
+                    setBackupWarn(warn);
+                    console.warn('[自动保存] 备份未写成：' + (out.backupReason ?? '未知原因'));
+                }
+                showToast(`${warn}✅ 已写入 ${dir.name}/data/ 下的 4 个 JSON 数据文件${silent ? '（自动保存）' : ''}，`
+                    + `旧版本已留 3 代 .bak。\n`
+                    + 'dev 服务器运行时游戏已自动热更新；双击版请运行「重新打包并试玩.bat」。', 8000);
                 return;
             }
 
             const results: string[] = [];
-            for (const f of files) {
+            for (const f of dataFiles) {
                 results.push(await saveSourceFile(f.key, f.name, f.json));
             }
             markSaved();
@@ -326,10 +392,135 @@ export const EditorApp: React.FC = () => {
             if ((e as Error).name === 'AbortError') {
                 showToast('已取消保存。');
             } else {
-                showToast('保存失败：' + (e as Error).message);
+                showToast('保存失败：' + (e as Error).message, 15000);
             }
         } finally {
             setSaving(false);
+        }
+        } finally {
+            // 互斥锁最后释放：任何一条出口（早退/异常/成功）都不能把锁带出去
+            savingRef.current = false;
+        }
+    };
+
+    // --- 磁盘 vs 内置快照：连上目录后决定「该用哪份」 ---
+    //
+    // 为什么必须问：本编辑器只写不读磁盘，内置的是打包那一刻的快照。
+    // 你（或 AI）可能直接手改了 content/data/*.json 却没重新打包，
+    // 这时候 3 秒一次的自动保存会把磁盘上的手改内容冲掉 —— 真正的丢失路径。
+    // 「谁更新」在时间上不可证，能证明的只有「是否一致」，所以方向交给用户。
+
+    /** 按裁决结果把磁盘内容读进编辑器（不一致时才读，别做无谓 IO） */
+    const applySourceDecision = (decision: SourceDecision, loadDisk: boolean): void => {
+        if (!loadDisk) return; // 用户选了「保持编辑器当前内容」→ 什么都不动
+        const proj = projectDoc();
+        const parts: Partial<Record<DataFileKey, unknown>> = {};
+        for (const f of decision.files) {
+            if (!decision.useDisk.includes(f.key)) continue;   // 缺失/损坏的留内置
+            if (typeof f.text !== 'string') continue;
+            try { parts[f.key] = JSON.parse(f.text); } catch { /* 解析不了就用内置 */ }
+        }
+        const next = buildDocFromParts(parts, proj);
+        if (JSON.stringify(next) === JSON.stringify(docRef.current)) return;
+        // commit 会把它压进撤销栈 —— 载入错了 Ctrl+Z 能退回
+        commit(next);
+        const loaded = decision.useDisk.length;
+        showToast(`已载入磁盘上的 ${loaded} 个数据文件内容。\n`
+            + (decision.useBuiltin.length > 0 ? `磁盘上没有/读不出的部分已改用内置快照：${decision.useBuiltin.join('、')}。\n` : '')
+            + `如果这不对，按 Ctrl+Z 可以退回，或者点顶栏「历史」回滚。`);
+    };
+
+    const srcBusyRef = useRef(false);
+    const runSourceCheck = async (dir: FSDirHandleLike): Promise<void> => {
+        if (srcBusyRef.current) return;
+        srcBusyRef.current = true;
+        setSourcePending(true);   // 挂起自动保存：裁决没出结果前绝不写盘
+        try {
+            const scan = await scanDiskSource(dir, builtinFiles());
+
+            // 坏 JSON 先挪到一边（只写不读）：留给用户手修，别被下一次保存覆盖
+            for (const b of scan.broken) {
+                const name = brokenNameOf(b.name, Date.now());
+                try {
+                    await writeFileToDir(dir, dataPath(name), b.text);
+                    const f = scan.files.find(x => x.key === b.key);
+                    if (f) f.brokenPath = dataPath(name);
+                } catch { /* 挪不动就算了，弹窗里会说清楚 */ }
+            }
+
+            const draft = loadDraft();
+            const hasDraft = draft !== null && JSON.stringify(draft) !== JSON.stringify(projectDoc());
+            const decision = decideContentSource(scan.files, scan.sidecar, {
+                forcePrompt: hasDraft,
+                forceReason: '浏览器里有尚未保存的草稿，需要你先确认用哪份内容（选错了 Ctrl+Z 能退回）',
+            });
+
+            if (decision.needPrompt) {
+                // window.confirm 的「确定」= 载入磁盘版（默认），「取消」= 保持编辑器当前内容
+                applySourceDecision(decision, window.confirm(describeSourceConflict(decision, dir.name)));
+            } else {
+                applySourceDecision(decision, true);
+            }
+        } catch (e) {
+            // 裁决本身出问题（读不了目录等）也不能卡住编辑，但要让用户知道磁盘那边没被比较过
+            showToast(`没能比对磁盘上的内容：${(e as Error).message}\n`
+                + `本次没有改动磁盘上的任何文件。`);
+        } finally {
+            srcBusyRef.current = false;
+            setSourcePending(false);
+        }
+    };
+
+    // --- 磁盘备份抽屉 ---
+    const refreshBackups = async (): Promise<void> => {
+        const dir = await getConnectedDir();
+        if (!dir) { setBackupEntries([]); return; }
+        try {
+            setBackupEntries(await listBackups(dir));
+        } catch (e) {
+            showToast('读取磁盘备份失败：' + (e as Error).message);
+        }
+    };
+
+    const handleOpenBackups = async (): Promise<void> => {
+        if (showBackups) { setShowBackups(false); return; }
+        await refreshBackups();
+        setShowBackups(true);
+    };
+
+    const handleRestoreBackup = async (entry: BackupEntry) => {
+        const dir = await getConnectedDir();
+        if (!dir) { showToast('目录已断开，请先重新连接 content 目录。'); return; }
+        const change = describeBackupChange(entry);
+        if (!window.confirm(
+            `把「${entry.label}」恢复到第 ${entry.gen} 代备份的内容？\n\n`
+            + `恢复后相对当前：${change}\n\n`
+            + `现在磁盘上的内容会先被推进 .bak1（所以这次恢复本身也能再退一步），`
+            + `当前编辑器里的内容会进入撤销历史，可以用 Ctrl+Z 找回。`)) return;
+        pushHistory(docRef.current);
+        const r = await restoreBackupToDisk(dir, metaOf(entry.key), entry.gen);
+        if (!r.ok) { showToast('恢复失败：' + (r.reason ?? '未知原因')); return; }
+        // 同步进编辑器文档 —— 否则 3 秒后自动保存会把刚恢复的内容又覆盖回去
+        try {
+            const next = buildDocFromParts({ [entry.key]: JSON.parse(entry.text) }, docRef.current);
+            if (JSON.stringify(next) !== JSON.stringify(docRef.current)) commit(next);
+        } catch { /* 备份内容解析不了就只恢复磁盘，不动文档 */ }
+        setHistoryMeta(listHistoryMeta(docRef.current));
+        await refreshBackups();
+        showToast(`已把磁盘上的 ${entry.name} 恢复为第 ${entry.gen} 代备份。\n`
+            + `编辑器内容已同步。确认无误后点「保存到项目」写回全部 4 个文件，`
+            + `然后运行「重新打包并试玩.bat」让游戏读到新内容。`);
+    };
+
+    /** 用一句话说清「恢复后会变成什么」，复用历史面板那套差异摘要 */
+    const describeBackupChange = (entry: BackupEntry): string => {
+        try {
+            const parsed = JSON.parse(entry.text);
+            const candidate = substitutePart(docRef.current, entry.key, parsed);
+            const d = diffDocsDetail(docRef.current, candidate);
+            return describeChange(d);
+        } catch {
+            return `${entry.label} 第 ${entry.gen} 代（${countLabelOf(entry.key, entry.count)}）`;
         }
     };
 
@@ -350,7 +541,13 @@ export const EditorApp: React.FC = () => {
             if (!supportsDirPicker()) { if (alive) setDirState('none'); return; }
             const dir = await getConnectedDir();
             if (!alive) return;
-            if (dir) { setDirName(dir.name); setDirState('connected'); return; }
+            if (dir) {
+                setDirName(dir.name);
+                setDirState('connected');
+                // 连上就先比对「磁盘 vs 内置快照」，裁决出来之前不写盘
+                void runSourceCheck(dir);
+                return;
+            }
             // 句柄还在但权限被浏览器收回 → 需要用户点一下授权
             setDirState(await hasRememberedDir() ? 'need-auth' : 'none');
         })();
@@ -366,6 +563,9 @@ export const EditorApp: React.FC = () => {
         }
         setDirName(r.name);
         setDirState('connected');
+        // 选完目录立刻裁决「用磁盘版还是内置版」—— 裁决前自动保存处于挂起状态
+        const connected = await getConnectedDir();
+        if (connected) void runSourceCheck(connected);
         const tail = r.persisted
             ? '以后每次打开、每次保存都不用再选路径。'
             : '本次会话内保存不用选路径，但没能记住它，下次打开要重新连接。';
@@ -382,6 +582,9 @@ export const EditorApp: React.FC = () => {
         if (r.ok) {
             setDirState('connected');
             if (r.name) setDirName(r.name);
+            // 重新拿到权限的目录还没比对过「磁盘 vs 内置」—— 先裁决再允许自动保存
+            const dir = await getConnectedDir();
+            if (dir) void runSourceCheck(dir);
             showToast('授权成功，可以直接保存了。');
         } else {
             showToast('授权失败：' + (r.reason ?? '未知原因'));
@@ -401,6 +604,15 @@ export const EditorApp: React.FC = () => {
             try { localStorage.setItem(AUTO_SAVE_KEY, next ? '1' : '0'); } catch { /* 忽略 */ }
             return next;
         });
+        if (backupWarn) setBackupWarn(null);
+    };
+
+    /** 自动保存连续失败时由程序自动关掉，并说明为什么 —— 别让坏状态默默每 3 秒重试一次 */
+    const disableAutoSave = (reason: string) => {
+        setAutoSave(false);
+        try { localStorage.setItem(AUTO_SAVE_KEY, '0'); } catch { /* 忽略 */ }
+        autoFailRef.current = 0;
+        showToast(reason, 15000);
     };
 
     // --- 自动保存：停止编辑 3 秒后静默写盘 ---
@@ -410,9 +622,11 @@ export const EditorApp: React.FC = () => {
         if (!autoSave) return;
         if (dirStateRef.current !== 'connected') return;
         if (!dirtyRef.current) return;
+        // 冲突未裁决 / 上一次写盘还没落地 → 挂起，绝不写盘（这是最容易静默丢内容的一步）
+        if (sourcePending || savingRef.current) return;
         const t = setTimeout(() => { void doSaveRef.current({ silent: true }); }, 3000);
         return () => clearTimeout(t);
-    }, [doc, autoSave, dirState]);
+    }, [doc, autoSave, dirState, sourcePending]);
 
     const handleResetToProject = () => {
         if (!window.confirm('放弃当前草稿，恢复为项目文件（打包时内置）的数据？')) return;
@@ -541,6 +755,14 @@ export const EditorApp: React.FC = () => {
                         className={`${iconBtn} ${showHistory ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                         历史
                     </button>
+                    <button onClick={handleOpenBackups}
+                        disabled={dirState !== 'connected'}
+                        title={dirState === 'connected'
+                            ? '磁盘上 content/data/ 留的 3 代 .json 备份，可一键恢复'
+                            : '需要先连接目录才能读写磁盘备份'}
+                        className={`${iconBtn} ${showBackups ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'} disabled:opacity-30`}>
+                        磁盘备份
+                    </button>
                     <button onClick={() => exportBackup(doc)}
                         title="导出完整备份 .json"
                         className={`${iconBtn} text-slate-400 hover:text-white hover:bg-slate-800`}>备份</button>
@@ -591,6 +813,12 @@ export const EditorApp: React.FC = () => {
                         自动保存
                     </button>
 
+                    {backupWarn && (
+                        <button onClick={() => { showToast(backupWarn, 15000); }}
+                            title="自动保存的备份没写上 —— 点开看详情。保存本身是成功的"
+                            className="relative w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"
+                        />
+                    )}
                     <button onClick={handleSave} disabled={saving}
                         className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-bold rounded transition-colors">
                         {saving ? '保存中…' : supportsDirectSave() ? '保存到项目' : '导出数据文件'}
@@ -607,6 +835,16 @@ export const EditorApp: React.FC = () => {
                     onRestore={handleRestoreHistory}
                     onRestoreBaseline={handleRestoreOrigin}
                     onClose={() => setShowHistory(false)} />
+            )}
+
+            {/* 磁盘备份抽屉 */}
+            {showBackups && (
+                <BackupPanel
+                    entries={backupEntries}
+                    current={doc}
+                    onRefresh={() => { void refreshBackups(); }}
+                    onRestore={e => { void handleRestoreBackup(e); }}
+                    onClose={() => setShowBackups(false)} />
             )}
 
             {/* 校验问题展开区 */}
