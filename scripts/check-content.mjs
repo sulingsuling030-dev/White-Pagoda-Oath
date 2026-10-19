@@ -1,0 +1,246 @@
+// ============================================================
+// scripts/check-content.mjs — 内容数据体检（离线断言网）
+//
+// 这是体检报告（CODE-AUDIT-2026-10-19.md）第 4 批「织断言网」的落地：
+// 把 QA 清单里的可复跑断言固化成脚本，接进构建链（build-with-log.mjs 步骤 1.5）
+// 和 package.json 的 test 脚本。零依赖，node 直接跑。
+//
+// 断言清单（编号对应体检报告第 7 节）：
+//   A1  事件链无死链        choice.nextEventId 必须指向存在的事件
+//   A2  stat 名合法          effects/conditions 里的 stat 必须在类型层白名单内
+//   A3  引用存在            actionId / locationId / characterId / eventsCompleted / unlocks 键
+//   A6  id 唯一             events / characters / locations 各自 id 不重复
+//   A7  数值区间            minDay>=1、staminaCost>=0、营业时间合法等
+//   A8  内容非空            三个主数据文件都非空
+//   A11 engine 硬编码一致   engine/ 源码里的内容 ID 字面量必须能在数据侧找到
+//   A13 家具行动可达        constants.ts 家具 actionIds ⊆ 宿舍 actions（warn 级）
+//
+// 用法：node scripts/check-content.mjs   （error>0 时 exit 1）
+// ============================================================
+
+import { readFileSync, readdirSync } from 'fs';
+import { dirname, join, resolve } from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DATA = join(ROOT, 'content', 'data');
+
+const errors = [];
+const warns = [];
+const err = (id, at, text) => errors.push(`[${id}] ${at} — ${text}`);
+const warn = (id, at, text) => warns.push(`[${id}] ${at} — ${text}`);
+
+// ---------- 载入数据 ----------
+function readJson(name) {
+    const text = readFileSync(join(DATA, name), 'utf8');
+    try {
+        return JSON.parse(text);
+    } catch (e) {
+        err('JSON', name, `不是合法 JSON：${e.message}`);
+        return null;
+    }
+}
+const events = readJson('events.json');
+const characters = readJson('characters.json');
+const locations = readJson('locations.json');
+const unlocks = readJson('unlocks.json');
+
+const eventIds = new Set(Array.isArray(events) ? events.map((e) => e && e.id).filter(Boolean) : []);
+const charIds = new Set(Array.isArray(characters) ? characters.map((c) => c && c.id).filter(Boolean) : []);
+const locIds = new Set(Array.isArray(locations) ? locations.map((l) => l && l.id).filter(Boolean) : []);
+const actionIds = new Set();
+if (Array.isArray(locations)) {
+    for (const l of locations) if (l && Array.isArray(l.actions)) for (const a of l.actions) if (a && a.id) actionIds.add(a.id);
+}
+// 数据侧能产生的全部 flag 名（事件 setFlags / 条件 flags / unlocks 条件 flags）
+const flagNames = new Set();
+if (Array.isArray(events)) {
+    for (const e of events) {
+        for (const c of (e && e.choices) || []) {
+            for (const k of Object.keys((c && c.setFlags) || {})) flagNames.add(k);
+        }
+        for (const k of Object.keys((e && e.conditions && e.conditions.flags) || {})) flagNames.add(k);
+    }
+}
+if (unlocks && typeof unlocks === 'object') {
+    for (const group of Object.values(unlocks)) {
+        for (const k of Object.keys((group && group.conditions && group.conditions.flags) || {})) flagNames.add(k);
+    }
+}
+
+// ---------- A8 内容非空 ----------
+if (!Array.isArray(events) || events.length === 0) err('A8', 'events.json', '事件列表为空——游戏将没有任何剧情');
+if (!Array.isArray(characters) || characters.length === 0) err('A8', 'characters.json', '角色列表为空');
+if (!Array.isArray(locations) || locations.length === 0) err('A8', 'locations.json', '地点列表为空');
+
+// ---------- A6 id 唯一 ----------
+function checkUnique(list, label) {
+    if (!Array.isArray(list)) return;
+    const seen = new Set();
+    for (const item of list) {
+        const id = item && item.id;
+        if (!id) continue;
+        if (seen.has(id)) err('A6', `${label} ${id}`, 'id 重复（运行时只有第一条会被使用，其余成为死内容）');
+        seen.add(id);
+    }
+}
+checkUnique(events, 'events');
+checkUnique(characters, 'characters');
+checkUnique(locations, 'locations');
+
+// ---------- A2 stat 白名单 ----------
+const PLAYER_STATS = new Set(['stamina', 'sanity', 'volume', 'empathy', 'shielding', 'authority', 'mildness', 'merit', 'cleanliness']);
+const CHAR_STATS = new Set(['stability', 'compatibility', 'shielding', 'pollution', 'resonance', 'obedience', 'paranoia', 'brutality', 'craving', 'sanity']);
+function checkStat(target, stat, at) {
+    const ok = target === 'PLAYER' ? PLAYER_STATS.has(stat) : CHAR_STATS.has(stat);
+    if (!ok) {
+        err('A2', at, `stat「${String(stat)}」拼错或不存在（target=${String(target)}）——条件将永远不满足/效果永远不生效`);
+    }
+}
+
+// ---------- A1 / A3 / A7 事件遍历 ----------
+if (Array.isArray(events)) {
+    events.forEach((e, i) => {
+        if (!e || typeof e !== 'object') return;
+        const at = `events[${i}] ${e.id || '(无id)'}`;
+        if (e.characterId !== undefined && e.characterId !== 'NONE' && !charIds.has(e.characterId)) {
+            err('A3', at, `characterId「${e.characterId}」不存在于 characters.json（NONE 表示无关联角色，为合法哨兵值）`);
+        }
+        const tr = e.trigger || {};
+        if (tr.type === 'ACTION' && tr.actionId !== undefined && !actionIds.has(tr.actionId)) {
+            err('A3', at, `trigger.actionId「${tr.actionId}」不存在于任何地点——事件永远不会触发`);
+        }
+        if (tr.type === 'ENTER' && tr.locationId !== undefined && !locIds.has(tr.locationId)) {
+            err('A3', at, `trigger.locationId「${tr.locationId}」不存在于 locations.json`);
+        }
+        const cond = e.conditions || {};
+        if (cond.minDay !== undefined && !(cond.minDay >= 1)) err('A7', at, `minDay=${cond.minDay} 应 >= 1`);
+        if (cond.locationId !== undefined && !locIds.has(cond.locationId)) {
+            err('A3', at, `conditions.locationId「${cond.locationId}」不存在`);
+        }
+        for (const id of cond.eventsCompleted || []) {
+            if (!eventIds.has(id)) err('A3', at, `conditions.eventsCompleted「${id}」不存在——条件永远不满足`);
+        }
+        for (const sc of cond.stats || []) {
+            if (sc && sc.stat !== undefined) checkStat(sc.target, sc.stat, `${at} conditions.stats`);
+        }
+        (e.choices || []).forEach((c, j) => {
+            if (!c || typeof c !== 'object') return;
+            const cat = `${at} 选项${j + 1}`;
+            if (c.nextEventId !== undefined && !eventIds.has(c.nextEventId)) {
+                err('A1', cat, `nextEventId「${c.nextEventId}」是死链——玩家点这个选项后剧情静默中断`);
+            }
+            for (const ef of c.effects || []) {
+                if (ef && ef.stat !== undefined) checkStat(ef.target, ef.stat, `${cat} effects`);
+                if (ef && typeof ef.value === 'number' && ef.value === 0) {
+                    warn('A7', `${cat} effects`, 'value=0（数值无变化，可能是忘了填）');
+                }
+            }
+        });
+    });
+}
+
+// ---------- A3 / A7 地点与行动 ----------
+if (Array.isArray(locations)) {
+    locations.forEach((l) => {
+        if (!l || typeof l !== 'object') return;
+        const at = `locations ${l.id || '(无id)'}`;
+        // 跨午夜营业（如黑市 20:00-次日 4:00）是合法的；只有 openHour === closeHour 才是错
+        if (typeof l.openHour === 'number' && typeof l.closeHour === 'number' && l.openHour === l.closeHour) {
+            err('A7', at, `营业时间非法：openHour=${l.openHour} 等于 closeHour=${l.closeHour}（地点永远不开放）`);
+        }
+        (l.actions || []).forEach((a, k) => {
+            if (!a || typeof a !== 'object') return;
+            const aat = `${at} actions[${k}] ${a.id || '(无id)'}`;
+            if (typeof a.staminaCost === 'number' && a.staminaCost < 0) err('A7', aat, 'staminaCost 为负');
+            if (a.condition && a.condition.stat !== undefined) {
+                checkStat('PLAYER', a.condition.stat, `${aat} condition`);
+            }
+            for (const ch of a.changes || []) {
+                if (ch && ch.stat !== undefined) checkStat(ch.target, ch.stat, `${aat} changes`);
+            }
+        });
+    });
+}
+
+// ---------- A3 unlocks ----------
+if (unlocks && typeof unlocks === 'object' && !Array.isArray(unlocks)) {
+    for (const [cid, rule] of Object.entries(unlocks.characters || {})) {
+        if (!charIds.has(cid)) err('A3', `unlocks.characters`, `键「${cid}」不存在于 characters.json——该解锁规则永不生效`);
+        for (const id of (rule && rule.conditions && rule.conditions.eventsCompleted) || []) {
+            if (!eventIds.has(id)) err('A3', `unlocks.characters.${cid}`, `eventsCompleted「${id}」不存在`);
+        }
+    }
+    for (const [lid, rule] of Object.entries(unlocks.locations || {})) {
+        if (!locIds.has(lid)) err('A3', 'unlocks.locations', `键「${lid}」不存在于 locations.json——该解锁规则永不生效`);
+        for (const id of (rule && rule.conditions && rule.conditions.eventsCompleted) || []) {
+            if (!eventIds.has(id)) err('A3', `unlocks.locations.${lid}`, `eventsCompleted「${id}」不存在`);
+        }
+    }
+}
+
+// ---------- A11 engine 硬编码一致性 ----------
+// 引擎源码里的「内容 ID 字面量」必须能在数据侧找到，否则改名/删除后规则静默失效。
+// 扫描口径：engine/*.ts 中引号包裹的 snake_case 字符串（=== 比较、表键等硬编码的常见形态），
+// 加上一份「已冻结基线」清单（CODE-AUDIT-2026-10-19 附录 B 定案的未引号对象键）。
+const ENGINE_DIR = join(ROOT, 'engine');
+const ENGINE_INTERNAL = new Set([
+    // 字段名（字符串访问用）与枚举值/运算符/类型标记，均非内容 ID
+    'action', 'compatibility', 'current', 'gte', 'lte', 'narrative', 'number', 'object', 'system', 'type', 'zone',
+]);
+// 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
+const KNOWN_ENGINE_ACTION_REFS = ['rest_on_sofa']; // ACTION_COOLDOWNS 表键
+const KNOWN_ENGINE_FLAGS = ['trade_inhibitor_started']; // 已知债务：第三批数据化
+const engineFiles = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts'));
+for (const f of engineFiles) {
+    const src = readFileSync(join(ENGINE_DIR, f), 'utf8');
+    const found = new Set();
+    for (const m of src.matchAll(/['"]([a-z][a-z0-9_]{2,})['"]/g)) found.add(m[1]);
+    for (const s of found) {
+        if (ENGINE_INTERNAL.has(s)) continue;
+        if (actionIds.has(s) || eventIds.has(s) || locIds.has(s) || charIds.has(s) || PLAYER_STATS.has(s) || CHAR_STATS.has(s) || flagNames.has(s)) continue;
+        err('A11', `engine/${f}`, `字符串「${s}」疑似新的硬编码内容 ID（不在任何数据文件里）——若它被当作 id/flag 使用，改名后将静默失效`);
+    }
+}
+// 已冻结基线清单逐一验证
+for (const id of KNOWN_ENGINE_ACTION_REFS) {
+    if (!actionIds.has(id)) err('A11', 'engine/actions.ts', `基线引用的行动「${id}」已不存在于 locations.json——引擎内该行动的规则将静默失效`);
+}
+for (const flag of KNOWN_ENGINE_FLAGS) {
+    if (!flagNames.has(flag)) {
+        warn('A11', 'engine/actions.ts', `「${flag}」是 engine 写死的 flag（数据侧无登记，已知债务·第三批数据化）`);
+    }
+}
+
+// ---------- A13 家具行动可达（warn 级：沙发死链待设计终审） ----------
+try {
+    const constantsSrc = readFileSync(join(ROOT, 'constants.ts'), 'utf8');
+    const dorm = Array.isArray(locations) ? locations.find((l) => l && l.id === 'DORM') : null;
+    const dormActionIds = new Set((dorm && dorm.actions || []).map((a) => a && a.id).filter(Boolean));
+    for (const m of constantsSrc.matchAll(/actionIds:\s*\[([^\]]*)\]/g)) {
+        for (const idM of m[1].matchAll(/['"]([^'"]+)['"]/g)) {
+            const id = idM[1];
+            if (!dormActionIds.has(id)) {
+                warn('A13', 'constants.ts INITIAL_FURNITURE', `家具引用的行动「${id}」不在宿舍(DORM)的 actions 里——该家具按钮永远不会渲染`);
+            }
+        }
+    }
+} catch {
+    warn('A13', 'constants.ts', '无法解析家具数据（文件缺失或结构变化）');
+}
+
+// ---------- 汇总 ----------
+console.log('===== 内容数据体检 (check-content) =====');
+console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / ${locIds.size} 地点 / ${actionIds.size} 行动 / ${flagNames.size} flag`);
+if (errors.length > 0) {
+    console.log(`\n✘ ${errors.length} 个错误：`);
+    for (const e of errors) console.log('  ' + e);
+}
+if (warns.length > 0) {
+    console.log(`\n⚠ ${warns.length} 个提醒：`);
+    for (const w of warns) console.log('  ' + w);
+}
+if (errors.length === 0 && warns.length === 0) console.log('✔ 全部断言通过');
+else if (errors.length === 0) console.log('\n✔ 无错误（有提醒，不阻断构建）');
+
+process.exit(errors.length > 0 ? 1 : 0);

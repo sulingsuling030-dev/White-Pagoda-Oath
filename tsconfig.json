@@ -26,5 +26,24 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "noEmit": true
-  }
+  },
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "components/**/*",
+    "content/**/*",
+    "contexts/**/*",
+    "editor/**/*",
+    "engine/**/*",
+    "services/**/*",
+    "scripts/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-editor",
+    "dist-ssr",
+    "logs",
+    ".workbuddy"
+  ]
 }

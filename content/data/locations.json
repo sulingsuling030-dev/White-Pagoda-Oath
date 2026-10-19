@@ -311,8 +311,8 @@
         "changes": [
           {
             "target": "PLAYER",
-            "stat": "paranoia",
-            "value": -5
+            "stat": "sanity",
+            "value": 5
           }
         ],
         "resultLog": "你将东西藏好，确信没有人能找到。这让你紧绷的神经稍微放松了一些。"

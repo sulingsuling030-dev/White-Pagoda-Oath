@@ -9,6 +9,7 @@
     "build:game": "vite build",
     "build:editor": "vite build --config vite.config.editor.ts",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/check-content.mjs",
     "build:log": "node scripts/build-with-log.mjs",
     "check": "node scripts/build-with-log.mjs --check-only",
     "check:strict": "node scripts/build-with-log.mjs --strict",
@@ -22,6 +23,8 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~5.8.2",

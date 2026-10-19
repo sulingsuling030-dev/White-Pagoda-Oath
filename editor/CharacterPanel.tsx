@@ -163,7 +163,7 @@ export const CharacterPanel: React.FC<Props> = ({ characters, locations, events,
                                 <div>
                                     <label className={labelClass}>内部 ID</label>
                                     <input className={`${inputClass} font-mono text-xs`} value={selected.id}
-                                        onChange={e => patch({ id: e.target.value.replace(/\s/g, '_').toUpperCase() })} />
+                                        onChange={e => patch({ id: e.target.value.replace(/\s/g, '_').toUpperCase() as CharacterId })} />
                                 </div>
                                 <div>
                                     <label className={labelClass}>职阶</label>

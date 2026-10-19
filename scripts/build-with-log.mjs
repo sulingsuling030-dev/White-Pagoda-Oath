@@ -1,9 +1,10 @@
-// 打包流程（带类型检查 + 全程日志）
+// 打包流程（带类型检查 + 内容体检 + 全程日志）
 // 用法：
-//   node scripts/build-with-log.mjs              # 类型检查 -> 打游戏 -> 打编辑器 -> 复制中文名
-//   node scripts/build-with-log.mjs --check-only # 只做类型检查
+//   node scripts/build-with-log.mjs              # 类型检查 -> 内容体检 -> 打游戏 -> 打编辑器 -> 复制中文名
+//   node scripts/build-with-log.mjs --check-only # 只做类型检查 + 内容体检
 //   node scripts/build-with-log.mjs --strict     # 有类型错误就中止，不询问
 // 日志统一写到 logs/build-<时间戳>.log（UTF-8 无 BOM），出错时把这个文件交给 AI 即可。
+// 注：tsc 启动失败 / 内容体检不通过 / 非交互环境下的类型错误，都会直接中止——不会静默放行。
 
 import { spawn } from 'child_process';
 import { mkdirSync, writeFileSync, readdirSync, statSync, unlinkSync } from 'fs';
@@ -92,7 +93,7 @@ function run(cmd, argsArr, title, opts = {}) {
     child.stderr.on('data', onData);
     child.on('error', (err) => {
       chunks.push('\n[spawn error] ' + (err && err.message ? err.message : String(err)));
-      done({ code: 1, out: chunks.join(''), ms: Date.now() - started, title });
+      done({ code: 1, out: chunks.join(''), ms: Date.now() - started, title, spawnError: true });
     });
     child.on('close', (code) => {
       done({ code: code || 0, out: chunks.join(''), ms: Date.now() - started, title });
@@ -154,7 +155,13 @@ function ask(question) {
   const tsErrors = parseTsErrors(tsc.out);
   log(tsc.out.trim() || '（无输出）');
   log('');
-  if (tsErrors.length === 0) {
+  // 假绿灯防护：进程没跑起来（spawn 失败）或非零退出却解析不到任何 TS 错误行，
+  // 都不能算「通过」——检查根本没执行，或输出格式出乎意料。一律按失败处理。
+  const tscNotRun = !!tsc.spawnError || (tsc.code !== 0 && tsErrors.length === 0);
+  if (tscNotRun) {
+    log(`结果: ✘ 类型检查未能执行（退出码 ${tsc.code}${tsc.spawnError ? '，进程启动失败' : ''}）`);
+    log('       这不是通过：tsc 可能没有安装或已损坏。请先在项目目录执行 npm install。');
+  } else if (tsErrors.length === 0) {
     log(`结果: ✔ 类型检查通过（耗时 ${(tsc.ms / 1000).toFixed(1)}s）`);
   } else {
     log(`结果: ✘ 类型检查失败 —— 共 ${tsErrors.length} 个错误（耗时 ${(tsc.ms / 1000).toFixed(1)}s）`);
@@ -172,12 +179,38 @@ function ask(question) {
 
   const logFile = flushLog(); // 先落盘，保证即使后面崩了也有日志
 
+  // ---- 步骤 1.5：内容数据体检（断言网 A1/A2/A3/A6/A7/A8/A11/A13） ----
+  log('----- [1.5] 内容数据体检 (check-content) -----');
+  const cc = await run(nodeExe, [join(ROOT, 'scripts', 'check-content.mjs')], 'check-content', { stream: false });
+  log((cc.out || '').trim() || '（无输出）');
+  const ccOk = !cc.spawnError && cc.code === 0;
+  log(`结果: ${ccOk ? '✔ 内容体检通过' : '✘ 内容体检发现问题（详见上方输出）'}`);
+  log('');
+  saveLog();
+  if (!ccOk) {
+    console.log('');
+    console.log('✘ 内容数据体检未通过——已中止。把下面这个日志发给 AI 即可：');
+    console.log('  ' + logFile);
+    process.exit(1);
+  }
+
   if (CHECK_ONLY) {
     log('');
     log(`日志文件: ${logFile}`);
-    log(tsErrors.length === 0 ? '✔ 仅类型检查完成：全部通过' : `✘ 仅类型检查完成：${tsErrors.length} 个错误`);
+    const allOk = tsErrors.length === 0 && !tscNotRun && ccOk;
+    log(allOk ? '✔ 仅类型检查完成：全部通过' : `✘ 仅类型检查完成：存在问题（类型错误 ${tsErrors.length} 个${tscNotRun ? '；类型检查未能执行' : ''}${ccOk ? '' : '；内容体检未通过'}）`);
     saveLog();
-    process.exit(tsErrors.length === 0 ? 0 : 1);
+    process.exit(allOk ? 0 : 1);
+  }
+
+  // 类型检查根本没跑起来：直接中止，不进入「要不要继续」的询问
+  if (tscNotRun) {
+    log('类型检查未能执行 -> 已中止（这不是类型错误，是检查本身没有运行）');
+    saveLog();
+    console.log('');
+    console.log('✘ 类型检查未能执行（tsc 启动失败），已中止。请先执行 npm install，或把日志发给 AI：');
+    console.log('  ' + logFile);
+    process.exit(1);
   }
 
   // ---- 有类型错误时是否继续 ----
@@ -194,6 +227,10 @@ function ask(question) {
     if (STRICT) {
       goOn = false;
       console.log('严格模式：已中止。');
+    } else if (!process.stdin.isTTY) {
+      // 非交互环境（计划任务/管道）默认中止，绝不静默放行
+      goOn = false;
+      console.log('非交互环境：类型检查有错误，默认中止（不会自动打包带错的版本）。');
     } else {
       const ans = await ask('直接回车 = 仍然继续打包；输入 s 回车 = 中止并保留日志。你的选择：');
       goOn = ans !== 's';
