@@ -9,17 +9,29 @@
 // 引擎只读这个注册表，不直接引用 GAME_EVENTS。
 // ============================================================
 
-import { GameEvent } from '../types';
+import type { GameEvent } from '../types';
 import { GAME_EVENTS } from './events';
+import type { DataIssue } from './validateContent';
+import { sanitizeEvents, validateEvents } from './validateContent';
 
 let current: GameEvent[] = GAME_EVENTS;
 
 /** 获取当前生效的剧情数据（引擎唯一入口） */
 export const getAllEvents = (): GameEvent[] => current;
 
-/** 替换运行时剧情数据（试玩用） */
-export const setAllEvents = (list: GameEvent[]): void => {
-    if (Array.isArray(list) && list.length > 0) current = list;
+/** 替换运行时剧情数据（试玩用；任何外部数据都先经过统一校验与清洗） */
+export interface SetAllEventsResult {
+    ok: boolean;
+    issues: DataIssue[];
+    kept: number;
+}
+
+export const setAllEvents = (list: unknown): SetAllEventsResult => {
+    const issues = validateEvents(list);
+    const safe = sanitizeEvents(list) as unknown as GameEvent[];
+    if (safe.length === 0) return { ok: false, issues, kept: 0 };
+    current = safe;
+    return { ok: true, issues, kept: safe.length };
 };
 
 /** 恢复为打包时的数据 */

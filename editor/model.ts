@@ -219,7 +219,14 @@ export interface DataFileOut {
     json: string;
 }
 
-const toJson = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
+const toJson = (value: unknown): string => {
+    if (typeof value !== 'object' || value === null) {
+        throw new TypeError('无法导出 JSON：顶层数据必须是对象或数组');
+    }
+    const json = JSON.stringify(value, null, 2);
+    if (json === undefined) throw new TypeError('无法导出 JSON：数据不可序列化');
+    return json + '\n';
+};
 
 /** 把编辑器文档转成要写入磁盘的四个数据文件 */
 export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
@@ -560,9 +567,19 @@ export const exportBackup = (doc: EditorDoc): void => {
 
 export const importBackup = (text: string): EditorDoc | null => {
     try {
-        const parsed = JSON.parse(text) as { doc?: EditorDoc };
-        if (!parsed?.doc?.events) return null;
-        return parsed.doc;
+        const parsed = JSON.parse(text) as { doc?: unknown };
+        const doc = parsed?.doc;
+        if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+            console.error('[剧情备份] 导入失败：缺少有效的 doc 对象。');
+            return null;
+        }
+        const required = ['events', 'characters', 'locations', 'unlocks'] as const;
+        const missing = required.filter(key => !Object.prototype.hasOwnProperty.call(doc, key));
+        if (missing.length > 0) {
+            console.error(`[剧情备份] 导入失败：缺少必填字段 ${missing.join('、')}。`);
+            return null;
+        }
+        return doc as unknown as EditorDoc;
     } catch {
         return null;
     }

@@ -27,7 +27,7 @@ import { applyTravel } from './engine/travel';
 import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
 import { getLockedCharacterIds, getLockedLocations, isCharacterUnlocked } from './engine/unlocks';
-import { setAllEvents } from './content/eventRegistry';
+import { resetAllEvents, setAllEvents } from './content/eventRegistry';
 import {
     PlaytestPayload, PlaytestPatch, applyPlaytestPatch, isPlaytestPayload,
     readPlaytestPayload, PLAYTEST_MESSAGE_TYPE,
@@ -160,7 +160,11 @@ const AppContent = () => {
                   history.replaceState(null, '', location.pathname + location.search);
               }
           } catch { /* file:// 下可能不支持，忽略 */ }
-          if (Array.isArray(p.events)) setAllEvents(p.events as GameEvent[]);
+          if (p.events !== undefined) {
+              const result = setAllEvents(p.events);
+              if (!result.ok) console.error('[试玩] 剧情草稿无可用事件，已保留打包内容。', result.issues);
+              else if (result.issues.length > 0) console.warn(`[试玩] 已按清洗结果载入 ${result.kept} 条剧情。`, result.issues);
+          }
           setGameState(prev => applyPlaytestPatch(prev, p));
           setHasLoggedIn(true);
           setActiveEvent(getEventById(p.eventId) ?? null);
@@ -353,7 +357,7 @@ const AppContent = () => {
                    className="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 transition-colors">
                    {playtest.repeat ? '重复：开' : '重复：关'}
                </button>
-               <button onClick={() => { setPlaytest(null); }}
+               <button onClick={() => { resetAllEvents(); setPlaytest(null); }}
                    className="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 transition-colors">
                    继续正常游玩
                </button>
