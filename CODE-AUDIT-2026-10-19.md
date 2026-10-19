@@ -392,5 +392,61 @@ QA 交叉复核三方证据后的判定：`constants.ts:128` 把 `invite_samuel_
 
 ---
 
+## 16. 附：编辑器「地图/地点」编辑系统与改名（2026-10-19）
+
+> 本节是功能开发记录，不是缺陷整改。放在这里的原因是它澄清了一条长期会被误解的结构事实。
+
+### 16.1 关键结构澄清：房间不持有行动数据
+
+用户提问：「个人房间的行动」和「地图地点上的行动」是不是同一类？房间是半成品，以后可能删也可能完善。
+
+**核查结论：不是「同一类」，而是房间根本不持有行动数据。**
+
+- `DormPage.tsx:793-794` 是拿 `LOCATIONS.find(DORM).actions` 按家具的 `actionIds` 过滤后渲染按钮 —— **家具只是 `DORM.actions` 的一套 UI 投影**。
+- 实测对照（`locations.json` 的 DORM 8 个行动 ↔ `constants.ts:124-129` 家具的 8 个 actionId 引用）：**7 个指向 DORM、1 个越界** —— `invite_samuel_dorm` 实际定义在 `CENTRAL_COMMAND`，却被绑在沙发上，而 `DormPage` 按 DORM 过滤 → 该按钮从未渲染过（即附录 D 的「沙发死链」）。
+- 8 个 engine 硬编码行动里，**6 个在 DORM**，`invite_samuel_dorm` 在 `CENTRAL_COMMAND`、`meet_dealer` 在 `BLACK_MARKET`（名字与实际位置不符）。
+
+**由此得到的两条设计决定**：
+1. 编辑器**不区分**「房间行动 / 地点行动」，一个统一地点编辑页（含 DORM）覆盖两者。删房间 = 删 `DormPage` + 删 `INITIAL_FURNITURE`，`locations.json` 里的 DORM 及 8 个行动照旧，被 `LocationPanel` 当普通地点渲染 —— **不存在「UI 死了数据就废」的耦合**。
+2. **不为「房间以后被完善」预留 `GameLocation.furniture?` 字段**。加一个没有 UI、没有编辑器支持、没有 sanitize、没有校验的可选字段 = 在数据契约里埋一个「看起来支持、实际不生效」的**假开关**，正是前两批全力堵的静默失效。真到那天的正确形态是新建 `content/data/furniture.json` + 扩 EditorDoc。
+
+### 16.2 `special` 字段：信号命中，升级为「现在做」（但只做数据侧）
+
+F9 的升级信号第三条「用户开始在编辑器里自己改 actions」已命中，故从「以后做」升级。但**只加数据模型，engine 一个字未改**：
+
+- `types.ts` 新增 `ACTION_SPECIALS`（**7 个**：DEEP_SLEEP / RESTORE_CLEANLINESS / CLEAR_UNREAD_MAIL / CYCLE_SCENT / VIEW_COLLECTION / INVITE_NPC_TO_DORM / GRANT_ITEM）+ `ActionSpecial` 类型（照抄 `CharacterClass` 的 const+联合写法，不用 enum）；`LocationAction` 加 `special?` / `cooldownHours?`。
+- **`rest_on_sofa` 不是 special**（它只有冷却，走 `cooldownHours`）→ 是「7 个 special + 1 个 cooldown」，不是 8 个 special。
+- `npcId` / `grantItem` / `setFlags` **本轮不加** —— 各只被用一次、参数形态未定型，现在加三个没人读的字段就是假契约。
+- 校验放 `content/validateContent.ts`：`special` 非白名单 → warn + `sanitizeLocations` 剔除该字段（行动本身保留）；`cooldownHours` 非数字 → 同样处理。
+- **新增 A16**（A15 已被初始状态装配护栏占用）：非法值 → **error**；合法但 `engine/` 搜不到该字面量 → **warn**（「数据已就位、引擎未实现」）。两级必须分开，理由同 15.5。
+- A16 附带「守卫的守卫」：白名单只能写死在 `.mjs`（import 不了 `.ts`），故加一条解析 `types.ts` 比对的自检 —— 否则 types.ts 将来加了第 8 个值而断言还守旧的 7 个，**合法数据会被误判成非法**（同 A11 豁免清单踩过的坑）。
+
+### 16.3 本轮最容易做错的一处（已加常驻护栏）
+
+**新写的地点/行动编辑表单若逐字段重建对象（`{ id, label, ... }`），所有未建模字段会在保存时被静默抹掉**，而编辑器对 action 没有任何未建模字段保护。
+
+处置：把 6 个更新函数（`patchLocationFields` / `patchActionFields` / `appendChange` / `patchChangeAt` / `removeChangeAt` / `setActionCondition`）搬到**纯模块 `editor/locationForm.ts`**（只 `import type`，node 可直接装），新建 `scripts/verify-locationform.mjs` 直接 import 实跑 **39 条常驻断言**，接进 `npm test` 与 `build-with-log.mjs` 的 [1.5] 门禁。
+
+> 为什么不做「文本级检查 JSX 里有没有 `changes:` 之类的重建特征」：文本匹配 JSX 写法太脆，改个变量名就假红，而**脆弱断言的最终命运是被当噪音关掉**（同 15.2 对 A4/A5/A9、15.7 对 override 实参的判断）。
+
+**护栏覆盖边界的教训**：第一版只在「行动层」验未建模字段，漏了「地点层」—— 将来有人把地点对象也改成逐字段重建完全不会被抓。**护栏要按对象层级分别想一遍，不能只验最里层。**
+
+### 16.4 执行记录
+
+| commit | 内容 |
+|---|---|
+| `d265eed` | 行动 special 数据侧就位（types.ts + validateContent + A16），engine 零改动 |
+| `e09ac34` | 编辑器新增「地图地点」编辑页（`editor/LocationPanel.tsx` + TABS 接页） |
+| `4598095` | `剧情编辑器` → `可视化开发编辑器` 全量改名（**21 处**）+ 删除旧产物 |
+| `22813e7` | 表单更新逻辑搬进 `editor/locationForm.ts` 纯模块 + 常驻断言 `verify-locationform`（39 条）接进 `npm test` 与构建门禁 |
+
+**改名范围**：`editor.html` `<title>`、`EditorApp.tsx` 标题与头注释、`postbuild.mjs`、`build-with-log.mjs`、`.gitignore`、`vite.config.editor.ts`，以及 6 个 `content/*.ts` 与 `constants.ts` / `App.tsx` / `playtestBoot.ts` / 2 个 `components/screens/*` 的指代注释。（`README.md` 是 AI Studio 默认模板，不含编辑器名，无需改。）
+
+**验证**：`tsc` 0 错；`npm test` = check-content（A1–A3/A6–A8/A11/A13–A16）+ verify-saves 73 + verify-backup 71 + **verify-locationform 39** = **183 条常驻断言**；`build-with-log.mjs --strict` 全链通过。主理人独立复核：A16 三级判定（非法→阻断 / 合法未实现→warn / 还原字节一致）PASS；产物 `<title>` 与旧名残留检查 PASS。
+
+**仍需人工点验**（无头浏览器驱动不了）：地点页的点击行为（展开/收起、下拉、确认弹窗、色块）；顶栏 6 个页签的拥挤度；`special` 目前无下拉 UI，手写非法值时的保存提示。
+
+---
+
 审查人：柯桥良（架构，两轮）· 寇豆码（程序）· 严过关（QA，两轮）
 汇编：范可控（制作人）
