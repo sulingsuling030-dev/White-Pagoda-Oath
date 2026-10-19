@@ -36,6 +36,7 @@ import { EventForm } from './EventForm';
 import { GraphView } from './GraphView';
 import { CharacterPanel } from './CharacterPanel';
 import { UnlockPanel } from './UnlockPanel';
+import { LocationPanel } from './LocationPanel';
 import { SandboxPanel } from './SandboxPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { MoreMenu } from './MoreMenu';
@@ -52,7 +53,7 @@ import {
 } from './backupStore';
 import { BackupPanel } from './BackupPanel';
 
-type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'UNLOCKS' | 'SANDBOX';
+type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'SANDBOX';
 
 /** 目录连接状态：unknown=启动检测中 / none=未连接 / connected=可用 / need-auth=已记住但需重新授权 */
 type DirState = 'unknown' | 'none' | 'connected' | 'need-auth';
@@ -63,6 +64,7 @@ const TABS: { id: Tab; label: string }[] = [
     { id: 'EVENTS', label: '剧情事件' },
     { id: 'GRAPH', label: '关系图' },
     { id: 'CHARACTERS', label: '角色档案' },
+    { id: 'LOCATIONS', label: '地图地点' },
     { id: 'UNLOCKS', label: '解锁管理' },
     { id: 'SANDBOX', label: '测试沙盒' },
 ];
@@ -934,6 +936,11 @@ export const EditorApp: React.FC = () => {
                 {tab === 'CHARACTERS' && (
                     <CharacterPanel characters={doc.characters} locations={doc.locations}
                         events={doc.events} onChange={characters => commit({ ...doc, characters })} />
+                )}
+
+                {tab === 'LOCATIONS' && (
+                    <LocationPanel locations={doc.locations} characters={doc.characters}
+                        onChange={locations => commit({ ...doc, locations })} />
                 )}
 
                 {tab === 'UNLOCKS' && (
