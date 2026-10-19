@@ -1,0 +1,379 @@
+
+import React, { useEffect, useRef } from 'react';
+import { LogEntry } from '../types';
+import { useTheme } from '../contexts/ThemeContext';
+
+interface GameLogProps {
+  logs: LogEntry[];
+}
+
+// Zone styles need to adapt slightly or be kept as "accent pops"
+const ZONE_STYLES: Record<string, { bg: string; text: string; border: string; dot: string }> = {
+    'WHITE_CORE':  { bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-400' },
+    'WARM_HEARTH': { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-400' },
+    'IRON_CAGE':   { bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', dot: 'bg-red-500' },
+    'GRAY_ZONE':   { bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-300', dot: 'bg-slate-500' },
+    'DEFAULT':     { bg: 'bg-slate-50', text: 'text-slate-600', border: 'border-slate-200', dot: 'bg-slate-300' }
+};
+
+export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const { currentTheme } = useTheme();
+  const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [logs]);
+
+  const getLogConfig = (log: LogEntry) => {
+    // === RETRO THEME LOGIC (HEAVY INDUSTRY / MILITARY SCI-FI) ===
+    if (isRetro) {
+        // 1. CRITICAL / ALERT - [Black/Red Hazard Block]
+        if (log.type === 'system' && (log.text.includes('警报') || log.text.includes('失败') || log.text.includes('危险') || log.text.includes('Warning') || log.text.includes('撤离') || log.text.includes('污染'))) {
+            return {
+                timeline: { dot: null, line: 'hidden' },
+                content: (
+                    <div className="relative mb-4 mt-2 w-full font-mono pl-2">
+                        {/* Hazard Strip Line */}
+                        <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[repeating-linear-gradient(45deg,#EF4444,#EF4444_5px,transparent_5px,transparent_10px)]"></div>
+                        
+                        <div className="bg-[#1a0505] border border-[#EF4444]/50 p-3 relative overflow-hidden" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 85%, 95% 100%, 0 100%)' }}>
+                             {/* Decorative Triangles */}
+                             <div className="absolute top-0 right-0 w-6 h-6 bg-[#EF4444] opacity-30" style={{ clipPath: 'polygon(100% 0, 0 0, 100% 100%)' }}></div>
+
+                            <div className="relative z-10 flex flex-col gap-1.5">
+                                <div className="flex justify-between items-center border-b border-[#EF4444]/30 pb-1.5 mb-1">
+                                    <span className="text-[#EF4444] font-bold tracking-[0.2em] uppercase text-xs flex items-center gap-2">
+                                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
+                                        CRITICAL_ERR
+                                    </span>
+                                    <span className="text-[#EF4444]/60 text-xs font-mono">{log.timeStr}</span>
+                                </div>
+                                <div className="text-[#fca5a5] font-bold leading-relaxed tracking-wide text-sm">
+                                    {log.text}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )
+            };
+        } 
+        
+        // 2. SUCCESS / DATA ACQUISITION - [Cyan/Deep Blue Tech Box]
+        if (log.type === 'system' && (log.text.includes('获得') || log.text.includes('成功') || log.text.includes('提升') || log.text.includes('恢复') || log.text.includes('已确认'))) {
+            return {
+                timeline: { dot: null, line: 'hidden' },
+                content: (
+                    <div className="relative mb-3 w-full font-mono pl-1">
+                        <div className="bg-[#0c1218] border border-[#22d3ee]/40 p-3 relative shadow-[0_0_10px_rgba(34,211,238,0.05)]"
+                             style={{ clipPath: 'polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)' }}>
+                            
+                            <div className="flex items-center gap-2 mb-1.5">
+                                 <span className="text-[#0c1218] font-bold text-[10px] bg-[#22d3ee] px-1.5 py-0.5" style={{ clipPath: 'polygon(10% 0, 100% 0, 90% 100%, 0% 100%)' }}>DATA_GET</span>
+                                 <span className="text-[#22d3ee]/40 text-[10px] font-mono tracking-widest">SEQ_{Math.floor(Math.random()*999)}</span>
+                                 <span className="ml-auto text-[#22d3ee]/40 text-xs">{log.timeStr}</span>
+                            </div>
+                            <div className="text-[#a5f3fc] leading-snug tracking-wide text-sm pl-2 border-l-2 border-[#22d3ee]">
+                                 {log.text}
+                            </div>
+                        </div>
+                    </div>
+                )
+            };
+        }
+
+        // 3. STANDARD SYSTEM - [Amber Indicator]
+        if (log.type === 'system') {
+            return {
+                timeline: { dot: null, line: 'hidden' },
+                content: (
+                    <div className="flex flex-col gap-1 mb-3 font-mono pl-3 border-l-[3px] border-[#F59E0B] bg-[#111827]/60 py-2 pr-2"
+                         style={{ clipPath: 'polygon(0 0, 100% 0, 98% 100%, 0 100%)' }}>
+                        <div className="flex items-center gap-2 opacity-80">
+                             <span className="text-[9px] text-[#0f172a] bg-[#F59E0B] px-1.5 font-bold tracking-wider">SYS</span>
+                             <span className="text-[10px] text-[#9CA3AF]">T-{log.timeStr}</span>
+                        </div>
+                        <div className="text-gray-300 text-sm">
+                            {log.text}
+                        </div>
+                    </div>
+                )
+            };
+        }
+
+        // 4. ACTION - [Command Line Look]
+        if (log.type === 'action') {
+            return {
+                timeline: { dot: null, line: 'hidden' },
+                content: (
+                    <div className="mb-2 font-mono bg-transparent border-b border-[#374151]/50 pb-2 pt-1 flex flex-col gap-1 relative">
+                        <div className="flex items-start gap-3">
+                             <span className="text-[#34d399] font-bold mt-0.5 select-none text-sm">{'>'}</span>
+                             <div className="text-[#E5E7EB] font-medium tracking-wide text-sm">
+                                {log.text}
+                             </div>
+                        </div>
+                        <div className="text-[9px] text-[#6B7280] ml-5 font-mono select-none flex justify-between mt-0.5">
+                            <span>EXEC_CMD_SUCCESS</span>
+                            <span className="opacity-50">HASH: {log.id.slice(-4).toUpperCase()}</span>
+                        </div>
+                    </div>
+                )
+            };
+        }
+
+        // 5. NARRATIVE / DEFAULT - [Transmission Log]
+        return {
+            timeline: { dot: null, line: 'hidden' },
+            content: (
+                <div className="relative mb-5 font-mono pl-5 border-l border-dashed border-[#4B5563]/40 py-1">
+                    <div className="absolute left-[-2.5px] top-0 w-1 h-1 bg-[#4B5563]"></div>
+                    <div className="text-[10px] text-[#6B7280] mb-2 select-none flex items-center gap-2">
+                        <span>INCOMING_TRANSMISSION</span>
+                        <div className="flex gap-0.5">
+                            <div className="w-1 h-1 bg-[#6B7280] animate-pulse"></div>
+                            <div className="w-1 h-1 bg-[#6B7280] animate-pulse delay-75"></div>
+                            <div className="w-1 h-1 bg-[#6B7280] animate-pulse delay-150"></div>
+                        </div>
+                    </div>
+                    <div className="text-[#9CA3AF] leading-7 text-sm text-justify tracking-wide">
+                        {log.text}
+                    </div>
+                </div>
+            )
+        };
+    }
+
+    // === STANDARD THEME LOGIC ===
+    
+    // 1. SYSTEM LOGS - "Light Tech" Style
+    if (log.type === 'system') {
+        const isWarning = log.text.includes('警报') || log.text.includes('危险') || log.text.includes('失败');
+        const isSuccess = log.text.includes('获得') || log.text.includes('成功') || log.text.includes('恢复');
+        
+        // Base theme colors
+        let theme = {
+            border: currentTheme.colors.borderMain,
+            bar: currentTheme.colors.bgPanelDim.replace('bg-', 'bg-'), // kinda hacky, rely on simpler logic
+            text: currentTheme.colors.textMuted,
+            bg: currentTheme.colors.bgPanelDim,
+            header: '系统通告',
+            headerColor: currentTheme.colors.textMuted
+        };
+        
+        // Overrides based on status (keep these colorful regardless of theme for utility)
+        if (isWarning) {
+            theme = {
+                border: 'border-red-200',
+                bar: 'bg-red-500',
+                text: 'text-red-600',
+                bg: currentTheme.mode === 'dark' ? 'bg-red-900/10' : 'bg-red-50/30',
+                header: '系统警报',
+                headerColor: 'text-red-500'
+            };
+        } else if (isSuccess) {
+            theme = {
+                border: 'border-emerald-200',
+                bar: 'bg-emerald-500',
+                text: 'text-emerald-600',
+                bg: currentTheme.mode === 'dark' ? 'bg-emerald-900/10' : 'bg-emerald-50/30',
+                header: '执行确认',
+                headerColor: 'text-emerald-500'
+            };
+        } else {
+            // Default Info - Uses Theme Accent
+            theme = {
+                border: currentTheme.colors.accentBorder,
+                bar: currentTheme.colors.accentBg.replace('bg-', 'bg-'), // Just using a color
+                text: currentTheme.colors.accentColor,
+                bg: currentTheme.mode === 'dark' ? 'bg-white/5' : 'bg-cyan-50/20',
+                header: '系统信息',
+                headerColor: currentTheme.colors.accentColor
+            };
+        }
+
+        return {
+            timeline: {
+                // Diamond shape for tech feel
+                dot: <div className={`w-2 h-2 rotate-45 border ${currentTheme.colors.borderMain} shadow-sm ${theme.bar}`} />,
+                line: currentTheme.mode === 'dark' ? 'bg-slate-700' : 'bg-slate-200'
+            },
+            content: (
+                <div className={`relative font-mono text-xs p-3 rounded-sm border ${theme.border} ${theme.bg} shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden group`}>
+                    {/* Decorative Tech Bar on Left */}
+                    <div className={`absolute top-0 bottom-0 left-0 w-[3px] ${theme.bar}`} />
+                    
+                    {/* Background Pattern (Micro-grid) */}
+                    <div className="absolute inset-0 opacity-[0.03] pointer-events-none" 
+                         style={{ backgroundImage: 'linear-gradient(#000 1px, transparent 1px), linear-gradient(90deg, #000 1px, transparent 1px)', backgroundSize: '8px 8px' }}>
+                    </div>
+
+                    <div className={`flex justify-between items-baseline mb-1.5 pl-2 border-b ${currentTheme.colors.borderMain} pb-1`}>
+                        <span className={`text-[10px] tracking-[0.1em] font-bold ${theme.headerColor}`}>
+                            //{theme.header}
+                        </span>
+                        <span className={`text-[9px] ${currentTheme.colors.textMuted} font-sans tracking-tight opacity-0 group-hover:opacity-100 transition-opacity`}>
+                            指令ID_{Math.floor(Math.random()*1000)}
+                        </span>
+                    </div>
+                    
+                    <div className={`pl-2 leading-relaxed text-sm ${theme.text} relative z-10`}>
+                        <span className="opacity-50 mr-1 select-none">{'>'}</span>
+                        {log.text}
+                    </div>
+                </div>
+            )
+        };
+    }
+    
+    // 2. ACTION LOGS - "Light Data Strip" Style
+    if (log.type === 'action') {
+        const zoneKey = log.zone || 'DEFAULT';
+        const styles = ZONE_STYLES[zoneKey] || ZONE_STYLES['DEFAULT'];
+
+        return {
+            timeline: {
+                // Simple hollow dot
+                dot: <div className={`w-1.5 h-1.5 rounded-full border ${styles.border.replace('border-', 'border-')} ${currentTheme.colors.bgPanel}`} />,
+                line: currentTheme.mode === 'dark' ? 'bg-slate-700' : 'bg-slate-200'
+            },
+            content: (
+                <div className={`
+                    relative flex items-center gap-3 py-2 px-3 rounded-md
+                    border border-transparent transition-all duration-300
+                `}>
+                    {/* Background Tint - Very subtle color based on zone */}
+                    <div className={`absolute inset-0 ${styles.bg} opacity-40 rounded-md pointer-events-none mix-blend-multiply ${currentTheme.mode === 'dark' ? 'invert opacity-10' : ''}`} />
+
+                    {/* Left Accent Bar */}
+                    <div className={`w-0.5 h-4 ${styles.dot} rounded-full opacity-70`} />
+
+                    {/* Meta Info */}
+                    <div className="flex items-center gap-2">
+                        <span className={`text-[10px] font-mono font-bold uppercase tracking-widest ${currentTheme.colors.textMuted} opacity-70`}>
+                            [执行]
+                        </span>
+                        <span className={`text-[9px] ${currentTheme.colors.textMuted}`}>|</span>
+                    </div>
+
+                    {/* Main Content */}
+                    <span className={`text-sm ${currentTheme.colors.textMain} font-medium tracking-wide z-10`}>
+                        {log.text}
+                    </span>
+                </div>
+            )
+        };
+    }
+
+    // 3. NARRATIVE LOGS - Clean Book Style
+    const isDialogue = log.text.includes('“') || log.text.includes('”');
+    
+    return {
+        timeline: {
+            dot: <div className={`w-2 h-2 rounded-full border-2 ${currentTheme.colors.bgPanel} ${isDialogue ? 'border-violet-400' : currentTheme.colors.borderMain}`} />,
+            line: currentTheme.mode === 'dark' ? 'bg-slate-700' : 'bg-slate-200'
+        },
+        content: (
+            <div className={`
+                relative pl-4 py-1 group transition-all duration-300
+                ${isDialogue ? 'border-l-2 border-violet-500/30 pl-5' : ''}
+            `}>
+                 <div className={`
+                    text-sm leading-7 font-serif text-justify relative z-10
+                    ${isDialogue ? currentTheme.colors.textHighlight : currentTheme.colors.textMuted}
+                 `}>
+                     {log.text.split('\n').map((line, i) => (
+                         <p key={i} className={`mb-1.5 ${line.trim() === '' ? 'h-2' : ''}`}>
+                             {line}
+                         </p>
+                     ))}
+                 </div>
+            </div>
+        )
+    };
+  };
+
+  // Dynamic grid color based on theme mode
+  const gridColor = currentTheme.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(203, 213, 225, 0.4)';
+
+  return (
+    <div className={`${currentTheme.colors.bgPanel} flex flex-col h-full min-h-0 overflow-hidden relative font-sans transition-colors duration-500`}>
+      
+      {/* Background Texture - Grid */}
+      <div className={`absolute inset-0 pointer-events-none ${currentTheme.colors.gridOpacity}`} 
+           style={{ backgroundImage: `linear-gradient(${gridColor} 1px, transparent 1px), linear-gradient(90deg, ${gridColor} 1px, transparent 1px)`, backgroundSize: '30px 30px' }}>
+      </div>
+
+      {/* Header - Compact Tech Style */}
+      <div className={`px-4 py-2 border-b ${currentTheme.colors.borderMain} ${currentTheme.colors.bgPanelDim} flex justify-between items-center shrink-0 z-20 backdrop-blur-md h-9 shadow-sm`}>
+        <div className="flex items-center gap-2">
+            <div className={`w-1.5 h-1.5 ${isRetro ? 'bg-[#F59E0B] rounded-none rotate-45' : 'bg-cyan-500 rounded-full'} animate-pulse`}></div>
+            <span className={`${currentTheme.colors.textMuted} font-bold text-[10px] tracking-[0.1em] uppercase font-mono`}>
+                数据流 // DATA_STREAM
+            </span>
+        </div>
+        <div className="flex items-center gap-1 opacity-30">
+             <div className={`w-1 h-1 ${isRetro ? 'bg-gray-500 rounded-none' : 'bg-slate-400 rounded-full'}`}></div>
+             <div className={`w-1 h-1 ${isRetro ? 'bg-gray-500 rounded-none' : 'bg-slate-400 rounded-full'}`}></div>
+             <div className={`w-1 h-1 ${isRetro ? 'bg-gray-500 rounded-none' : 'bg-slate-400 rounded-full'}`}></div>
+        </div>
+      </div>
+
+      {/* Log Content */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 scroll-smooth custom-scrollbar relative z-10">
+        
+        {logs.length === 0 && (
+            <div className={`h-full flex flex-col items-center justify-center ${currentTheme.colors.textMuted} gap-2 opacity-60`}>
+                 <div className="animate-spin duration-[3000ms]">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                 </div>
+                 <p className="text-xs font-mono tracking-widest">系统初始化中...</p>
+            </div>
+        )}
+        
+        <div className="relative z-10 pb-4">
+            {logs.map((log, index) => {
+                const config = getLogConfig(log);
+                const isNew = index === logs.length - 1;
+                
+                return (
+                  <div 
+                    key={log.id} 
+                    className={`flex gap-3 mb-2 group ${isNew ? 'animate-in slide-in-from-bottom-2 fade-in duration-500' : ''} ${isRetro ? 'items-start' : ''}`}
+                  >
+                    {/* Column 1: Time (Hidden for Retro since it's integrated or redundant) */}
+                    {!isRetro && (
+                        <div className="w-[48px] shrink-0 pt-2 text-right">
+                            <span className={`text-xs font-mono ${currentTheme.colors.textMuted} leading-none block opacity-70 group-hover:opacity-100 transition-opacity`}>
+                                {log.timeStr}
+                            </span>
+                        </div>
+                    )}
+
+                    {/* Column 2: Timeline (Hidden for Retro) */}
+                    <div className={`w-4 relative shrink-0 flex flex-col items-center ${config.timeline.line === 'hidden' ? 'hidden' : ''}`}>
+                         {/* Line connecting to next */}
+                         {config.timeline.dot && (
+                             <>
+                                <div className={`absolute top-3 bottom-[-20px] w-[1px] group-last:hidden transition-colors ${config.timeline.line}`}></div>
+                                {/* Dot */}
+                                <div className="relative z-10 mt-2.5 transition-transform duration-300 group-hover:scale-110">
+                                    {config.timeline.dot}
+                                </div>
+                             </>
+                         )}
+                    </div>
+
+                    {/* Column 3: Content */}
+                    <div className="flex-1 min-w-0 pb-1">
+                        {config.content}
+                    </div>
+                  </div>
+                );
+            })}
+        </div>
+        <div ref={bottomRef} className="h-2" />
+      </div>
+    </div>
+  );
+};

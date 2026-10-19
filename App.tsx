@@ -1,0 +1,635 @@
+
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  GameState, Character, CharacterId, LocationId,
+  WeatherType, StatChange, LocationAction, GameEvent
+} from './types';
+import { INITIAL_PLAYER, INITIAL_FURNITURE, THEMES } from './constants';
+// 内容数据来自 content/（与剧情编辑器同源，改完即生效）
+import { LOCATIONS } from './content/locations';
+import { INITIAL_CHARACTERS } from './content/characters';
+import { StatsPanel } from './components/StatsPanel';
+import { MapScreen } from './components/MapScreen';
+import { LocationPanel } from './components/LocationPanel';
+import { DormPage } from './components/DormPage';
+import { NeuralLinker } from './components/NeuralLinker';
+import { EventModal } from './components/EventModal';
+import { ResultModal } from './components/ResultModal';
+import { GameLog } from './components/GameLog';
+import { LoginScreen } from './components/LoginScreen';
+import { SaveLoadModal } from './components/SaveLoadModal';
+import { ThemeProvider, useTheme } from './contexts/ThemeContext';
+
+// --- ENGINE ---
+import { formatTimeStr } from './engine/time';
+import { applyHourTick } from './engine/tick';
+import { applyTravel } from './engine/travel';
+import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
+import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
+import { getLockedCharacterIds, getLockedLocations, isCharacterUnlocked } from './engine/unlocks';
+import { setAllEvents } from './content/eventRegistry';
+import {
+    PlaytestPayload, PlaytestPatch, applyPlaytestPatch, isPlaytestPayload,
+    readPlaytestPayload, PLAYTEST_MESSAGE_TYPE,
+} from './playtestBoot';
+
+// --- APPEARANCE MODAL COMPONENT ---
+const AppearanceModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+    const { currentTheme, setTheme, availableThemes } = useTheme();
+
+    return (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className={`w-full max-w-lg p-6 rounded-lg shadow-2xl border ${currentTheme.colors.bgPanel} ${currentTheme.colors.borderMain} ${currentTheme.colors.textMain} transition-colors duration-300`}>
+                <div className="flex justify-between items-center mb-6 border-b pb-4" style={{ borderColor: 'inherit' }}>
+                    <h2 className="font-serif font-bold text-lg flex items-center gap-2">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" /></svg>
+                        外观设置 (APPEARANCE)
+                    </h2>
+                    <button onClick={onClose} className="hover:opacity-70">
+                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+
+                <div className="grid gap-4">
+                    {availableThemes.map(theme => (
+                        <button
+                            key={theme.id}
+                            onClick={() => setTheme(theme.id)}
+                            className={`flex items-center p-4 border rounded-lg transition-all text-left group
+                                ${currentTheme.id === theme.id
+                                    ? `ring-2 ring-offset-2 ${theme.mode === 'dark' ? 'ring-offset-slate-900' : 'ring-offset-white'} ${theme.colors.borderHighlight}`
+                                    : `hover:border-slate-400 opacity-70 hover:opacity-100`
+                                }
+                                ${theme.colors.bgPanelDim}
+                            `}
+                        >
+                            <div className={`w-12 h-12 rounded-full mr-4 flex items-center justify-center shrink-0 border ${theme.colors.borderMain} ${theme.colors.bgMain}`}>
+                                <span className={`w-6 h-6 rounded-full ${theme.colors.accentBg} block border ${theme.colors.accentBorder}`}></span>
+                            </div>
+                            <div className="flex-1">
+                                <h3 className={`font-bold ${theme.colors.textMain}`}>{theme.name}</h3>
+                                <p className={`text-xs ${theme.colors.textMuted}`}>{theme.description}</p>
+                            </div>
+                            {currentTheme.id === theme.id && (
+                                <svg className={`w-5 h-5 ${theme.colors.accentColor}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                            )}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="mt-6 text-center">
+                    <button
+                        onClick={onClose}
+                        className={`px-6 py-2 rounded font-bold text-sm ${currentTheme.colors.buttonPrimary}`}
+                    >
+                        确认更改
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// --- HELPER FOR RETRO DECORATIONS ---
+const RetroCornerDecors = () => (
+    <>
+        <div className="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-[#F59E0B] z-30 pointer-events-none opacity-80"></div>
+        <div className="absolute top-0 right-0 w-2 h-2 border-t-2 border-r-2 border-[#F59E0B] z-30 pointer-events-none opacity-80"></div>
+        <div className="absolute bottom-0 left-0 w-2 h-2 border-b-2 border-l-2 border-[#F59E0B] z-30 pointer-events-none opacity-80"></div>
+        <div className="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-[#F59E0B] z-30 pointer-events-none opacity-80"></div>
+    </>
+);
+
+export const INITIAL_GAME_STATE: GameState = {
+    currentScreen: 'MAP',
+    player: INITIAL_PLAYER,
+    characters: INITIAL_CHARACTERS,
+    currentHour: 8,
+    currentLocationId: null,
+    logHistory: [],
+    weather: WeatherType.SUNNY,
+    conversations: {},
+    chatStates: {},
+    activeMissionId: null,
+    actionCooldowns: {},
+    hasUnreadMail: false,
+    playerPosition: { x: 150, y: 150 },
+    furniture: INITIAL_FURNITURE,
+    npcInDorm: null,
+    npcPosition: null,
+    npcTargetFurnitureId: null,
+    flags: {},
+    completedEventIds: [],
+};
+
+// --- MAIN APP COMPONENT CONTENT ---
+const AppContent = () => {
+  const { currentTheme } = useTheme();
+  const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+
+  // Login State
+  const [hasLoggedIn, setHasLoggedIn] = useState(false);
+
+  // Save/Load Modal State
+  const [showSaveLoad, setShowSaveLoad] = useState<{show: boolean, mode: 'SAVE' | 'LOAD'}>({ show: false, mode: 'SAVE' });
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  // Appearance Settings Modal
+  const [showAppearance, setShowAppearance] = useState(false);
+
+  const [gameState, setGameState] = useState<GameState>(INITIAL_GAME_STATE);
+
+  const [showNeuralLinker, setShowNeuralLinker] = useState(false);
+  const [showMobileStats, setShowMobileStats] = useState(false);
+  const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
+  const [resultLog, setResultLog] = useState<string | null>(null);
+
+  // --- 编辑器「从这条剧情直接试玩」握手 ---
+  // 编辑器会把起点事件 ID、初始覆盖项、以及尚未保存的整份剧情数据送过来，
+  // 这里收到后跳过登录页，直接站在该事件的起点开演。
+  const [playtest, setPlaytest] = useState<PlaytestPayload | null>(null);
+  const playtestBooted = useRef(false);
+
+  useEffect(() => {
+      const boot = (p: PlaytestPayload) => {
+          if (playtestBooted.current || !p?.eventId) return;
+          playtestBooted.current = true;
+          // 清掉地址栏里的 #playtest=1，避免刷新时重复触发
+          try {
+              if (location.hash.includes('playtest')) {
+                  history.replaceState(null, '', location.pathname + location.search);
+              }
+          } catch { /* file:// 下可能不支持，忽略 */ }
+          if (Array.isArray(p.events)) setAllEvents(p.events as GameEvent[]);
+          setGameState(prev => applyPlaytestPatch(prev, p));
+          setHasLoggedIn(true);
+          setActiveEvent(getEventById(p.eventId) ?? null);
+          setPlaytest(p);
+      };
+
+      const stored = readPlaytestPayload();
+      if (stored) boot(stored);
+
+      const onMsg = (e: MessageEvent) => {
+          if (isPlaytestPayload(e.data)) boot((e.data as { payload: PlaytestPayload }).payload);
+      };
+      window.addEventListener('message', onMsg);
+      return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  const handleLogin = (username: string) => {
+      setGameState(prev => ({
+          ...prev,
+          player: {
+              ...prev.player,
+              name: username
+          },
+          logHistory: [
+              ...prev.logHistory,
+              {
+                  id: 'init_login',
+                  day: 1,
+                  timeStr: '08:00',
+                  text: `【系统提示】欢迎回来，${username}。白塔OS v3.0 已加载完毕。祝您今日工作顺利。`,
+                  type: 'system',
+                  zone: 'WHITE_CORE'
+              }
+          ]
+      }));
+      setHasLoggedIn(true);
+  };
+
+  const handleLoadGame = (savedState: GameState) => {
+      // 旧存档兼容：补齐新增字段
+      setGameState({
+          ...INITIAL_GAME_STATE,
+          ...savedState,
+          player: { ...INITIAL_PLAYER, ...savedState.player },
+          flags: savedState.flags ?? {},
+          completedEventIds: savedState.completedEventIds ?? [],
+          actionCooldowns: savedState.actionCooldowns ?? {},
+      });
+      setHasLoggedIn(true);
+      setShowSaveLoad({ show: false, mode: 'LOAD' });
+  };
+
+  const handleLogout = () => {
+      setShowLogoutConfirm(true);
+  };
+
+  const confirmLogout = (saveFirst: boolean) => {
+      if (saveFirst) {
+          setShowSaveLoad({ show: true, mode: 'SAVE' });
+          setShowLogoutConfirm(false);
+      } else {
+          setHasLoggedIn(false);
+          setShowNeuralLinker(false);
+          setShowLogoutConfirm(false);
+      }
+  };
+
+  // --- 世界时钟 Tick：每次游戏内小时变化时运行 ---
+  useEffect(() => {
+    if (!hasLoggedIn) return;
+    setGameState(prev => applyHourTick(prev));
+  }, [gameState.currentHour, hasLoggedIn]);
+
+  // --- 阈值剧情检查：每次状态变化后运行（核心循环的驱动器） ---
+  useEffect(() => {
+      if (!hasLoggedIn || activeEvent) return;
+      const pending = getPendingThresholdEvent(gameState);
+      if (pending) setActiveEvent(pending);
+  }, [gameState, activeEvent, hasLoggedIn]);
+
+  // --- 地点移动 ---
+  const handleLocationSelect = useCallback((locationId: string) => {
+    setGameState(prev => {
+        const result = applyTravel(prev, locationId as LocationId);
+        if (result.eventId) {
+            setTimeout(() => setActiveEvent(getEventById(result.eventId!) ?? null), 0);
+        }
+        return result.state;
+    });
+  }, []);
+
+  // --- 通用数值变更入口（神经链接器等模块使用） ---
+  const handleStatChange = useCallback((changes: StatChange[], logText?: string) => {
+    setGameState(prev => {
+        let next = applyStatChanges(prev, changes);
+        if (logText) next = appendLog(next, logText, 'system');
+        return next;
+    });
+  }, []);
+
+  const handleUpdateFlag = useCallback((flag: string, value: boolean) => {
+      setGameState(prev => ({
+          ...prev,
+          flags: {
+              ...prev.flags,
+              [flag]: value
+          }
+      }));
+  }, []);
+
+  const handleCharacterUpdate = useCallback((charId: CharacterId, updates: Partial<Character>) => {
+    setGameState(prev => ({
+        ...prev,
+        characters: {
+            ...prev.characters,
+            [charId]: {
+                ...prev.characters[charId],
+                ...updates
+            }
+        }
+    }));
+  }, []);
+
+  // --- 行动执行入口（地点面板 / 宿舍共用） ---
+  const handleActionWithState = (action: LocationAction) => {
+      const result = applyLocationAction(gameState, action);
+      setGameState(result.state);
+      if (result.eventId) {
+          setActiveEvent(getEventById(result.eventId) ?? null);
+      }
+  };
+
+  // --- 剧情选项结算入口（含事件链） ---
+  const handleEventChoice = (choiceIndex: number) => {
+      if (!activeEvent) return;
+      const result = applyEventChoice(gameState, activeEvent, choiceIndex);
+      setGameState(result.state);
+      const nextId = result.nextEventId;
+      const next = nextId ? (getEventById(nextId) ?? null) : null;
+      // 试玩「重复」模式：选项结算后重新回到同一事件，方便反复读分支
+      setActiveEvent(!next && playtest?.repeat ? activeEvent : next);
+  };
+
+  // --- 解锁状态（content/progress.ts 规则驱动） ---
+  const lockedCharacterIds = getLockedCharacterIds(gameState);
+  const lockedLocations = getLockedLocations(gameState);
+  // 地图上的驻留圆点只显示已解锁角色，避免剧透
+  const mapVisibleCharacters = Object.fromEntries(
+      Object.entries(gameState.characters).filter(([id]) => isCharacterUnlocked(gameState, id as CharacterId))
+  ) as Record<CharacterId, Character>;
+
+  // RENDER LOGIN SCREEN IF NOT LOGGED IN
+  if (!hasLoggedIn) {
+      return (
+        <>
+            <LoginScreen
+                onLogin={handleLogin}
+                onOpenLoad={() => setShowSaveLoad({ show: true, mode: 'LOAD' })}
+            />
+            {showSaveLoad.show && showSaveLoad.mode === 'LOAD' && (
+                <SaveLoadModal
+                    mode="LOAD"
+                    onClose={() => setShowSaveLoad({ ...showSaveLoad, show: false })}
+                    onLoad={handleLoadGame}
+                />
+            )}
+        </>
+      );
+  }
+
+  // --- UI CONTAINER STYLES ---
+  const panelBaseClass = isRetro
+    ? `border ${currentTheme.colors.borderMain} ${currentTheme.colors.bgPanel} shadow-none`
+    : `rounded-lg shadow-sm border ${currentTheme.colors.borderMain} ${currentTheme.colors.bgPanel} backdrop-blur-md ring-1 ring-white/5`;
+
+  const topBarClass = isRetro
+    ? `h-14 bg-[#0f172a] border-b-2 border-[#F59E0B]`
+    : `h-14 ${currentTheme.mode === 'dark' ? 'bg-slate-900 border-b border-slate-700' : 'bg-[#0F172A] border-b border-cyan-900/50'}`;
+
+  return (
+    // MAIN BACKGROUND: DYNAMIC THEME
+    <div className={`h-screen w-screen ${currentTheme.colors.bgMain} ${currentTheme.colors.textMain} overflow-hidden font-sans select-none flex flex-col animate-in fade-in duration-700 relative bg-tech-grid transition-colors duration-500`}>
+
+       {/* 试玩模式指示器（来自剧情编辑器的「▶ 试玩这条」） */}
+       {playtest && (
+           <div className="fixed bottom-4 left-4 z-[140] flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shadow-lg border border-indigo-400">
+               <span>试玩模式</span>
+               <span className="opacity-70 font-mono">{playtest.eventId}</span>
+               <button onClick={() => setPlaytest(p => (p ? { ...p, repeat: !p.repeat } : p))}
+                   className="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 transition-colors">
+                   {playtest.repeat ? '重复：开' : '重复：关'}
+               </button>
+               <button onClick={() => { setPlaytest(null); }}
+                   className="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 transition-colors">
+                   继续正常游玩
+               </button>
+           </div>
+       )}
+
+       {/* Top Bar */}
+       <div className={`${topBarClass} flex items-center justify-between px-6 shrink-0 z-50 shadow-md backdrop-blur-md transition-colors duration-500`}>
+          <div className="flex items-center gap-4">
+             {/* Mobile: Toggle Stats Drawer */}
+             <button
+                onClick={() => setShowMobileStats(true)}
+                className="lg:hidden p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-slate-800 rounded transition-colors"
+                title="个人信息"
+             >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" /></svg>
+             </button>
+
+             <div className="flex flex-col">
+                 <h1 className={`font-serif font-bold text-lg tracking-widest leading-none flex items-center gap-2 ${isRetro ? 'text-white font-mono uppercase' : 'text-slate-100'}`}>
+                     <span className={`w-2 h-2 ${isRetro ? 'bg-[#F59E0B] rounded-none rotate-45' : `${currentTheme.colors.accentBg} rounded-full`} shadow-[0_0_8px_currentColor] animate-pulse`}></span>
+                     {isRetro ? 'WHITE_TOWER_OS' : 'WHITE TOWER'}
+                 </h1>
+                 <span className={`text-[10px] ${currentTheme.colors.accentColor} font-mono tracking-widest uppercase opacity-70`}>Central Neural Command</span>
+             </div>
+
+             {gameState.activeMissionId && (
+                 <div className={`hidden sm:flex items-center gap-2 text-[10px] px-3 py-1 font-bold shadow-sm animate-pulse ml-4 font-mono ${isRetro ? 'bg-[#F59E0B]/20 text-[#F59E0B] border border-[#F59E0B] rounded-none' : 'bg-amber-500/10 text-amber-400 border border-amber-500/30 rounded-sm'}`}>
+                     <span className={`w-1.5 h-1.5 ${isRetro ? 'bg-[#F59E0B] rounded-none' : 'bg-amber-400 rounded-full'}`}></span>
+                     MISSION_ACTIVE
+                 </div>
+             )}
+          </div>
+
+          <div className="flex items-center gap-4">
+             {/* Theme Toggle Button */}
+             <button
+                onClick={() => setShowAppearance(true)}
+                className={`p-2 rounded-full transition-all text-slate-400 hover:text-white hover:bg-white/10`}
+                title="外观设置"
+             >
+                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" /></svg>
+             </button>
+
+             <button
+                onClick={() => setShowNeuralLinker(true)}
+                className={`relative p-2 rounded-full hover:bg-white/10 transition-all ${gameState.hasUnreadMail ? 'text-cyan-400 bg-cyan-900/30 ring-1 ring-cyan-500/50' : `text-slate-400 hover:${currentTheme.colors.accentColor}`}`}
+                title="神经链接器"
+             >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                {gameState.hasUnreadMail && <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 border border-[#0F172A] rounded-full animate-bounce shadow-[0_0_8px_rgba(239,68,68,0.8)]" />}
+             </button>
+             <div className="h-6 w-px bg-slate-700 mx-1 hidden sm:block"></div>
+             <div className="text-right hidden sm:block">
+                 <div className={`text-xs font-bold ${isRetro ? 'text-[#F59E0B] font-mono' : 'text-slate-200'}`}>{gameState.player.name}</div>
+                 <div className={`text-[10px] ${currentTheme.colors.accentColor} font-mono`}>ID: 9527-A</div>
+             </div>
+          </div>
+       </div>
+
+       {/* Main Content */}
+       <div className="flex-1 flex overflow-hidden relative z-10 p-3 lg:p-6 gap-3 lg:gap-6">
+
+          {/* Column 1: Stats - Themed */}
+          <div
+            className={`hidden lg:flex w-72 shrink-0 flex-col z-20 overflow-hidden transition-colors duration-500 relative ${panelBaseClass}`}
+            style={isRetro ? { clipPath: 'polygon(20px 0, 100% 0, 100% 100%, 0 100%, 0 20px)' } : {}}
+          >
+              {isRetro && <RetroCornerDecors />}
+              <StatsPanel
+                player={gameState.player}
+                currentHour={gameState.currentHour}
+                weather={gameState.weather}
+                onLogout={handleLogout}
+              />
+          </div>
+
+          {/* Mobile Stats Drawer */}
+          {showMobileStats && (
+            <div className="fixed inset-0 z-[100] flex lg:hidden">
+                <div
+                    className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200"
+                    onClick={() => setShowMobileStats(false)}
+                />
+                <div className={`w-[85%] max-w-[320px] ${currentTheme.colors.bgPanel} h-full relative z-10 shadow-2xl animate-in slide-in-from-left duration-300 flex flex-col border-r ${currentTheme.colors.borderMain}`}>
+                     <div className={`h-14 flex items-center justify-between px-4 border-b ${currentTheme.colors.borderMain} shrink-0`}>
+                        <div className="flex items-center gap-2">
+                             <span className={`w-1.5 h-6 ${currentTheme.colors.accentBg} rounded-sm`}></span>
+                             <h2 className={`font-serif font-bold ${currentTheme.colors.textMain}`}>个人终端</h2>
+                        </div>
+                        <button
+                            onClick={() => setShowMobileStats(false)}
+                            className={`p-2 ${currentTheme.colors.textMuted} hover:${currentTheme.colors.textMain} ${currentTheme.colors.bgPanelDim} rounded-full transition-colors`}
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                     </div>
+
+                     <div className="flex-1 overflow-hidden">
+                        <StatsPanel
+                            player={gameState.player}
+                            currentHour={gameState.currentHour}
+                            weather={gameState.weather}
+                            onLogout={handleLogout}
+                        />
+                     </div>
+                </div>
+            </div>
+          )}
+
+          {/* DORM MODE: Soft Warmth within the Tech Frame */}
+          {gameState.currentScreen === 'DORM' ? (
+              <div
+                className={`flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0 bg-[#FDFBF7] shadow-lg border relative ${currentTheme.colors.borderMain} ${isRetro ? 'rounded-none' : 'rounded-lg'}`}
+                style={isRetro ? { clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%)' } : {}}
+              >
+                {isRetro && <RetroCornerDecors />}
+                {/* Center: Stage */}
+                <div className={`flex-1 relative flex flex-col min-h-0 z-10 overflow-hidden order-1 lg:order-1 border-r ${currentTheme.colors.borderMain}`}>
+                     <DormPage
+                        gameState={gameState}
+                        onAction={handleActionWithState}
+                        onLeave={() => setGameState(prev => ({ ...prev, currentScreen: 'MAP', currentLocationId: null }))}
+                        onPlayerMove={(pos) => setGameState(prev => ({ ...prev, playerPosition: pos }))}
+                        onNpcMove={(pos) => setGameState(prev => ({ ...prev, npcPosition: pos }))}
+                        onNpcInteract={(id) => {}}
+                        onUpdateFurniture={(f) => setGameState(prev => ({ ...prev, furniture: f }))}
+                        onAddLog={(text) => handleStatChange([], text)}
+                     />
+                </div>
+                {/* Right/Bottom: Game Log */}
+                <div className={`w-full h-48 lg:h-auto lg:w-[320px] shrink-0 border-t lg:border-t-0 ${currentTheme.colors.borderMain} ${currentTheme.colors.bgPanel} flex flex-col z-20 order-2 lg:order-2`}>
+                     <GameLog logs={gameState.logHistory} />
+                </div>
+              </div>
+          ) : (
+              /* STANDARD MODE */
+              <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0 gap-3 lg:gap-6">
+
+                {/* Log Area */}
+                <div className="flex-1 min-w-0 relative flex flex-col order-1 lg:order-2 min-h-0">
+                    <div
+                        className={`flex-1 h-full overflow-hidden relative z-10 ${panelBaseClass}`}
+                        style={isRetro ? { clipPath: 'polygon(0 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px))' } : {}}
+                    >
+                        {isRetro && <RetroCornerDecors />}
+                        <GameLog logs={gameState.logHistory} />
+                    </div>
+                </div>
+
+                {/* Map/Location Panel Area */}
+                <div
+                    className={`w-full h-[50%] lg:h-auto lg:w-[480px] shrink-0 ${panelBaseClass} relative flex flex-col min-h-0 z-20 order-2 lg:order-1 overflow-hidden`}
+                    style={isRetro ? { clipPath: 'polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 20px 100%, 0 calc(100% - 20px))' } : {}}
+                >
+                    {isRetro && <RetroCornerDecors />}
+                    {gameState.currentScreen === 'MAP' && (
+                        <div className="flex-1 flex flex-col min-h-0">
+                            <MapScreen
+                                locations={LOCATIONS}
+                                onLocationSelect={handleLocationSelect}
+                                currentHour={gameState.currentHour}
+                                weather={gameState.weather}
+                                characters={mapVisibleCharacters}
+                                lockedLocations={lockedLocations}
+                            />
+                        </div>
+                    )}
+
+                    {gameState.currentScreen === 'LOCATION' && gameState.currentLocationId && (
+                        <div className="flex-1 flex flex-col min-h-0">
+                            <LocationPanel
+                                location={LOCATIONS.find(l => l.id === gameState.currentLocationId)!}
+                                characters={gameState.characters}
+                                player={gameState.player}
+                                gameState={gameState}
+                                onAction={handleActionWithState}
+                                onLeave={() => setGameState(prev => ({ ...prev, currentScreen: 'MAP', currentLocationId: null }))}
+                                weather={gameState.weather}
+                            />
+                        </div>
+                    )}
+                </div>
+              </div>
+          )}
+       </div>
+
+       {/* Overlays */}
+       {showNeuralLinker && (
+          <NeuralLinker
+             characters={gameState.characters}
+             player={gameState.player}
+             onClose={() => setShowNeuralLinker(false)}
+             onStatChange={handleStatChange}
+             onCharacterUpdate={handleCharacterUpdate}
+             onSendMessage={(cid, pMsg, cResp, next, changes) => {
+                 const newMsgId = Date.now().toString();
+                 const pEntry = { id: newMsgId + '_p', sender: 'PLAYER' as const, text: pMsg, timestamp: formatTimeStr(gameState.currentHour) };
+                 const cEntry = { id: newMsgId + '_c', sender: cid, text: cResp, timestamp: formatTimeStr(gameState.currentHour) };
+
+                 setGameState(prev => ({
+                     ...prev,
+                     conversations: {
+                         ...prev.conversations,
+                         [cid]: [...(prev.conversations[cid] || []), pEntry, cEntry]
+                     },
+                     chatStates: {
+                         ...prev.chatStates,
+                         [cid]: next
+                     }
+                 }));
+                 handleStatChange(changes);
+             }}
+             conversations={gameState.conversations}
+             chatStates={gameState.chatStates}
+             activeMissionId={gameState.activeMissionId}
+             onAcceptMission={(mid) => setGameState(prev => ({ ...prev, activeMissionId: mid }))}
+             onUpdateFlag={handleUpdateFlag}
+             flags={gameState.flags}
+             lockedIds={lockedCharacterIds}
+             onOpenSaveLoad={(mode) => setShowSaveLoad({ show: true, mode })}
+          />
+       )}
+
+       {showSaveLoad.show && (
+           <SaveLoadModal
+                mode={showSaveLoad.mode}
+                currentGameState={gameState}
+                onClose={() => setShowSaveLoad({ ...showSaveLoad, show: false })}
+                onLoad={handleLoadGame}
+           />
+       )}
+
+       {showAppearance && (
+           <AppearanceModal onClose={() => setShowAppearance(false)} />
+       )}
+
+       {showLogoutConfirm && (
+           <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
+               <div className={`border ${currentTheme.colors.borderMain} ${currentTheme.colors.bgPanel} p-6 rounded-xl max-w-sm w-full text-center shadow-2xl`}>
+                   <h3 className="text-red-500 font-bold text-lg mb-2">确认断开连接?</h3>
+                   <p className={`${currentTheme.colors.textMuted} text-sm mb-6`}>未保存的进度将会丢失。建议在登出前保存当前记忆数据。</p>
+                   <div className="flex flex-col gap-3">
+                       <button onClick={() => confirmLogout(true)} className={`w-full py-3 ${currentTheme.colors.buttonPrimary} rounded transition-colors`}>
+                           保存当前进度
+                       </button>
+                       <button onClick={() => confirmLogout(false)} className={`w-full py-2 ${currentTheme.colors.bgPanelDim} border-red-500/50 text-red-500 font-bold rounded hover:bg-red-500/10 transition-colors border`}>
+                           直接登出 (不保存)
+                       </button>
+                       <button onClick={() => setShowLogoutConfirm(false)} className={`${currentTheme.colors.textMuted} text-xs hover:${currentTheme.colors.textMain} mt-2`}>
+                           取消
+                       </button>
+                   </div>
+               </div>
+           </div>
+       )}
+
+       {activeEvent && (
+          <EventModal
+             event={activeEvent}
+             character={gameState.characters[activeEvent.characterId]}
+             onChoice={handleEventChoice}
+          />
+       )}
+
+       {resultLog && (
+           <ResultModal log={resultLog} onClose={() => setResultLog(null)} />
+       )}
+    </div>
+  );
+};
+
+export default function App() {
+    return (
+        <ThemeProvider>
+            <AppContent />
+        </ThemeProvider>
+    )
+}

@@ -1,0 +1,190 @@
+[
+  {
+    "id": "ALEX",
+    "name": "亚历克斯",
+    "class": "哨兵",
+    "rank": "S",
+    "affiliation": "白塔",
+    "themeColor": "bg-red-500",
+    "description": "暴躁的S级哨兵",
+    "tags": [
+      "强攻",
+      "易怒"
+    ],
+    "profile": {
+      "age": "27",
+      "height": "192cm",
+      "likes": "高强度训练、安静的屋顶",
+      "dislikes": "被怜悯、狭窄封闭的空间",
+      "quote": "别用那种眼神看我。",
+      "background": "白塔现役最强的S级哨兵之一。精神污染长期处于高位，靠抑制剂和高强度训练维持清醒。",
+      "secret": "（未解锁）"
+    },
+    "stability": 60,
+    "compatibility": {
+      "initial": 40,
+      "current": 40
+    },
+    "shielding": 50,
+    "pollution": 20,
+    "quantumBeast": {
+      "name": "Fenrir",
+      "type": "狼",
+      "status": "活跃",
+      "description": "巨大的灰狼"
+    },
+    "resonance": 10,
+    "obedience": 20,
+    "paranoia": 30,
+    "brutality": 60,
+    "craving": 10,
+    "bindingStatus": "未结合",
+    "memories": [],
+    "clearanceLevel": 5,
+    "condition": "NORMAL",
+    "inhibitorEffect": "NONE",
+    "sanity": 100,
+    "currentLocationId": "TRAINING_GROUND"
+  },
+  {
+    "id": "SAMUEL",
+    "name": "塞缪尔",
+    "class": "哨兵",
+    "rank": "S",
+    "affiliation": "白塔",
+    "themeColor": "bg-blue-600",
+    "description": "高冷的执行官",
+    "tags": [
+      "冷静",
+      "控制"
+    ],
+    "profile": {
+      "age": "31",
+      "height": "188cm",
+      "likes": "秩序、可预测的结果",
+      "dislikes": "失控、未经报备的行动",
+      "quote": "完美的屏障是抵御一切混乱的基础。",
+      "background": "白塔中央指挥部的执行官，精神屏障强度常年维持在95以上，被视为不可撼动的标杆。",
+      "secret": "（未解锁）"
+    },
+    "stability": 90,
+    "compatibility": {
+      "initial": 10,
+      "current": 10
+    },
+    "shielding": 95,
+    "pollution": 5,
+    "quantumBeast": {
+      "name": "Glacies",
+      "type": "雪豹",
+      "status": "静默",
+      "description": "优雅的雪豹"
+    },
+    "resonance": 5,
+    "obedience": 10,
+    "paranoia": 10,
+    "brutality": 20,
+    "craving": 5,
+    "bindingStatus": "未结合",
+    "memories": [],
+    "clearanceLevel": 9,
+    "condition": "NORMAL",
+    "inhibitorEffect": "NONE",
+    "sanity": 100,
+    "currentLocationId": "CENTRAL_COMMAND"
+  },
+  {
+    "id": "JULIAN",
+    "name": "尤利安",
+    "class": "哨兵",
+    "rank": "A",
+    "affiliation": "白塔",
+    "themeColor": "bg-green-500",
+    "description": "温柔的治疗师",
+    "tags": [
+      "治愈",
+      "腹黑"
+    ],
+    "profile": {
+      "age": "25",
+      "height": "180cm",
+      "likes": "照料植物、观察他人的反应",
+      "dislikes": "被拒绝、粗暴的对待",
+      "quote": "你今天……也很累吧？",
+      "background": "恒温花园的常驻治疗师，擅长精神疏导。表面温柔体贴，内心却有着极强的占有欲。",
+      "secret": "（未解锁）"
+    },
+    "stability": 75,
+    "compatibility": {
+      "initial": 60,
+      "current": 60
+    },
+    "shielding": 60,
+    "pollution": 15,
+    "quantumBeast": {
+      "name": "Vine",
+      "type": "藤蔓鹿",
+      "status": "平静",
+      "description": "长着枝叶角的鹿"
+    },
+    "resonance": 30,
+    "obedience": 40,
+    "paranoia": 20,
+    "brutality": 10,
+    "craving": 30,
+    "bindingStatus": "未结合",
+    "memories": [],
+    "clearanceLevel": 6,
+    "condition": "NORMAL",
+    "inhibitorEffect": "NONE",
+    "sanity": 100,
+    "currentLocationId": "GARDEN"
+  },
+  {
+    "id": "ZERO",
+    "name": "Z",
+    "class": "未知",
+    "rank": "UNDEFINED",
+    "affiliation": "反叛军",
+    "themeColor": "bg-slate-700",
+    "description": "神秘的暗网行者",
+    "tags": [
+      "神秘",
+      "危险"
+    ],
+    "profile": {
+      "age": "不明",
+      "height": "不明",
+      "likes": "不被发现、观察白塔",
+      "dislikes": "背叛、强光",
+      "quote": "好奇心在底层活不长。",
+      "background": "游走在白塔底层暗域的暗网行者，精神体是一只融入阴影的乌鸦。偏执度极高。",
+      "secret": "（未解锁）"
+    },
+    "stability": 40,
+    "compatibility": {
+      "initial": 5,
+      "current": 5
+    },
+    "shielding": 80,
+    "pollution": 40,
+    "quantumBeast": {
+      "name": "Shadow",
+      "type": "乌鸦",
+      "status": "隐匿",
+      "description": "融入阴影的乌鸦"
+    },
+    "resonance": 50,
+    "obedience": 5,
+    "paranoia": 80,
+    "brutality": 50,
+    "craving": 20,
+    "bindingStatus": "未结合",
+    "memories": [],
+    "clearanceLevel": 0,
+    "condition": "NORMAL",
+    "inhibitorEffect": "NONE",
+    "sanity": 100,
+    "currentLocationId": "BLACK_MARKET"
+  }
+]

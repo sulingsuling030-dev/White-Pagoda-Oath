@@ -1,0 +1,22 @@
+{
+  "characters": {
+    "ZERO": {
+      "conditions": {
+        "eventsCompleted": [
+          "MEET_ZERO"
+        ]
+      },
+      "hint": "未知信号 // 尚未建档"
+    }
+  },
+  "locations": {
+    "BLACK_MARKET": {
+      "conditions": {
+        "flags": {
+          "dark_net_invited": true
+        }
+      },
+      "hint": "你还没有进入这片区域的渠道"
+    }
+  }
+}

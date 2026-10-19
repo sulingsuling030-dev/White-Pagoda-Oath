@@ -1,0 +1,576 @@
+[
+  {
+    "id": "MEET_JULIAN",
+    "title": "薄荷的低语",
+    "characterId": "JULIAN",
+    "trigger": {
+      "type": "ACTION",
+      "actionId": "chat_julian"
+    },
+    "narrative": "你走近恒温花园的长椅，尤利安正安静地坐在那里，指尖轻抚着一株薄荷的嫩叶。人造阳光透过玻璃穹顶，在他苍白的脸上投下柔和的光斑，让他看起来像一件易碎的艺术品。\n\n他似乎早就察觉到了你的到来，缓缓抬起头，一双剔透的眼眸望向你，嘴角带着一丝若有若无的笑意。“你的‘味道’很好闻，”他轻声说，“像雨后刚刚破土而出的青草……很干净，让人忍不住想……”\n\n他的话语在空气中消散，留下无尽的遐想。",
+    "choices": [
+      {
+        "text": "“你的精神体也很美。”",
+        "effectDescription": "尝试共情，拉近距离。",
+        "effects": [
+          {
+            "target": "JULIAN",
+            "stat": "resonance",
+            "value": 10
+          },
+          {
+            "target": "JULIAN",
+            "stat": "craving",
+            "value": 5
+          },
+          {
+            "target": "JULIAN",
+            "stat": "compatibility",
+            "value": 5
+          }
+        ],
+        "resultText": "尤利安的眼睛亮了起来，藤蔓鹿的枝叶轻轻摇曳。【共鸣 +10 / 契合 +5 / 渴求 +5】"
+      },
+      {
+        "text": "“你似乎对植物很了解。”",
+        "effectDescription": "转移话题，保持理性。",
+        "effects": [
+          {
+            "target": "JULIAN",
+            "stat": "compatibility",
+            "value": 3
+          },
+          {
+            "target": "PLAYER",
+            "stat": "authority",
+            "value": 2
+          }
+        ],
+        "resultText": "他微笑着为你介绍起温室的植物，谈吐间透着学识。【契合 +3 / 支配力 +2】"
+      },
+      {
+        "text": "(默默点头，保持距离)",
+        "effectDescription": "谨慎观察，不做回应。",
+        "effects": [
+          {
+            "target": "JULIAN",
+            "stat": "paranoia",
+            "value": 3
+          }
+        ],
+        "resultText": "你保持着距离。他垂下眼帘，似乎有些失落。【偏执 +3】"
+      }
+    ],
+    "conditions": {},
+    "once": false,
+    "stage": "初识"
+  },
+  {
+    "id": "MEET_ALEX",
+    "title": "铁锈与火星",
+    "characterId": "ALEX",
+    "trigger": {
+      "type": "ACTION",
+      "actionId": "chat_alex"
+    },
+    "narrative": "训练场的角落里，亚历克斯正把一具训练假人拆成一地零件。金属碰撞声在空旷的场地里回荡，Fenrir 蹲在他脚边，灰色的眼睛警惕地盯着你。\n\n“看够了没有？”他头也不回，声音沙哑，“新来的首席向导，跑这儿来是视察工作，还是来闻我的污染度？”\n\n他终于转过身。汗水顺着他的下颌线滑落，眼神里是毫不掩饰的烦躁——但那烦躁底下，似乎藏着一点别的东西。",
+    "choices": [
+      {
+        "text": "“我只是想认识你。”",
+        "effectDescription": "坦率的善意。",
+        "effects": [
+          {
+            "target": "ALEX",
+            "stat": "resonance",
+            "value": 8
+          },
+          {
+            "target": "ALEX",
+            "stat": "brutality",
+            "value": -5
+          }
+        ],
+        "resultText": "他愣了一下，嗤笑一声。“……认识我？行啊，那你可别后悔。”【共鸣 +8 / 暴戾 -5】"
+      },
+      {
+        "text": "“你的污染度有点高，需要疏导吗？”",
+        "effectDescription": "职业口吻，公事公办。",
+        "effects": [
+          {
+            "target": "ALEX",
+            "stat": "paranoia",
+            "value": 5
+          },
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 3
+          }
+        ],
+        "resultText": "“不用。”他转过身去，但没再赶你走。【偏执 +5 / 名望 +3】"
+      },
+      {
+        "text": "(站在原地，等他自己开口)",
+        "effectDescription": "沉默有时更有力量。",
+        "effects": [
+          {
+            "target": "ALEX",
+            "stat": "compatibility",
+            "value": 5
+          }
+        ],
+        "resultText": "沉默持续了很久。最后他烦躁地抓了把头发：“……随便你待多久。别碍事就行。”【契合 +5】"
+      }
+    ],
+    "once": false,
+    "stage": "初识"
+  },
+  {
+    "id": "MEET_SAMUEL",
+    "title": "冰冷的触碰",
+    "characterId": "SAMUEL",
+    "trigger": {
+      "type": "ACTION",
+      "actionId": "seek_resonance"
+    },
+    "narrative": "你缓缓释放出自己的精神触梢，像雾气般在共鸣连廊的人群中弥漫开来，试探着寻找一丝回应。\n\n突然，你的精神力仿佛撞上了一堵无形的冰墙——冷静、光滑、且坚不可摧。一股强大的、带着审视意味的精神压力反向袭来，精准地锁定了你的位置。你看到不远处的塞缪尔指挥官缓缓回过头，他那双冰蓝色的眼睛毫无波澜地看着你。\n\n“有趣的尝试，”他的声音通过精神链接直接在你脑海中响起，清晰而冷漠，“精神量级不错，但控制力像个刚学步的孩童。告诉我，你这番不合规矩的试探，是想做什么？”",
+    "choices": [
+      {
+        "text": "“非常抱歉，指挥官。”",
+        "effectDescription": "立刻道歉，表示尊敬。",
+        "effects": [
+          {
+            "target": "SAMUEL",
+            "stat": "obedience",
+            "value": 5
+          },
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 2
+          }
+        ],
+        "resultText": "他微微颔首，收敛了精神压力。【臣服 +5 / 名望 +2】"
+      },
+      {
+        "text": "“我只是想看看谁在这里。”",
+        "effectDescription": "坦率地说明意图。",
+        "effects": [
+          {
+            "target": "SAMUEL",
+            "stat": "compatibility",
+            "value": 8
+          },
+          {
+            "target": "SAMUEL",
+            "stat": "resonance",
+            "value": 3
+          }
+        ],
+        "resultText": "他眼中闪过一丝意外。“……坦率。这在白塔是稀缺品质。”【契合 +8 / 共鸣 +3】"
+      },
+      {
+        "text": "(收回精神触梢，保持沉默)",
+        "effectDescription": "不作回应，避免冲突。",
+        "effects": [
+          {
+            "target": "SAMUEL",
+            "stat": "paranoia",
+            "value": 3
+          }
+        ],
+        "resultText": "沉默在你们之间蔓延。他转过身去，但你能感觉到那道审视的目光并未真正离开。【偏执 +3】"
+      }
+    ],
+    "stage": "初识",
+    "conditions": {}
+  },
+  {
+    "id": "MEET_ZERO",
+    "title": "阴影中的回响",
+    "characterId": "ZERO",
+    "trigger": {
+      "type": "ACTION",
+      "actionId": "secret_rendezvous"
+    },
+    "narrative": "潮湿的空气中弥漫着铁锈和腐朽的气味。你小心翼翼地在黑暗中释放出一缕微弱的精神信标，像一根投入深渊的丝线，试探着未知的存在。\n\n时间一分一秒地流逝，就在你以为不会有任何回应，准备放弃时，你身后的阴影仿佛蠕动了一下。一个身影无声无息地出现，像是从现实的裂缝中渗透出来的。他戴着兜帽，看不清面容，只有一种被捕食者盯上的冰冷感觉爬上你的脊椎。\n\n“……你在找什么？”一个沙哑、仿佛很久没有说过话的声音在你脑海中响起，带着静电般的杂音。",
+    "choices": [
+      {
+        "text": "“我来找你。”",
+        "effectDescription": "直截了当，表明目的。",
+        "effects": [
+          {
+            "target": "ZERO",
+            "stat": "paranoia",
+            "value": -5
+          },
+          {
+            "target": "ZERO",
+            "stat": "resonance",
+            "value": 5
+          }
+        ],
+        "resultText": "阴影中的存在沉默了片刻。“……直接。我喜欢直接的人。”【偏执 -5 / 共鸣 +5】"
+      },
+      {
+        "text": "“我只是想知道这里有什么。”",
+        "effectDescription": "保持中立，试探信息。",
+        "effects": [],
+        "resultText": "“好奇心在底层活不长。”他丢下这句话，退回了阴影里。"
+      },
+      {
+        "text": "“我感觉到了……某种呼唤。”",
+        "effectDescription": "用精神层面的感受回应。",
+        "effects": [
+          {
+            "target": "ZERO",
+            "stat": "resonance",
+            "value": 10
+          },
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": -5
+          }
+        ],
+        "resultText": "乌鸦的影子在你脚边盘旋。“你能‘听见’？……有趣。”【共鸣 +10 / 理智 -5】"
+      }
+    ],
+    "stage": "初识"
+  },
+  {
+    "id": "JULIAN_CRAVING_50",
+    "title": "藤蔓的邀约",
+    "characterId": "JULIAN",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "stats": [
+        {
+          "target": "JULIAN",
+          "stat": "craving",
+          "comparison": "gte",
+          "value": 50
+        }
+      ]
+    },
+    "narrative": "你的终端震动了一下。是尤利安的加密通讯：\n\n“今晚的温室……只有我一个人。那些植物最近长得很好，尤其是你上次说好看的那株薄荷——它一直在等你。”\n\n信息末尾附着一张照片：藤蔓鹿温顺地卧在花丛中，而镜头的边缘，隐约可见他握着终端的、骨节分明的手指。",
+    "choices": [
+      {
+        "text": "“我今晚过去。”",
+        "effectDescription": "接受邀约，深化关系。",
+        "effects": [
+          {
+            "target": "JULIAN",
+            "stat": "craving",
+            "value": 10
+          },
+          {
+            "target": "JULIAN",
+            "stat": "compatibility",
+            "value": 8
+          },
+          {
+            "target": "JULIAN",
+            "stat": "obedience",
+            "value": 5
+          }
+        ],
+        "setFlags": {
+          "julian_date_unlocked": true
+        },
+        "resultText": "终端几乎是立刻显示“已读”。【渴求 +10 / 契合 +8 / 臣服 +5】"
+      },
+      {
+        "text": "“最近太忙了，改天吧。”",
+        "effectDescription": "婉拒，保持距离。",
+        "effects": [
+          {
+            "target": "JULIAN",
+            "stat": "paranoia",
+            "value": 8
+          },
+          {
+            "target": "JULIAN",
+            "stat": "craving",
+            "value": -10
+          }
+        ],
+        "resultText": "“……好的，没关系。”那株薄荷的照片在他手里被攥出了褶皱。【偏执 +8 / 渴求 -10】",
+        "nextEventId": "JULIAN_01"
+      }
+    ],
+    "stage": "羁绊"
+  },
+  {
+    "id": "ALEX_POLLUTION_80",
+    "title": "失控边缘",
+    "characterId": "ALEX",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "stats": [
+        {
+          "target": "ALEX",
+          "stat": "pollution",
+          "comparison": "gte",
+          "value": 80
+        }
+      ]
+    },
+    "narrative": "刺耳的警报响彻训练场。亚历克斯的量子兽 Fenrir 双目赤红，灰色的毛发根根倒竖，训练假人被撕成了碎片。\n\n而他本人半跪在场中央，双手抱头，指缝间渗出鲜血——精神污染已经超过了临界值，狂化就在眼前。\n\n周围的哨兵都在后退。作为向导，你是少数能靠近他的人。",
+    "choices": [
+      {
+        "text": "冲上去进行紧急疏导",
+        "effectDescription": "消耗大量体力，强行压制污染。",
+        "effects": [
+          {
+            "target": "PLAYER",
+            "stat": "stamina",
+            "value": -30
+          },
+          {
+            "target": "ALEX",
+            "stat": "pollution",
+            "value": -40
+          },
+          {
+            "target": "ALEX",
+            "stat": "obedience",
+            "value": 10
+          },
+          {
+            "target": "ALEX",
+            "stat": "compatibility",
+            "value": 10
+          }
+        ],
+        "resultText": "你的精神触梢刺入狂暴的精神漩涡。他抓住你的手腕，力气大得生疼——但眼神逐渐清明。【污染 -40 / 臣服 +10 / 契合 +10 / 体力 -30】"
+      },
+      {
+        "text": "呼叫医疗中心处理",
+        "effectDescription": "按规章办事，安全但疏远。",
+        "effects": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 5
+          },
+          {
+            "target": "ALEX",
+            "stat": "pollution",
+            "value": -20
+          },
+          {
+            "target": "ALEX",
+            "stat": "obedience",
+            "value": -10
+          }
+        ],
+        "resultText": "医疗队给他注射了三倍剂量的抑制剂。他被拖走时看了你一眼，那眼神说不上是恨还是别的什么。【污染 -20 / 臣服 -10 / 名望 +5】"
+      }
+    ],
+    "stage": "羁绊"
+  },
+  {
+    "id": "SAMUEL_COMPAT_30",
+    "title": "冰层裂隙",
+    "characterId": "SAMUEL",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "stats": [
+        {
+          "target": "SAMUEL",
+          "stat": "compatibility",
+          "comparison": "gte",
+          "value": 30
+        }
+      ]
+    },
+    "narrative": "深夜的中央指挥部只剩你们两个人。塞缪尔站在全息屏前，忽然开口，声音比平时低了几分：\n\n“我的屏障，检测到一个长期共振源。”他转过身，冰蓝色的眼睛直直看向你，“匹配数据显示……是你。你什么时候开始的？”\n\n那堵完美无瑕的冰墙上，出现了一道几乎不可见的裂痕。",
+    "choices": [
+      {
+        "text": "“从第一次见面开始。”",
+        "effectDescription": "坦诚相待。",
+        "effects": [
+          {
+            "target": "SAMUEL",
+            "stat": "resonance",
+            "value": 10
+          },
+          {
+            "target": "SAMUEL",
+            "stat": "craving",
+            "value": 10
+          }
+        ],
+        "resultText": "他沉默了很久。“……我知道了。”转身时，你似乎看到他的耳尖红了。【共鸣 +10 / 渴求 +10】"
+      },
+      {
+        "text": "“这只是工作层面的共鸣。”",
+        "effectDescription": "官方口径，退回安全距离。",
+        "effects": [
+          {
+            "target": "SAMUEL",
+            "stat": "shielding",
+            "value": 5
+          },
+          {
+            "target": "SAMUEL",
+            "stat": "obedience",
+            "value": 3
+          }
+        ],
+        "resultText": "“很好。”他恢复了平日的声调，但屏障的裂痕并没有合上。【屏障 +5 / 臣服 +3】"
+      }
+    ],
+    "stage": "羁绊"
+  },
+  {
+    "id": "ZERO_RESONANCE_70",
+    "title": "暗影回响",
+    "characterId": "ZERO",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "stats": [
+        {
+          "target": "ZERO",
+          "stat": "resonance",
+          "comparison": "gte",
+          "value": 70
+        }
+      ]
+    },
+    "narrative": "午夜，你的精神图景边缘出现了一个不该存在的入口——一只乌鸦落在你的精神树上，歪着头看你。\n\nZero 的声音直接在意识深处响起，不再带着静电杂音，清晰得可怕：\n\n“你的图景……很温暖。我已经很多年没有见过‘温暖’的东西了。”乌鸦的影子舒展翅膀，“要不要看看我的世界？警告：没有回头路。”",
+    "choices": [
+      {
+        "text": "走进他的精神图景",
+        "effectDescription": "高风险深度链接。",
+        "effects": [
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": -15
+          },
+          {
+            "target": "ZERO",
+            "stat": "compatibility",
+            "value": 15
+          },
+          {
+            "target": "ZERO",
+            "stat": "obedience",
+            "value": 10
+          }
+        ],
+        "setFlags": {
+          "zero_deep_link_available": true
+        },
+        "resultText": "你坠入一片星空般的黑暗。无数记忆碎片掠过——实验室、编号、还有一场大火。【契合 +15 / 臣服 +10 / 理智 -15】"
+      },
+      {
+        "text": "“还不是时候。”",
+        "effectDescription": "谨慎拒绝。",
+        "effects": [
+          {
+            "target": "ZERO",
+            "stat": "paranoia",
+            "value": 5
+          }
+        ],
+        "resultText": "乌鸦抖了抖羽毛，从你的图景中消失了。但你注意到，它没有走远。【偏执 +5】"
+      }
+    ],
+    "stage": "羁绊"
+  },
+  {
+    "id": "DARK_NET_INVITATION",
+    "title": "匿名频段",
+    "characterId": "NONE",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "minDay": 2,
+      "flags": {
+        "dark_net_declined": false
+      }
+    },
+    "narrative": "深夜，你的终端捕捉到一段不在白塔注册表中的加密频段。解码后只有一行字和一串坐标：\n\n“听说你在打听‘下面’的事。——想知道白塔的影子长什么样，就来。别走正门。”\n\n坐标指向城市下层，一个地图上不存在入口的区域。",
+    "choices": [
+      {
+        "text": "记下坐标，找机会去看看",
+        "effectDescription": "解锁【底层暗域】地图区域。",
+        "effects": [],
+        "setFlags": {
+          "dark_net_invited": true
+        },
+        "resultText": "你将坐标存入了终端的加密分区。【已解锁区域：底层暗域（20:00-4:00 开放）】"
+      },
+      {
+        "text": "删掉信息，不惹麻烦",
+        "effectDescription": "保持白塔的安稳生活。",
+        "effects": [],
+        "setFlags": {
+          "dark_net_declined": true
+        },
+        "resultText": "你删除了记录。但那段频段的杂音，偶尔还会在你脑海里响起。"
+      }
+    ],
+    "stage": "试探"
+  },
+  {
+    "id": "DARK_NET_SECOND_INVITE",
+    "title": "匿名频段的执着",
+    "characterId": "NONE",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "minDay": 3,
+      "flags": {
+        "dark_net_declined": true
+      }
+    },
+    "narrative": "那个加密频段又出现了。这次的信息更短：\n\n“你在害怕。没关系，恐惧说明你看清了这座塔。——坐标依然有效，随时。”",
+    "choices": [
+      {
+        "text": "这次，记下坐标",
+        "effectDescription": "解锁【底层暗域】地图区域。",
+        "effects": [],
+        "setFlags": {
+          "dark_net_invited": true
+        },
+        "resultText": "你将坐标存入了终端的加密分区。【已解锁区域：底层暗域（20:00-4:00 开放）】"
+      }
+    ],
+    "stage": "试探"
+  },
+  {
+    "id": "JULIAN_01",
+    "title": "新剧情事件",
+    "characterId": "JULIAN",
+    "narrative": "测试",
+    "choices": [
+      {
+        "text": "继续",
+        "effects": [],
+        "resultText": ""
+      }
+    ],
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "once": true,
+    "stage": "初识",
+    "conditions": {
+      "locationId": "CORRIDOR"
+    }
+  }
+]

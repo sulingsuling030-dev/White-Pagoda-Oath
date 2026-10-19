@@ -1,0 +1,269 @@
+# 白塔誓约：哨向羁绊 — 代码与可维护性体检报告
+
+**日期**：2026-10-19
+**方式**：三人并行独立审查（架构 / 程序 / 质量）→ 主理人交叉仲裁
+**范围**：content 数据层、engine 规则层、editor 读写链路、构建打包链路 **深审**；UI 组件与样式层 **快扫**
+**原则**：全程只读，未改动任何一行代码
+
+---
+
+## 0. 结论速读
+
+| 维度 | 评分 | 审查人 |
+|---|---|---|
+| 架构与可维护性 | **6.5 / 10** | 柯桥良（架构总监） |
+| 源码质量 | **6.5 / 10** | 寇豆码（主程序） |
+| 质量保障 | **2.5 / 10**（第二轮复核后由 3.0 下调） | 严过关（QA） |
+
+**一句话结论：骨架是好的，护栏是坏的。**
+
+三层分离的意图是真的 —— engine 零 React/DOM 依赖、content 零反向依赖、单一校验层 + 编辑器三重锚点（history / baseline / origin）在同类项目里属上乘。但撑住长期开发的**三道护栏同时是坏的**：类型闸门是假绿灯、校验层对内容语义错误失明、备份形同虚设。
+
+**「适不适合长期开发」的直接回答**：
+架构**适合**，现状**不适合**。差的不是设计水平，是安全网。把下面的「第 0 批 + 第 1 批」做完（约半天，几乎零代码逻辑改动），这个项目就能进入可长期开发状态；在此之前，每一次让 AI 改代码都是在没有仪表盘的情况下开车。
+
+---
+
+## 1. 三方共识（三人都独立点名 → 最高优先级）
+
+| 编号 | 共识问题 | 三方各自的证据 |
+|---|---|---|
+| **C1** | **tsc 闸门对整个 UI 层失明** | 架构：实测加 `--strict` 后 3247 行报错；QA：实测 3206 错，且 `@types/react` 未安装 → 29 个 .tsx（占源码 77%）零类型检查；程序：tsconfig 未开 strict，跨 JSON 边界全靠 `as` 断言 |
+| **C2** | **校验层拦不住「内容语义错」** | QA：stat 名拼错、事件链死链、引用不存在对象，实测全部 0 错且坏数据存活进运行时；程序：`validateDoc` 漏 3 类引用检查、validateContent 与 validateDoc 接缝漏雨；架构：`as unknown as X[]` 让内容漂移零成本零告警 |
+| **C3** | **备份形同虚设** | 程序：`.bak` 只留一代盖不住连续两次误存；QA：全项目无任何代码回读 `.bak`，恢复=手改后缀；架构：叠加 3 秒自动保存直写源 JSON + 无 git = 一次误操作不可逆 |
+
+---
+
+## 2. 致命问题（合并去重后 10 条）
+
+| # | 问题 | 证据（文件:行） | 来源 |
+|---|---|---|---|
+| **F1** | **缺 `@types/react`，77% 源码零类型检查** | `package.json:22-30` 未装；`node_modules\@types` 实测只有 babel__*/estree/node/retry | 架构 + QA |
+| **F2** | **tsconfig 未开严格模式** | `tsconfig.json` 全文无 `strict`/`noImplicitAny`/`noUnusedLocals`；实测 baseline exit=0，加 strict 后 exit=2 | 架构 + QA + 程序 |
+| **F3** | **打包闸门是双重假绿灯**：两种独立故障形态都必须修 | 形态一「有错也放行」：`build-with-log.mjs:197-199` 非 TTY 时 `ask()` 返回 `''` → `goOn=true`。形态二「没查也说查过」：`:93-96` spawn 失败（node_modules 缺失/损坏）只追加 `[spawn error]` 文本，两个正则都匹配不到 → 打印「✔ 类型检查通过」且 **exit 0**——QA 实测复现：tsc 报 MODULE_NOT_FOUND 时 `只检查类型.bat` 仍显示「[OK] Type check passed. No errors.」。**只加 `--strict` 修不了形态二，两条必须同批修** | 架构 + QA 实测 |
+| **F4** | **编辑器保存 4 个 JSON 无事务，失败无回滚** | `EditorApp.tsx:300-311` 顺序 await 写 4 个文件，第 3 个失败时 events 新、characters 旧 → 跨文件死链，catch 只弹 toast | 程序 |
+| **F5** | **`toJson` 可写出字面 `undefined`，导致构建硬失败** | `editor/model.ts:222` `JSON.stringify(undefined)+'\n'` = `"undefined\n"`。最短触发路径：`importBackup`（`model.ts:561-569`）**只校验 `doc.events` 存在**，不校验其余三字段 → 导入缺 `locations` 的备份 → 写出坏的 `locations.json` → 下次打包 `content/locations.ts:17` 的 JSON import 直接炸。定性修正：自动保存（`EditorApp.tsx:264-266`）会拦住（安全），**手动保存（`:268`）弹确认后用户可强行通过**。根因修复在 `importBackup` 补齐四字段校验 | 程序 + 架构 |
+| **F6** | **草稿零校验，损坏即编辑器打不开，无自救入口** | `editor/model.ts:294-301/561-569` + `EditorApp.tsx:70` 启动即 `as EditorDoc` | 程序 |
+| **F7** | **试玩握手是校验层唯一破口，且会话内不可恢复** | `App.tsx:163` `setAllEvents(p.events as GameEvent[])` —— `eventRegistry.ts:21-23` 的 `setAllEvents` 是全项目唯一**不经 `validateEvents` + `sanitizeEvents` 直接改写注册表**的入口；试玩一次后，「继续正常游玩」（`App.tsx:356`）期望 `resetAllEvents` 还原，但**全项目对它零调用**（grep 实证）→ 本场会话（含所有原生剧情弹窗）持续使用草稿数据，直到刷新页面 | 程序 + 架构 |
+| **F8** | **内容藏在 UI 层，content 铁律在聊天链路上失效** | `MentalSyncScreen.tsx:21-58` CHAT_TREES 四人完整对话树；`ForumScreen.tsx:6` INITIAL_POSTS；`GrayNetScreen.tsx:5` POSTS —— 编辑器不可见不可改、validateContent 不覆盖 | 架构 + 程序 |
+| **F9** | **engine 硬编码 8 处 actionId，改名/删除静默失效** | `engine/actions.ts:116/138/152/159/173/176/179` + `:23-25` 冷却表；真相在 `content/data/locations.json`。改名后不报错，只表现为「这个行动没特殊效果」 | 架构 + 程序 |
+| **F10** | **无版本控制 + 自动保存直写源 JSON** | 项目根目录实测无 `.git`；`EditorApp.tsx:413` 停编 3 秒即写盘；`fsStore.ts:226-231` 只留一代 `.bak` | 架构 |
+
+---
+
+## 3. 高危问题（合并去重后 16 条）
+
+| # | 问题 | 证据 | 来源 |
+|---|---|---|---|
+| **H1** | 编辑器只写不读磁盘，ORIGIN 基于**打包快照** → 手改/AI 改 JSON 未重新打包 → 打开编辑器 3 秒后自动保存**覆盖你的手改** | `fsStore.ts` 无任何读取导出；`EditorApp.tsx:62-67` projectDoc() 取编译进 HTML 的 GAME_EVENTS；`fsStore.ts:139` 用 `events.ts` 判断 content 目录（真相早已是 `data/events.json`） | 架构 + 程序 |
+| **H2** | 老存档整体覆盖 `characters`，加新角色后读老档即消失 | `App.tsx:204-211` `{...INITIAL_GAME_STATE, ...savedState}` | 架构 |
+| **H3** | 存档只有 localStorage、无导出导入、无 version/schema 校验 | `SaveLoadModal.tsx:20/29/54/78` `WT_SAVES_V2` 3 槽位；`:43-48` SaveSlot 无 version 字段；`:29-37` 只 JSON.parse + try/catch | 架构 + QA |
+| **H4** | `.bak` 只出现在写路径——**全项目没有任何实际可执行的回滚手段** | `fsStore.ts:221-233`（写入点 `:215`/`:227`）；grep 实证 `.bak` 仅两处、全在写路径，无任何读取函数；`:232` 备份失败被静默吞。所谓「备份」目前只是「磁盘上躺着一个改后缀才能用的旧文件」 | 程序 + QA + 架构 |
+| **H5** | 编辑器 history/baseline 存 localStorage，清浏览数据即归零 | `editor/model.ts:371-373` `WT_EDITOR_HISTORY_V1` / `WT_EDITOR_BASELINE_V1` | QA |
+| **H6** | **stat 名拼错 → 事件静默永不触发（最阴的一种坏）** | 实测样本 S1（`stat:"staminaa"`）→ 0 错；`validateContent.ts:204` 只判 `isStr`；`conditions.ts:18` unwrap 返回 0 → compare 恒 false | QA 实测 |
+| **H7** | 事件链死链拦不住，运行时静默关窗 | 实测 N1 → error=0 且 `sanitizeEvents` kept=1；`validateContent.ts:69` 只判 isStr；`App.tsx:302` `getEventById ?? null` | QA 实测 + 程序 |
+| **H8** | 交叉引用校验只在编辑器，绕开即裸奔 | `validateContent.ts:13-15` 明写「跨文件引用由编辑器负责」 | QA + 程序 |
+| **H9** | 「红字提示」只打进 console，单文件 HTML 里玩家看不到 | `validateContent.ts:241-251` reportIssues 仅 console.error/warn，`loadEvents` 不返回 issues | QA |
+| **H10** | 内容为空 / 数值越界 / 解锁矛盾 / 事件链成环 / 重复 id 全不报警 | 实测 N3(空数组)、S3(value:99999)、N8(-99999)、N6(minDay999>maxDay1)、N9(成环)、N5(重复id) 全部 0 错 | QA 实测 |
+| **H11** | 同一份知识三份拷贝：STAGES / TRIGGER_TYPES / COMPARISONS | `types.ts:335-341`、`validateContent.ts:36-38`、`editor/model.ts:31-37` | 架构 + 程序 |
+| **H12** | 数值字段清单 4 份 | `types.ts:211-218`、`editor/model.ts:49-74`、`editor/sandbox.ts:33-45`、`engine/conditions.ts:11` | 程序 |
+| **H13** | engine 不是纯函数：`Math.random` 6 处、`Date.now` 5 处、模块级可变全局 | `tick.ts:11/57/88`、`actions.ts:41`、`travel.ts:69`、`eventRegistry.ts:15` | 程序 |
+| **H14** | `INITIAL_GAME_STATE` 手抄两份（UI 与 sandbox） | `App.tsx:103-123` 与 `editor/sandbox.ts:96-116` 同一份 18 字段字面量 | 程序 |
+| **H15** | enum 与 JSON 双源真相已漂移，`COMMISSARY` 是纯死枚举 | `types.ts:3-17` 有 `COMMISSARY`，`locations.json` 无（12 vs 13）；全项目 grep `LocationId.COMMISSARY` **零引用**（纯死枚举成员、零编译错误）——它同时是 **runtime 事件 `nextLocationId` 白名单和编辑器枚举选项**之外的第三份真相；`validateContent.ts:267` 双重强转让这类漂移永远零报错 | 架构 |
+| **H16** | 构建链路环境债 | 两个 .bat 第 8 行 node 兜底路径写死为 `C:\Users\suling\...`（换机即失效）；`重新打包并试玩.bat:16` 启动 `dist\index.html` 而分发用 `白塔誓约.html`（测的不是发的） | 架构 |
+| **H17** | `meet_dealer` 的授予物品名硬编码在引擎 | `engine/actions.ts:166-170` 奖励物品名「高纯度抑制剂 (Type-X)」写死在代码（真相在 locations.json 的 logText），且 `:168` flag 字面量 + `editor/sandbox.ts:272` 同一 flag 第二处硬编码；TC-7/TC-8 实证内容可自由漂移、物品名静默失真。随附录 A 本批（grantItem + setFlags 字段）一并解决 | QA |
+
+---
+
+## 4. 一般问题（摘录 10 条）
+
+- `types.ts:2` / `:60` 留有 AI 编辑占位残骸（「... existing enums ...」），会误导下一个接手的 AI
+- engine 混用两个数据入口：`tick.ts:7`/`travel.ts:6`/`actions.ts:18` 从 `../constants` 取内容，`App.tsx:9` 从 `./content/locations` 取 —— 声称 content→engine，实际两条路并存
+- `applyTravel` 不 clamp（`travel.ts:47-62`），sanity/stamina 可为负
+- `evalActionCondition`（`conditions.ts:83-87`）重复实现了同文件 `getStatValue:11-26` 已有的取值逻辑
+- 魔法数字与中英混排文案：`tick.ts:57`(0.3) / `:88`(0.1) / `:93`(中文夹 "dangerously high")、`travel.ts:34/53`、`actions.ts:23` 冷却表只配 1 个行动
+- UI 渲染期 `Math.random` 生成装饰 ID：`GameLog.tsx:73/216`、`NeuralLinker.tsx:148`、`GrayNetScreen.tsx:84/104/166/192`
+- `services/geminiService.ts:19,68-71` 硬编码角色规则 + `process.env.API_KEY`，与「完全离线」定位冲突（推断为死代码路径）
+- 「逐个另存为」兜底路径（`model.ts:261-282`）完全无 `.bak`
+- `createWritable` 未显式传 `{keepExistingData:false}`，目前靠规范默认值保证「写失败不毁原文件」
+- 手动保存最多连弹 3 个 confirm（用户易无脑点穿），而自动保存只看结构错、不看死链错 → 死链草稿被静默写盘
+
+---
+
+## 5. 做得好的地方（整改时别改坏）
+
+1. **engine 零 React/DOM 依赖**（逐文件核实），content 零反向依赖 —— 骨架是真的
+2. **加剧情事件 = 0 个代码文件**、**加解锁规则 = 0 个代码文件**，链路最干净
+3. **单一校验层** + 编辑器三重锚点（history / baseline / origin）设计意识上乘
+4. 全项目 **0 处 `@ts-ignore` / `@ts-expect-error` / 显式 `any`**
+5. 引导性注释密度高（薄壳头注释、eventRegistry 间接层说明、`types.ts:84-89` 联合类型决策记录）—— AI 接手友好度良好
+6. 构建日志可读性好（`logs/build-*.log` + `latest.txt` + 按文件聚合 + 前 50 条明细）
+
+---
+
+## 6. 整改路线图（按依赖顺序分 4 批）
+
+### 第 0 批 · 零代码改动，先把「不可逆」变成「可撤销」
+| 动作 | 说明 | 风险 |
+|---|---|---|
+| `git init` + 首次提交 | **所有后续整改的前置条件** | 零 |
+| `.gitignore` 增补 | 加 `白塔誓约.html`、`剧情编辑器.html`、`dist-editor/`；把 `logs` 从忽略里挪出来只忽略 `*.log`（让报告可回溯） | 零 |
+
+### 第 0.5 批 · 止血（先于修护栏，三处小改动，全部复用现成函数）
+> 架构总监与主程序交叉验证后的仲裁调整：这三处应排在「修护栏」之前——改动量极小、收益即时。
+
+| 动作 | 位置 | 说明 | 风险 |
+|---|---|---|---|
+| `setAllEvents` 强制走 `validateEvents + sanitizeEvents`（均为现成函数） | `eventRegistry.ts:21-23` / `App.tsx:163` | 修复「校验层唯一」铁律的唯一破口 | 低 |
+| 「继续正常游玩」分支显式调用 `resetAllEvents()` | `App.tsx:356` | 当前全项目零调用 → 试玩一次后整场会话剧情表被永久替换 | 低 |
+| `importBackup` 补齐四字段存在性校验 | `editor/model.ts:561-569` | 目前只查 `doc.events`——这是 `toJson` 写出坏文件（F5）的根因入口 | 低 |
+
+### 第 1 批 · 修护栏（让「打包成功」重新代表「没坏」）
+| 动作 | 位置 | 风险 |
+|---|---|---|
+| 装 `@types/react@^19` + `@types/react-dom@^19` | `package.json` devDependencies | 装上后会爆一批错，需分批改 |
+| `tsconfig.json` 先只开 `noImplicitAny`（**暂不开全量 strict**），并显式加 `include` 排除 dist | `tsconfig.json` | 同上，分两步走 |
+| `spawn` 失败时标记 `code = -1`；`tsc.code !== 0 && tsErrors.length === 0` → 判为「检查未能执行」并 exit 1 | `build-with-log.mjs:93-99` / `:157` | 低 |
+| `.bat` 第 11 行改用 `strict` 模式版脚本（或新增 `严格打包.bat`）；node 兜底路径改为遍历常见安装位 + 明确报错 | 两个 `.bat` | 低 |
+
+### 第 2 批 · 堵数据丢失与损坏路径
+| 动作 | 位置 | 风险 |
+|---|---|---|
+| `toJson` 对非对象/非数组输入抛错 | `editor/model.ts:222` | 低 |
+| 保存前把 4 个旧文本读入内存，任一失败按副本回写已成功文件 | `EditorApp.tsx:300-311` | 中 |
+| `loadDraft` 后跑校验，失败丢弃并提示 | `editor/model.ts:294-301` | 中 |
+| `.bak` 轮转三代 + 编辑器加「从 .bak 恢复」按钮 + 备份失败不再静默吞 | `fsStore.ts:221-233` | 低 |
+| 新增 `readJsonFromDir`，启动时优先读磁盘、读不到才回退内置快照；目录校验改查 `data/events.json` | `fsStore.ts` / `EditorApp.tsx:62-67` / `fsStore.ts:139` | 中（要处理「磁盘比内置新」提示） |
+| 存档写 `version`、加载时校验；加「导出/导入存档 .json」；`characters` 改为按 id 合并而非整体覆盖 | `SaveLoadModal.tsx` / `App.tsx:204-211` | 低（老档需迁移一次） |
+
+### 第 3 批 · 内容驱动收敛（让「加内容」真的不用碰代码）
+| 动作 | 位置 | 风险 |
+|---|---|---|
+| CHAT_TREES / Forum POSTS / GrayNet POSTS 迁 `content/data/*.json`，照抄 `content/characters.ts` 薄壳写法 | `MentalSyncScreen.tsx:21-58` 等 | 中（编辑器页可后做） |
+| 8 处 `action.id === 'xxx'` 改为数据驱动：LocationAction 增 `special` 字段，引擎按 special 分派 | `engine/actions.ts` / `types.ts` | 中高（**必须在 git 建好之后做**） |
+| INITIAL_FURNITURE 拆到 `content/furniture.ts`（长期迁 JSON） | `constants.ts:123-130` | 中 |
+| STAGES / TRIGGER_TYPES / COMPARISONS / 数值字段清单收敛为 `types.ts` 单一来源，其余派生 | `types.ts` / `validateContent.ts` / `editor/model.ts` | 低 |
+| 去随机：`GameState` 加 logSeq 递增序号，随机数集中到单一入口注入 | `tick.ts` / `actions.ts:41` | 中 |
+| `INITIAL_GAME_STATE` 抽到 `engine/initialState.ts` 共用 | `App.tsx:103-123` / `editor/sandbox.ts:96-116` | 低 |
+| 枚举改 const + 联合类型（仿 `types.ts:91-96` 的 CharacterClass 范式，注意 unlocks.ts 用了反向映射） | `types.ts:3-17/58-65` | 中 |
+
+### 第 4 批 · 织断言网（见下节）
+新增 `scripts/check-content.mjs`（`node --test`，**零新增依赖**），接到 `package.json` 的 `test` 脚本并接进打包流程。
+
+---
+
+## 7. 该补的可复跑断言清单（QA 核心产出）
+
+| 断言 | 判定条件 | 跑在哪一层 |
+|---|---|---|
+| **A1** 事件链无死链 | 每条 `choice.nextEventId` ∈ 全部事件 id 集合 | `validateContent.ts`（游戏 + 编辑器共用） |
+| **A2** stat 名合法 | `s.stat` ∈ `PlayerStatKey` 或 `CharacterStatKey`（按 target 分派） | 同上 |
+| **A3** 引用存在 | ACTION 的 `actionId`、ENTER 的 `locationId`、事件 `characterId`、`eventsCompleted` 均在对应集合中 | 同上 |
+| **A4** 事件可达 | 以全部 trigger 入口为根 BFS，孤立事件 = warn | 编辑器保存 + `check-content.mjs` |
+| **A5** 解锁可达 | `minDay` ≤ 总天数、stats 阈值 ≤ 上限；矛盾区间 = error | `check-content.mjs`（离线） |
+| **A6** id 唯一 | events/characters/locations/actions 各自 id 集合无重复 | `validateContent.ts` |
+| **A7** 数值区间 | 数值落在 [min,max]；`effect.value` 非 0；`staminaCost` ≥ 0；`minDay` ≥ 1 | 同上 |
+| **A8** 内容非空 | events/characters/locations 三者数量均 > 0 | 同上 |
+| **A9** 事件链无环 | DFS 判环；环上任一 `once===false` → error（无限弹窗） | 编辑器保存 + 离线脚本 |
+| **A10** 存档 schema | 含 `version` 且匹配、必填字段齐全；不匹配拒绝加载 | `SaveLoadModal.tsx` |
+| **A11** 硬编码 actionId 一致 | 扫描 `engine/` 源码中带引号的 actionId 字面量集合 ⊆ locations.json 全部 action id 集合；差集非空 = error | `check-content.mjs`（正则提取源码文本） |
+| **A12** 通讯覆盖完整 | characters.json 角色 id 集 ⊆ chatTrees 键集（迁移数据化前的过渡断言） | 同上 |
+| **A10-ext** 存档角色集一致 | 读档时 `savedState.characters` 键集 = 当前内容角色键集；不一致 → 拒载/提示合并，而非静默替换 | 运行时 `App.tsx` handleLoadGame |
+
+**落地原则**：A1/A2/A3/A6/A7/A8 放进 `validateContent.ts`（改一次，游戏与编辑器两侧同时生效）；A4/A5/A9 放离线脚本（需全图遍历，启动时不跑）；A10 放存档加载点。
+另外：把 `validateContent.ts:241-251` 的 issues 返回给调用方，在 `App.tsx` 顶层渲染可见横幅 —— 否则「红字提示」等于没有。
+
+---
+
+## 8. 两年维度上最先塌的三处
+
+1. **`engine/actions.ts` 的 8 处硬编码 + `MentalSyncScreen` 的对话树** —— 内容会持续膨胀（你最高频的动作），而这两处是「加/改内容必须同步改代码」的暗桩，且**不报错**，只表现为「这个行动/这个角色没反应」，小白和 AI 都极难定位。角色从 4 个涨到 10 个时，CHAT_TREES 会变成谁都不敢碰的大文件。
+2. **`CharacterId` / `LocationId` 枚举与 JSON 的双源真相** —— 已经漂移（COMMISSARY 缺失），而 `as unknown as X[]` 让漂移零成本零告警，只在运行时表现为 undefined。
+3. **无 git + 自动保存直写 + 只存 localStorage 的存档** —— 内容是项目唯一资产，却同时暴露在三个不可逆通道里。任何一次清缓存 / 误点保存 / 换机，损失都是终局性的。修复成本极低，收益最高。
+
+---
+
+## 9. 最后一句话
+
+**先 `git init` 建基线 → 第 0.5 批止血三处（setAllEvents / resetAllEvents / importBackup，全部复用现成函数）→ 补 `@types/react` + 开 `noImplicitAny`。这三步做完之前，不要动任何架构。**
+
+---
+
+## 10. 附录 A · `actions.ts` 硬编码收敛的落地实现清单（主程序 寇豆码 v1.1 终版，架构 C1–C5 全过预验收）
+
+> 本轮只出方案未改代码。**执行前置条件：git 基线已建、护栏已修（第 6 节第 0/0.5/1 批），且用户明确批准开工。**
+
+**改造内容（7 个文件，每步独立可验证，中断不留半成品）**：
+- `types.ts`：新增 `ActionSpecial` const 对象 + 联合类型（照抄项目自己的 CharacterClass 范式 types.ts:91-96）；`LocationAction` 扩展 `special?` / `npcId?` / `grantItem?` / `cooldownHours?`（替代整个 ACTION_COOLDOWNS 表）/ `setFlags?`。
+- 新建 `content/scents.ts`：SCENTS 从 constants.ts:96 迁入，constants 转发导出保持 UI 兼容。
+- `content/validateContent.ts`：校验非法 special / INVITE 缺 npcId / GRANT 缺 grantItem（SPECIAL_SET 从 types.ts 单一来源派生，不拷贝第四份）；`sanitizeLocations` 对非法字段降级剔除（不崩）。
+- `engine/actions.ts`：applyLocationAction 重写为 `switch (action.special)` 分派，删除 7 处 id 字面量判断；invite 分支 `CharacterId.SAMUEL` 改读 `action.npcId`；tick/travel 的 LOCATIONS import 同批改直连 `../content/locations`。
+- `content/data/locations.json`：按下方映射表加字段。
+
+**数据迁移映射表（qa-lead 回归对照基准）**：
+
+| # | actionId | 所在位置 | 新增字段 | 行为核对点 |
+|---|---|---|---|---|
+| 1 | deep_sleep | DORM | special: DEEP_SLEEP | 睡后次日07:00，体力/清洁=100 |
+| 2 | rest_on_sofa | DORM | cooldownHours: 4 | 4小时冷却 |
+| 3 | take_shower | DORM | special: RESTORE_CLEANLINESS | 清洁度=100 |
+| 4 | process_files | DORM | special: CLEAR_UNREAD_MAIL | 未读邮件清空 |
+| 5 | check_mirror | DORM | special: CYCLE_SCENT | 信息素轮换+日志 |
+| 6 | view_collection | DORM | special: VIEW_COLLECTION | 日志列收藏品 |
+| 7 | invite_samuel_dorm | CENTRAL_COMMAND | special: INVITE_NPC_TO_DORM, npcId: "SAMUEL" | 切宿舍+塞缪尔入住 |
+| 8 | meet_dealer | BLACK_MARKET | special: GRANT_ITEM, grantItem: "高纯度抑制剂 (Type-X)", setFlags | 获得物品（不重复）+日志 |
+
+**架构总监签字确认（含两道防返工约束）**：
+- 约束 1：`sanitizeLocations` 剔除非法 `special` 后，该 action 必须仍能执行（降级为通用结算），**不得整个 action 消失**——否则从「静默失效」劣化成「行动消失」。
+- 约束 2：`special === 'INVITE'` 缺 `npcId` 时必须报 error 并**拦住执行**，不能只报错还照旧跑半截。
+
+**执行步骤要点**：每步跑 `npx tsc --noEmit`；第 4 步设 grep 门禁（`engine/` 目录无字面 actionId、无 CharacterId.SAMUEL）；第 6 步编辑器 round-trip 验证新字段零丢失；第 7 步交 qa-lead 按 8 条映射表回归；第 8 步双击打包验证 file:// 构建。**编辑器侧零改动**（当前无地点编辑页，special 等新字段经 round-trip 自然存活，保存前有 validateContentDoc 拦截）。
+
+**三批排期（架构总监与主程序共同确认）**：
+- **P0 快修**（≈30 行）＝本报告第 0.5 批止血三处，先行。
+- **本批**：git init → ActionSpecial + npcId + setFlags 数据模型与 engine 改造（上表）。
+- **第二批**：`LocationSpecial`（GameLocation 加 special 字段，与 ActionSpecial 同构）+ setFlags 编辑器 UI；invite 坐标 `{380,150}` 登记低优先级技术债。
+- **第三批**：宿舍家具数据整块进 content/EditorDoc（DormPage 2 处 UI 硬编码在此一并解决）。
+
+**主理人仲裁（两项待决口径，架构总监已裁决，主理人复核采纳）**：
+1. 本批只清除 `action.id` 字面量与 `CharacterId.SAMUEL` 枚举值；`LocationId.DORM` / `LocationId.MEDICAL_CENTER` 放第二批。判据统一为「**该字面量在 content/data/*.json 里有无对应条目**：有 → 内容引用（违规）；无 → 引擎内部场景常量（可缓）」。**第二批的正确形态**：给 `GameLocation` 加 `special?: LocationSpecial`（与 ActionSpecial 同构、types.ts 单一来源）——**不是**简单替换 LocationId 字面引用（那只是换个马甲）。
+2. `meet_dealer` 的 flag 写死改为 `LocationAction.setFlags?` 字段驱动，**与 `EventChoice.setFlags`（types.ts:350）完全同构、零新概念**；本批做数据模型 + engine，编辑器 UI 延后第二批。
+3. invite 分支坐标 `{380,150}`：不是内容 ID，不违反 C1，登记低优先级技术债，本批不动。
+
+## 11. 附录 B · 交叉验证中新发现的技术债与疑似缺陷
+
+- `components/DormPage.tsx:785` 附近的 2 处硬编码（`['talk_to_samuel','observe_samuel']` 过滤等）：**重新归类**——不是 F9（engine 行动硬编码）的外溢，而是「致命 3 · 家具/宿舍数据住在 constants.ts」的同一病灶在 UI 侧的延伸。宿舍数据整块进 content 时一并解决（第三批），不单独开整改项。
+- **新发现 · zone 六份拷贝（主程序基线扫描发现 → 架构总监重新定性，主理人采纳）**：`engine/tick.ts:36` 硬编码 `zone === 'IRON_CAGE' || zone === 'GRAY_ZONE'`。**定性修正**：不按 C1 内容引用违规处理——C1 只针对**实例级标识**（id 字段，40+ 且随内容增删）；zone/class/affiliation 是**分类级契约**（闭合值域、定义在类型层），属「单一来源」问题，且失效方向相反（actionId 硬编码 → 改名即规则失联【坏】；zone 硬编码 → 改 zone 规则正确跟随【设计意图】）。**真问题**：zone 取值全项目被抄 6 份（types.ts:74、tick.ts:36、MapScreen.tsx:18-59/257-259、LocationPanel.tsx:40-44、GameLog.tsx:12-15、App.tsx:195），加/改一个区域要碰 5~6 处。**仲裁归第三批**：收敛为 `ZONE_META` 单表 + ZoneId 改 const 联合范式；**不放 LocationSpecial**（规则绑区域不绑地点，放地点上会导致新增地点漏标即静默失效）。
+- **新登（一般级）**：`engine/tick.ts:18-25` getWeatherLabel 返回中文显示文案、`tick.ts:93` 混英文 "dangerously high" —— 显示文案住在 engine 层，应迁 `content/labels.ts` 或 UI 层。归第三批与 UI 侧内容整理同批。
+- **改造前基线扫描（主程序预工作，架构总监预裁决）**：engine/ 字面量全量基线已定案——10 处待删（含 2 处此前 grep 漏掉的未加引号对象键 `rest_on_sofa`、`trade_inhibitor_started`）、6 处第二批保留、9 类引擎内部常量（含坐标 `{380,150}`）逐条给出保留理由。实施后重跑同款扫描即可机械对照验收：**预期 = 待删清单清零、保留清单原样，任何偏差即门禁失败**。
+- **配置死链（架构总监定性，待你按设计预期定夺）**：`constants.ts:128` 把 `invite_samuel_dorm` 绑在沙发家具上，但 `DormPage.tsx:793` 按 location=DORM 过滤，而该 action 实际定义在 CENTRAL_COMMAND（locations.json）→ **功能本身没丢（中央指挥部入口仍可用），丢的是沙发这个入口**，按钮永远不渲染。是 bug 还是有意设计，取决于「邀请塞缪尔」的预期入口在哪——需你实机确认后定性。
+
+---
+
+## 12. 附录 C · 回归用例表（TC-1~TC-8，QA 两轮实测后整理，整改后逐条验收用）
+
+| 用例 | 前置条件 | 步骤 | 期望结果 | 当前实际（已实测/预判） | 优先级 | 对应缺陷 |
+|---|---|---|---|---|---|---|
+| TC-1 | 4 角色版本存档；characters.json 加第 5 角色并重新打包 | 读档 | 新角色存在可用 | characters 被整体替换，新角色消失、无提示 | P0 | H2 |
+| TC-2 | 编辑器把 `invite_samuel_dorm` 改名；重新打包 | 在宿舍入口执行该行动 | 切宿舍+NPC 入住，或报「未知行动」 | 照常扣体力推时间，不切场景不进 NPC，零报错零日志 | P0 | F9 |
+| TC-3 | 临时使 `node_modules/typescript` 不可用 | 双击 `只检查类型.bat` | 失败并明确指出 tsc 没运行 | 「[OK] Type check passed. No errors.」exit 0（**已实测复现**） | P0 | F3 |
+| TC-4 | 加第 5 角色并打包；开新档 | 进「私密通讯」选新角色 | 有对话或明确占位提示 | 无选项、无报错、无提示（静默空白，不崩） | P1 | F8 |
+| TC-5 | 存一个档 | 清浏览数据（或换浏览器）再开 | 有导出/导入兜底 | 进度全丢（实证：存档只在 profile 的 localStorage，`.workbuddy` 下 5 个 profile 的 leveldb 物理检出 `WT_SAVES_V2`） | P1 | H3 |
+| TC-6 | 手改 `content/data/events.json` 后**不打包**；打开编辑器 | 随意改一处，等 3 秒 | 不覆盖磁盘手改内容，或弹确认 | 静默写盘，手改被旧快照覆盖（.bak 仅一代） | P1 | H1 |
+| TC-7 | locations.json 把 `meet_dealer` 从 BLACK_MARKET 挪到其他地点；重新打包 | 在该地点执行交易 | 照常获得抑制剂 | 引擎按 CharacterId.SAMUEL 兜底匹配、物品照常获得（引擎猜的）——内容可自由漂移 | P1 | H18 |
+| TC-8 | 让 `meet_dealer` 的 logText 含「抑制剂」，grantItem 写成别的物品；重新打包 | 执行交易 | 引擎按 grantItem 结算，提示文案按 logText 显示 | 旧引擎硬编码「高纯度抑制剂 (Type-X)」，若只有 logText 描述新物品而 grantItem 未同步，物品名会静默失真 | P1 | H18 |
+
+---
+
+## 13. 附录 D · 沙发死链的 QA 终审口径（待用户一项确认）
+
+QA 交叉复核三方证据后的判定：`constants.ts:128` 把 `invite_samuel_dorm` 绑在沙发，但该 action 实际定义在 CENTRAL_COMMAND，`DormPage.tsx:793` 按 location=DORM 过滤 → 沙发上的「邀请塞缪尔」按钮**从未渲染过**。归类为**配置死链**（若玩家确实能从中央指挥部正常邀请，不构成功能缺失，只是死配置）。
+
+**唯一需要用户终审的设计问题**：玩家是否应该能从宿舍沙发上邀请萨缪尔入住？
+- 若「本来就该从指挥部邀请」→ 建议死链按附录 A 第三批（宿舍数据进 content）顺带清理，闭案不修。
+- 若「沙发才是预期入口」→ 属存量 bug，TC-2 的范围扩大到「沙发入口恢复」，需单独修复。
+
+---
+
+审查人：柯桥良（架构，两轮）· 寇豆码（程序）· 严过关（QA，两轮）
+汇编：范可控（制作人）

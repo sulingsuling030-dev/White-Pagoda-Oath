@@ -1,0 +1,23 @@
+==============================================================
+ 鐧藉瑾撶害锛氬摠鍚戠緛缁?鈥斺€?鏋勫缓鏃ュ織
+==============================================================
+鏃堕棿     : 2026-10-17 23:39:11
+Node     : v22.22.2
+绯荤粺     : win32 x64
+宸ヤ綔鐩綍 : C:\Users\suling\Desktop\ai\鐧藉瑾撶害锛氬摠鍚戠緛缁?妯″紡     : 浠呯被鍨嬫鏌?
+----- [1] 绫诲瀷妫€鏌?(tsc --noEmit) -----
+__probe_typecheck.ts(2,14): error TS2322: Type 'string' is not assignable to type 'number'.
+__probe_typecheck.ts(3,14): error TS2322: Type 'number' is not assignable to type 'string'.
+__probe_typecheck.ts(5,3): error TS2322: Type 'string' is not assignable to type 'number'.
+
+缁撴灉: 鉁?绫诲瀷妫€鏌ュけ璐?鈥斺€?鍏?3 涓敊璇紙鑰楁椂 2.1s锛?
+鎸夋枃浠剁粺璁★細
+    3 澶? __probe_typecheck.ts
+
+閿欒鏄庣粏锛堝墠 50 鏉★級锛?  __probe_typecheck.ts(2,14) TS2322: Type 'string' is not assignable to type 'number'.
+  __probe_typecheck.ts(3,14) TS2322: Type 'number' is not assignable to type 'string'.
+  __probe_typecheck.ts(5,3) TS2322: Type 'string' is not assignable to type 'number'.
+
+
+鏃ュ織鏂囦欢: C:\Users\suling\Desktop\ai\鐧藉瑾撶害锛氬摠鍚戠緛缁奬logs\build-20261017-233913.log
+鉁?浠呯被鍨嬫鏌ュ畬鎴愶細3 涓敊璇?

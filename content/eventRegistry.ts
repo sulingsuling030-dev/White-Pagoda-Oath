@@ -1,0 +1,30 @@
+// ============================================================
+// content/eventRegistry.ts — 剧情数据的运行时注册表
+//
+// 打包时游戏直接使用 content/events.ts 里的数据；但剧情编辑器
+// 「试玩这条剧情」需要让玩家立刻看到**尚未保存、尚未重新打包**的修改，
+// 因此这里提供一个可替换的间接层：
+//   默认 → GAME_EVENTS（content/events.ts 的真实内容）
+//   被替换 → 编辑器传来的草稿数据（仅本次试玩会话有效）
+// 引擎只读这个注册表，不直接引用 GAME_EVENTS。
+// ============================================================
+
+import { GameEvent } from '../types';
+import { GAME_EVENTS } from './events';
+
+let current: GameEvent[] = GAME_EVENTS;
+
+/** 获取当前生效的剧情数据（引擎唯一入口） */
+export const getAllEvents = (): GameEvent[] => current;
+
+/** 替换运行时剧情数据（试玩用） */
+export const setAllEvents = (list: GameEvent[]): void => {
+    if (Array.isArray(list) && list.length > 0) current = list;
+};
+
+/** 恢复为打包时的数据 */
+export const resetAllEvents = (): void => { current = GAME_EVENTS; };
+
+/** 按 ID 查找当前生效的剧情事件 */
+export const findEventById = (id: string): GameEvent | undefined =>
+    current.find(e => e.id === id);

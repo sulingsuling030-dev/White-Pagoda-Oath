@@ -1,0 +1,513 @@
+[
+  {
+    "id": "DORM",
+    "name": "私人宿舍",
+    "description": "你的私人休息空间。",
+    "narrative": "温暖的灯光，熟悉的床铺。",
+    "themeColor": "border-slate-500 text-slate-500",
+    "zone": "WARM_HEARTH",
+    "openHour": 0,
+    "closeHour": 24,
+    "travelStaminaCost": 0,
+    "entrySanityCost": 0,
+    "actions": [
+      {
+        "id": "deep_sleep",
+        "label": "深度睡眠",
+        "description": "恢复全部体力，进入第二天",
+        "staminaCost": 0,
+        "timeCost": 8,
+        "changes": [],
+        "resultLog": "你睡得很沉。"
+      },
+      {
+        "id": "rest_on_sofa",
+        "label": "小憩",
+        "description": "恢复少量体力",
+        "staminaCost": 0,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "stamina",
+            "value": 10
+          }
+        ],
+        "resultLog": "你在沙发上眯了一会儿。"
+      },
+      {
+        "id": "take_shower",
+        "label": "淋浴",
+        "description": "清洁身体，恢复理智",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": 5
+          }
+        ],
+        "resultLog": "温热的水流带走了疲惫。"
+      },
+      {
+        "id": "process_files",
+        "label": "处理公文",
+        "description": "提升名望",
+        "staminaCost": 10,
+        "timeCost": 2,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 2
+          }
+        ],
+        "resultLog": "你处理了一些枯燥的文件。"
+      },
+      {
+        "id": "check_mirror",
+        "label": "整理仪容",
+        "description": "切换信息素",
+        "staminaCost": 2,
+        "timeCost": 0.5,
+        "changes": [],
+        "resultLog": "你看着镜子里的自己。"
+      },
+      {
+        "id": "view_collection",
+        "label": "查看收藏",
+        "description": "检视收集到的物品",
+        "staminaCost": 0,
+        "timeCost": 0,
+        "changes": [],
+        "resultLog": ""
+      },
+      {
+        "id": "talk_to_samuel",
+        "label": "与塞缪尔交谈",
+        "description": "简单的日常对话",
+        "staminaCost": 5,
+        "timeCost": 0.5,
+        "changes": [
+          {
+            "target": "SAMUEL",
+            "stat": "obedience",
+            "value": 1
+          }
+        ],
+        "resultLog": "你们聊了几句工作。"
+      },
+      {
+        "id": "observe_samuel",
+        "label": "观察塞缪尔",
+        "description": "默默观察",
+        "staminaCost": 0,
+        "timeCost": 0.5,
+        "changes": [],
+        "resultLog": "他看起来一丝不苟。"
+      }
+    ]
+  },
+  {
+    "id": "TRAINING_GROUND",
+    "name": "模拟训练场",
+    "description": "哨兵释放过剩精力的地方。",
+    "narrative": "空气中弥漫着臭氧和汗水的味道。金属撞击声此起彼伏。",
+    "themeColor": "border-red-500 text-red-500",
+    "zone": "IRON_CAGE",
+    "openHour": 6,
+    "closeHour": 22,
+    "travelStaminaCost": 10,
+    "entrySanityCost": 5,
+    "actions": [
+      {
+        "id": "watch_training",
+        "label": "观看训练",
+        "description": "观察哨兵们的战斗技巧。",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "authority",
+            "value": 2
+          }
+        ],
+        "resultLog": "你记录下了哨兵们的战斗数据。"
+      },
+      {
+        "id": "guide_soothe",
+        "label": "尝试疏导",
+        "description": "为疲惫的哨兵进行简单的精神疏导。",
+        "staminaCost": 20,
+        "timeCost": 2,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 5
+          },
+          {
+            "target": "PLAYER",
+            "stat": "volume",
+            "value": 1
+          }
+        ],
+        "resultLog": "你的精神触梢抚平了他们的躁动。"
+      },
+      {
+        "id": "chat_alex",
+        "label": "找亚历克斯",
+        "description": "他大概又在训练场发泄多余的精力。",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "（触发剧情）"
+      }
+    ]
+  },
+  {
+    "id": "GARDEN",
+    "name": "恒温花园",
+    "description": "充满了珍稀植物的人造温室。",
+    "narrative": "湿润的泥土气息和花香交织。这里是白塔中难得的宁静之地。",
+    "themeColor": "border-green-500 text-green-500",
+    "zone": "WARM_HEARTH",
+    "openHour": 8,
+    "closeHour": 20,
+    "travelStaminaCost": 5,
+    "entrySanityCost": 0,
+    "actions": [
+      {
+        "id": "meditate",
+        "label": "冥想",
+        "description": "在安静的环境中恢复理智。",
+        "staminaCost": 0,
+        "timeCost": 2,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": 15
+          }
+        ],
+        "resultLog": "你感受着植物的呼吸，内心平静了下来。"
+      },
+      {
+        "id": "chat_julian",
+        "label": "寻找尤利安",
+        "description": "他可能在这里照料植物。",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "（触发剧情）"
+      }
+    ]
+  },
+  {
+    "id": "CENTRAL_COMMAND",
+    "name": "中央指挥部",
+    "description": "白塔的大脑，处理一切指令。",
+    "narrative": "巨大的全息屏幕闪烁着数据流。这里只有冰冷的理性和绝对的秩序。",
+    "themeColor": "border-blue-500 text-blue-500",
+    "zone": "WHITE_CORE",
+    "openHour": 8,
+    "closeHour": 18,
+    "travelStaminaCost": 5,
+    "entrySanityCost": 5,
+    "actions": [
+      {
+        "id": "report_duty",
+        "label": "汇报工作",
+        "description": "向上级汇报今日进度。",
+        "staminaCost": 10,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 3
+          }
+        ],
+        "resultLog": "上级对你的报告表示满意。"
+      },
+      {
+        "id": "seek_resonance",
+        "label": "感知共鸣",
+        "description": "在繁忙的数据流中寻找特定的精神波长。",
+        "staminaCost": 15,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "（触发剧情）"
+      },
+      {
+        "id": "invite_samuel_dorm",
+        "label": "邀请塞缪尔去宿舍",
+        "description": "尝试邀请他去你的私人空间。",
+        "staminaCost": 20,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "出乎意料地，他同意了你的邀请。"
+      }
+    ]
+  },
+  {
+    "id": "BLACK_MARKET",
+    "name": "底层暗域",
+    "description": "被白塔遗忘的法外之地。",
+    "narrative": "霓虹灯闪烁，阴影中潜伏着危险。",
+    "themeColor": "border-purple-500 text-purple-500",
+    "zone": "GRAY_ZONE",
+    "openHour": 20,
+    "closeHour": 4,
+    "travelStaminaCost": 15,
+    "entrySanityCost": 10,
+    "actions": [
+      {
+        "id": "buy_intel",
+        "label": "购买情报",
+        "description": "花费名望获取隐秘信息。",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": -5
+          }
+        ],
+        "resultLog": "你获得了一些关于“幽灵”的传闻。"
+      },
+      {
+        "id": "secret_rendezvous",
+        "label": "秘密接头",
+        "description": "寻找那个神秘的代号。",
+        "staminaCost": 20,
+        "timeCost": 2,
+        "changes": [],
+        "resultLog": "（触发剧情）"
+      }
+    ]
+  },
+  {
+    "id": "SEWER_OUTLET",
+    "name": "废弃水道",
+    "description": "城市的排泄口",
+    "narrative": "恶臭、潮湿、黑暗。这里是整个基地的污秽聚集地，也是逃离白塔监控的唯一通道——如果你不介意与变异的老鼠为伴的话。",
+    "themeColor": "border-lime-900 text-lime-900",
+    "zone": "GRAY_ZONE",
+    "openHour": 0,
+    "closeHour": 24,
+    "travelStaminaCost": 8,
+    "entrySanityCost": 5,
+    "actions": [
+      {
+        "id": "hide_item",
+        "label": "藏匿物品",
+        "description": "将违禁品藏在隐蔽的管道缝隙中。",
+        "staminaCost": 10,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "paranoia",
+            "value": -5
+          }
+        ],
+        "resultLog": "你将东西藏好，确信没有人能找到。这让你紧绷的神经稍微放松了一些。"
+      },
+      {
+        "id": "meet_dealer",
+        "label": "【交易】与卖家接头",
+        "description": "按照暗网的约定，前往指定坐标提取货物。",
+        "staminaCost": 15,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "你在阴暗的角落里见到了那个戴着面具的中间人。一手交钱，一手交货。",
+        "condition": {
+          "flag": "trade_inhibitor_started",
+          "comparison": "eq",
+          "value": true
+        },
+        "disabledText": "你还没有搭上这条暗网交易线。"
+      }
+    ]
+  },
+  {
+    "id": "MEDICAL_CENTER",
+    "name": "医疗中心",
+    "description": "白色的消毒水味掩盖了一切。",
+    "narrative": "这里接收受伤的哨兵，也处理“报废”的实验品。",
+    "themeColor": "border-teal-500 text-teal-500",
+    "zone": "WHITE_CORE",
+    "openHour": 0,
+    "closeHour": 24,
+    "travelStaminaCost": 5,
+    "entrySanityCost": 0,
+    "actions": [
+      {
+        "id": "health_check",
+        "label": "体检",
+        "description": "检查各项身体指标。",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "一切指标正常。"
+      },
+      {
+        "id": "buy_medicine",
+        "label": "申请药物",
+        "description": "获取镇静剂。",
+        "staminaCost": 5,
+        "timeCost": 0.5,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": 10
+          }
+        ],
+        "resultLog": "你获得了一瓶标准剂量的镇静剂。"
+      }
+    ]
+  },
+  {
+    "id": "TOWER_HALL",
+    "name": "白塔大厅",
+    "description": "宏伟而冰冷的大厅。",
+    "narrative": "无数人在这里行色匆匆，巨大的白塔徽章悬挂在高处，注视着所有人。",
+    "themeColor": "border-slate-400 text-slate-600",
+    "zone": "WHITE_CORE",
+    "openHour": 6,
+    "closeHour": 22,
+    "travelStaminaCost": 5,
+    "entrySanityCost": 0,
+    "actions": [
+      {
+        "id": "view_notice",
+        "label": "查看公告",
+        "description": "查看最新的官方通告。",
+        "staminaCost": 0,
+        "timeCost": 0.5,
+        "changes": [],
+        "resultLog": "公告板上贴满了关于近期演习的通知。"
+      }
+    ]
+  },
+  {
+    "id": "CORRIDOR",
+    "name": "共鸣连廊",
+    "description": "连接各个区域的通道。",
+    "narrative": "脚步声在这里回荡。偶尔能感受到其他向导逸散出的精神波。",
+    "themeColor": "border-gray-400 text-gray-500",
+    "zone": "WARM_HEARTH",
+    "openHour": 0,
+    "closeHour": 24,
+    "travelStaminaCost": 2,
+    "entrySanityCost": 0,
+    "actions": [
+      {
+        "id": "walk",
+        "label": "散步",
+        "description": "漫无目的地走走。",
+        "staminaCost": 5,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": 2
+          }
+        ],
+        "resultLog": "你走了一圈，感觉稍微透了口气。"
+      }
+    ]
+  },
+  {
+    "id": "WASTELAND",
+    "name": "废土边界",
+    "description": "城市边缘的荒芜之地。",
+    "narrative": "狂风卷着沙砾，这里是文明的尽头。",
+    "themeColor": "border-yellow-700 text-yellow-700",
+    "zone": "GRAY_ZONE",
+    "openHour": 0,
+    "closeHour": 24,
+    "travelStaminaCost": 20,
+    "entrySanityCost": 15,
+    "actions": [
+      {
+        "id": "scavenge",
+        "label": "搜寻",
+        "description": "寻找旧时代的遗物。",
+        "staminaCost": 30,
+        "timeCost": 3,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 5
+          }
+        ],
+        "resultLog": "你找到了一些生锈的零件。"
+      }
+    ]
+  },
+  {
+    "id": "CONFINEMENT",
+    "name": "禁闭室",
+    "description": "关押失控哨兵的地方。",
+    "narrative": "压抑的静默，墙壁上似乎还残留着抓痕。",
+    "themeColor": "border-red-900 text-red-900",
+    "zone": "IRON_CAGE",
+    "openHour": 0,
+    "closeHour": 24,
+    "travelStaminaCost": 5,
+    "entrySanityCost": 20,
+    "actions": [
+      {
+        "id": "visit_prisoner",
+        "label": "探视",
+        "description": "查看被关押者的情况。",
+        "staminaCost": 10,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "里面的人没有任何反应。"
+      }
+    ]
+  },
+  {
+    "id": "ILLEGAL_CLINIC",
+    "name": "黑诊所",
+    "description": "藏在阴影里的非法医疗点。",
+    "narrative": "充满了劣质消毒水和血腥味。",
+    "themeColor": "border-purple-800 text-purple-800",
+    "zone": "GRAY_ZONE",
+    "openHour": 22,
+    "closeHour": 6,
+    "travelStaminaCost": 10,
+    "entrySanityCost": 10,
+    "actions": [
+      {
+        "id": "surgery",
+        "label": "非法改造",
+        "description": "风险极高的肉体改造。",
+        "staminaCost": 50,
+        "timeCost": 5,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "shielding",
+            "value": 10
+          },
+          {
+            "target": "PLAYER",
+            "stat": "sanity",
+            "value": -20
+          }
+        ],
+        "resultLog": "过程极其痛苦，但你感觉到屏障似乎变强了。"
+      }
+    ]
+  }
+]
