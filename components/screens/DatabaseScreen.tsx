@@ -219,7 +219,7 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                          </div>
                     </div>
 
-                    {/* Profile Entries（由剧情编辑器维护，未填写则不显示） */}
+                    {/* Profile Entries（由可视化开发编辑器维护，未填写则不显示） */}
                     {char.profile && Object.entries(char.profile).some(([, v]) => v && String(v).trim()) && (
                         <div className={`${cardBg} p-6 rounded-lg space-y-4`}>
                             <h4 className={`text-xs font-bold uppercase tracking-widest flex items-center gap-2 ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>

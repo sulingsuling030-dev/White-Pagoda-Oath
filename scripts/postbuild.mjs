@@ -2,5 +2,5 @@
 import { copyFileSync } from 'fs';
 
 copyFileSync('dist/index.html', '白塔誓约.html');
-copyFileSync('dist-editor/editor.html', '剧情编辑器.html');
-console.log('✔ 已生成：白塔誓约.html（游戏） / 剧情编辑器.html（开发工具）');
+copyFileSync('dist-editor/editor.html', '可视化开发编辑器.html');
+console.log('✔ 已生成：白塔誓约.html（游戏） / 可视化开发编辑器.html（开发工具）');

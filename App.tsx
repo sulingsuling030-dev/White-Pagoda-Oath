@@ -5,7 +5,7 @@ import {
   WeatherType, StatChange, LocationAction, GameEvent
 } from './types';
 import { INITIAL_PLAYER, INITIAL_FURNITURE, THEMES } from './constants';
-// 内容数据来自 content/（与剧情编辑器同源，改完即生效）
+// 内容数据来自 content/（与可视化开发编辑器同源，改完即生效）
 import { LOCATIONS } from './content/locations';
 import { INITIAL_CHARACTERS } from './content/characters';
 import { StatsPanel } from './components/StatsPanel';
@@ -362,7 +362,7 @@ const AppContent = () => {
     // MAIN BACKGROUND: DYNAMIC THEME
     <div className={`h-screen w-screen ${currentTheme.colors.bgMain} ${currentTheme.colors.textMain} overflow-hidden font-sans select-none flex flex-col animate-in fade-in duration-700 relative bg-tech-grid transition-colors duration-500`}>
 
-       {/* 试玩模式指示器（来自剧情编辑器的「▶ 试玩这条」） */}
+       {/* 试玩模式指示器（来自可视化开发编辑器的「▶ 试玩这条」） */}
        {playtest && (
            <div className="fixed bottom-4 left-4 z-[140] flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shadow-lg border border-indigo-400">
                <span>试玩模式</span>

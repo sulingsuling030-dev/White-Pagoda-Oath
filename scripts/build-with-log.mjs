@@ -269,7 +269,7 @@ function ask(question) {
   if (g.code !== 0) return finish(false, '打包游戏失败', logFile, g.out);
 
   // ---- 步骤 3：打包编辑器 ----
-  log('----- [3] 打包剧情编辑器 (vite build --config vite.config.editor.ts) -----');
+  log('----- [3] 打包可视化开发编辑器 (vite build --config vite.config.editor.ts) -----');
   const e = await run(nodeExe, [viteBin, 'build', '--config', 'vite.config.editor.ts'], 'build:editor', { stream: true });
   log(e.out.trim() || '（无输出）');
   log(`结果: ${e.code === 0 ? '✔ 成功' : '✘ 失败'}（耗时 ${(e.ms / 1000).toFixed(1)}s）`);

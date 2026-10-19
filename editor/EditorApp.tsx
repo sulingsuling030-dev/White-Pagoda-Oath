@@ -1,5 +1,5 @@
 // ============================================================
-// editor/EditorApp.tsx — 剧情编辑器主壳
+// editor/EditorApp.tsx — 可视化开发编辑器主壳
 //
 // 五个功能页：
 //   剧情事件  事件增删改 + 可折叠分类（角色线）+ 触发条件 + 选项效果 + 一键试玩
@@ -726,7 +726,7 @@ export const EditorApp: React.FC = () => {
             <header className="h-14 bg-slate-900 flex items-center px-5 gap-3 shrink-0 shadow-md z-20">
                 <div className="flex items-center gap-2">
                     <span className="w-2 h-2 bg-indigo-400 rounded-full animate-pulse" />
-                    <h1 className="font-bold text-slate-100 tracking-wide">白塔誓约 · 剧情编辑器</h1>
+                    <h1 className="font-bold text-slate-100 tracking-wide">白塔誓约 · 可视化开发编辑器</h1>
                     <span className="text-[10px] font-mono text-indigo-300 uppercase tracking-widest">DEV TOOL</span>
                 </div>
 

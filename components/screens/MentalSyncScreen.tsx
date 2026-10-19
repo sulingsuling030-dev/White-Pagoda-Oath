@@ -261,7 +261,7 @@ export const PrivateCommsScreen: React.FC<{
                          ) : (
                              <div className="text-center py-4">
                                  <p className={`text-[10px] font-mono uppercase tracking-widest ${isRetro ? 'text-gray-600' : 'text-slate-400'}`}>
-                                     // 该角色暂无对话树数据，可在剧情编辑器中补充
+                                     // 该角色暂无对话树数据，可在可视化开发编辑器中补充
                                  </p>
                              </div>
                          )) : (
