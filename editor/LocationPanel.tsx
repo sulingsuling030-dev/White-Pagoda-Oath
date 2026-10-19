@@ -29,6 +29,12 @@ import {
     StatChange, ActionCondition,
 } from '../types';
 import { PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
+// 表单的更新逻辑在 locationForm.ts（纯模块，能被 node 直接 import 做断言）。
+// JSX 里一律只调用它们，绝不自己拼对象 —— 理由见该文件头注释。
+import {
+    patchLocationFields, patchActionFields, appendChange, patchChangeAt,
+    removeChangeAt, setActionCondition,
+} from './locationForm';
 
 interface Props {
     locations: GameLocation[];
@@ -93,53 +99,6 @@ const emptyAction = (id: string): LocationAction => ({
     changes: [],
     resultLog: '',
 });
-
-// ---------------------------------------------------------------
-// 更新用的纯函数（刻意从 JSX 里提出来）
-//
-// 理由：上面那条「未建模字段不许被抹掉」的铁律，光靠人眼审稿守不住 ——
-// 下一个改这个面板的人很容易顺手写成逐字段重建。提成纯函数后可以被脚本直接
-// import 实跑断言（.tsx 里的 JSX 不能被 node 导入，但纯函数可以跟着文件一起
-// 被 esbuild 打包后跑）。JSX 里一律只调用这些函数，不自己拼对象。
-// ---------------------------------------------------------------
-
-/** 改地点的若干字段 */
-export const patchLocationFields = (loc: GameLocation, p: Partial<GameLocation>): GameLocation =>
-    ({ ...loc, ...p });
-
-/** 改某个行动的若干字段 */
-export const patchActionFields = (
-    loc: GameLocation, actionId: string, p: Partial<LocationAction>,
-): GameLocation => patchLocationFields(loc, {
-    actions: (loc.actions ?? []).map(a => a.id === actionId ? { ...a, ...p } : a),
-});
-
-/** 追加一条数值变化 */
-export const appendChange = (loc: GameLocation, actionId: string, change: StatChange): GameLocation =>
-    patchLocationFields(loc, {
-        actions: (loc.actions ?? []).map(a => a.id === actionId
-            ? { ...a, changes: [...(a.changes ?? []), change] } : a),
-    });
-
-/** 改第 index 条数值变化 */
-export const patchChangeAt = (
-    loc: GameLocation, actionId: string, index: number, p: Partial<StatChange>,
-): GameLocation => patchLocationFields(loc, {
-    actions: (loc.actions ?? []).map(a => a.id === actionId
-        ? { ...a, changes: (a.changes ?? []).map((c, i) => i === index ? { ...c, ...p } : c) } : a),
-});
-
-/** 删掉第 index 条数值变化 */
-export const removeChangeAt = (loc: GameLocation, actionId: string, index: number): GameLocation =>
-    patchLocationFields(loc, {
-        actions: (loc.actions ?? []).map(a => a.id === actionId
-            ? { ...a, changes: (a.changes ?? []).filter((_, i) => i !== index) } : a),
-    });
-
-/** 设置 / 清除触发条件（传 undefined = 清除） */
-export const setActionCondition = (
-    loc: GameLocation, actionId: string, condition: ActionCondition | undefined,
-): GameLocation => patchActionFields(loc, actionId, { condition });
 
 const generateLocationId = (locations: GameLocation[]): string => {
     let n = 1;
