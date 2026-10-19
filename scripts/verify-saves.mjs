@@ -1,0 +1,159 @@
+// ============================================================
+// scripts/verify-saves.mjs — 存档链路断言网（常驻回归）
+//
+// 第 2 批整改（堵数据丢失）的固化脚本之一，对应体检报告 H3/H13：
+//   1. 导入校验：坏输入必须 {ok:false,reason} 而不是 throw，缺哪个字段说清楚
+//   2. 版本策略：v > SAVE_VERSION 硬阻断；更低版本 / 裸 GameState / 旧 v1 数组兼容不阻断
+//   3. check 指纹不匹配只警告不阻断（手写改存档是合理需求）
+//   4. 老档合并：Record<CharacterId, Character> 按 key 浅合并（不是数组），
+//      新角色补齐、旧数值不丢、已下线角色保留
+//   5. localStorage 裸数组（v1）→ {v,slots} 信封迁移不丢档
+//
+// 为什么是 .mjs 却要 --experimental-strip-types：断言直接实跑
+// engine/saveSchema.ts（被测对象本身），不引测试框架、零 npm 依赖。
+// 该模块是纯逻辑（不 import React、不碰 DOM），node 才装得进来 —— 这是
+// 第 2 批硬约束 5 的落点，别把校验逻辑挪回 .tsx。
+//
+// 用法：node --experimental-strip-types scripts/verify-saves.mjs
+//   （失败条数 > 0 时 exit 1；已接进 npm test 与 build-with-log.mjs [1.5]）
+// ============================================================
+
+import {
+    SAVE_VERSION, canonicalJson, fnv1a32, fingerprintOfJsonText,
+    validateImportedSave, reconcileCharacters, buildSaveFile,
+    parseSaveBank, serializeSaveBank, SAVE_SLOT_COUNT,
+} from '../engine/saveSchema.ts';
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra = '') => {
+    if (cond) { pass++; console.log('  ✓ ' + name + (extra ? '  ' + extra : '')); }
+    else { fail++; console.log('  ✗ ' + name + (extra ? '  ' + extra : '')); }
+};
+
+// ---- 构造一个最小的合法 GameState（不 import types.ts：它有 enum，node 装不进来；
+//      校验层本来就只认「字段形状」，不认类型标注，所以形状对就够了） ----
+const mkState = (charExtra = {}) => ({
+    currentScreen: 'MAP',
+    player: { name: '向导A', day: 3, stamina: 80, role: '向导' },
+    characters: { ALEX: { id: 'ALEX', name: '亚力克斯', resonance: 42, stability: 50 }, ...charExtra },
+    currentHour: 8,
+    currentLocationId: null,
+    logHistory: [{ id: 'l1', day: 1, timeStr: '08:00', text: 'x', type: 'system' }],
+    weather: 'SUNNY',
+    flags: {},
+});
+
+console.log('\n--- 1. canonicalJson / fnv1a32 ---');
+ok('canonicalJson 排序 key 稳定',
+    canonicalJson({ b: 1, a: 2 }) === canonicalJson({ a: 2, b: 1 }),
+    canonicalJson({ b: 1, a: 2 }));
+ok('canonicalJson 递归排序', canonicalJson({ z: { d: 1, c: [3, { y: 1, x: 2 }] } }) === '{"z":{"c":[3,{"x":2,"y":1}],"d":1}}');
+ok('顺序不同但内容相同 → 指纹相同',
+    fingerprintOfJsonText('{"b":1,"a":2}').fp === fingerprintOfJsonText('{"a": 2,\n "b": 1}').fp);
+ok('内容不同 → 指纹不同',
+    fingerprintOfJsonText('{"b":1,"a":2}').fp !== fingerprintOfJsonText('{"b":1,"a":3}').fp);
+ok('fnv1a32 是 8 位十六进制', /^[0-9a-f]{8}$/.test(fnv1a32('hello')), fnv1a32('hello'));
+ok('坏 JSON 不抛异常，返回 ok:false', fingerprintOfJsonText('{oops').ok === false);
+
+console.log('\n--- 2. 存档导入校验 ---');
+const cases = [
+    ['null', null],
+    ['数字', 42],
+    ['字符串', 'abc'],
+    ['缺 player', { characters: { ALEX: {} } }],
+    ['缺 characters', { player: { name: 'x' } }],
+    ['characters 是数组', { player: { name: 'x' }, characters: [{ id: 'ALEX' }] }],
+    ['characters 是 null', { player: { name: 'x' }, characters: null }],
+    ['未来版本信封', { kind: 'WT_SAVE', v: SAVE_VERSION + 1, data: mkState(), check: 'x' }],
+];
+for (const [name, input] of cases) {
+    const r = validateImportedSave(input);
+    ok(`拒绝：${name}`, r.ok === false, r.ok === false ? '' : '（竟然放行了）');
+    if (r.ok === false) console.log('      reason: ' + r.reason);
+}
+
+const goodEnv = { kind: 'WT_SAVE', v: SAVE_VERSION, exportedAt: '2026-01-01T00:00:00.000Z', app: '白塔誓约', data: mkState() };
+goodEnv.check = fingerprintOfJsonText(JSON.stringify(goodEnv.data)).fp;
+const rEnv = validateImportedSave(goodEnv);
+ok('合法新信封 → true', rEnv.ok === true, rEnv.ok ? 'checkMatched=' + String(rEnv.checkMatched) : String(rEnv));
+
+const tampered = JSON.parse(JSON.stringify(goodEnv));
+tampered.data.player.day = 999;
+const rTamper = validateImportedSave(tampered);
+ok('被手改的存档只警告不阻断', rTamper.ok === true && rTamper.checkMatched === false && rTamper.warn.some(w => w.includes('手改')),
+    rTamper.ok ? JSON.stringify(rTamper.warn) : String(rTamper));
+
+const rBare = validateImportedSave(mkState());
+ok('裸 GameState → true', rBare.ok === true && rBare.shape === 'bare', rBare.ok ? rBare.shape : String(rBare));
+
+const rOld = validateImportedSave({ v: 1, slots: [null, { id: 1, timestamp: 1, summary: 's', data: mkState() }] });
+ok('旧 v1 槽位表 → true', rOld.ok === true && rOld.shape === 'legacy-bank', rOld.ok ? rOld.shape : String(rOld));
+
+const rArr = validateImportedSave([{ id: 0, timestamp: 1, summary: 's', data: mkState() }]);
+ok('旧 v1 裸数组 → true', rArr.ok === true, rArr.ok ? rArr.shape : String(rArr));
+
+const rLowV = validateImportedSave({ kind: 'WT_SAVE', v: 1, data: mkState() });
+ok('低版本信封 → 兼容不阻断', rLowV.ok === true && rLowV.warn.some(w => w.includes('兼容')), rLowV.ok ? JSON.stringify(rLowV.warn) : String(rLowV));
+
+const rNoLog = validateImportedSave((({ logHistory, ...rest }) => rest)(mkState()));
+ok('缺 logHistory → 自动补 []', rNoLog.ok === true && Array.isArray(rNoLog.data.logHistory) && rNoLog.data.logHistory.length === 0);
+
+console.log('\n--- 3. 角色合并（Record 按 key，不是数组）---');
+const INITIAL = {
+    ALEX: { id: 'ALEX', name: '亚力克斯', resonance: 0, stability: 50, shielding: 10 },
+    SAMUEL: { id: 'SAMUEL', name: '塞缪尔', resonance: 0, stability: 50, shielding: 10 },
+    ZERO: { id: 'ZERO', name: '零', resonance: 0, stability: 50, shielding: 10 },
+    NEWONE: { id: 'NEWONE', name: '新角色', resonance: 0, stability: 50, shielding: 10 },
+};
+const oldSave = {
+    ALEX: { id: 'ALEX', name: '亚力克斯', resonance: 77, stability: 20 },   // 改过的值要保留
+    RETIRED: { id: 'RETIRED', name: '已下线角色', resonance: 5 },            // 基准里没有 → 保留
+};
+const rec = reconcileCharacters(INITIAL, oldSave);
+const keys = Object.keys(rec.merged);
+ok('key 集合 ⊇ INITIAL 全部 key', Object.keys(INITIAL).every(k => keys.includes(k)), keys.join(','));
+ok('旧档已有的值被保留（ALEX.resonance=77）', rec.merged.ALEX.resonance === 77 && rec.merged.ALEX.stability === 20);
+ok('新增字段走缺省（ALEX.shielding=10）', rec.merged.ALEX.shielding === 10);
+ok('缺失的角色被补齐（addedIds 含 SAMUEL/ZERO/NEWONE）',
+    ['SAMUEL', 'ZERO', 'NEWONE'].every(k => rec.addedIds.includes(k)), rec.addedIds.join(','));
+ok('已下线角色保留不删', rec.merged.RETIRED && rec.merged.RETIRED.resonance === 5 && rec.extraIds.includes('RETIRED'));
+ok('合并结果不是数组', !Array.isArray(rec.merged));
+const recNull = reconcileCharacters(INITIAL, null);
+ok('saved 为 null → 全部走基准', Object.keys(recNull.merged).length === Object.keys(INITIAL).length);
+const recArr = reconcileCharacters(INITIAL, [{ id: 'ALEX' }]);
+ok('saved 是数组 → 不崩，全部走基准', Object.keys(recArr.merged).length === Object.keys(INITIAL).length);
+
+console.log('\n--- 4. localStorage 信封 v1→v2 迁移不丢档 ---');
+// 契约锚定断言：SAVE_VERSION 是「已经发布到玩家手里的存档文件协议号」，
+// 不是实现内部常量 —— 误改它会让老档全部走错分支。所以这里必须写死 2，
+// 绝不能写 SAVE_VERSION 跟随实现（那就成了「实现改错、门禁跟着变绿」，
+// 红=红自验时正是这条暴露了这个问题）。要 bump 版本，必须连这里一起改。
+ok('SAVE_VERSION 锚定 = 2（信封协议号，bump 版本须连本断言与迁移逻辑一起改）', SAVE_VERSION === 2,
+    '实际值 = ' + SAVE_VERSION);
+const legacy = JSON.stringify([null, { id: 1, timestamp: 111, summary: 'Day 2', data: mkState() }, null]);
+const bank = parseSaveBank(legacy);
+ok('裸数组被识别为 v1 旧档', bank.migrated === true);
+ok('迁移后槽位 2 仍在', bank.slots[1] !== null && bank.slots[1].summary === 'Day 2');
+ok('槽位数量补齐到 ' + SAVE_SLOT_COUNT, bank.slots.length === SAVE_SLOT_COUNT);
+const round = parseSaveBank(serializeSaveBank(bank.slots));
+ok('往返无损（summary 一致）', round.slots[1] && round.slots[1].summary === 'Day 2');
+ok('新信封带 v=2（写死：这是已发布协议号，不跟随 SAVE_VERSION）', JSON.parse(serializeSaveBank(bank.slots)).v === 2);
+ok('坏 JSON 不抛异常', parseSaveBank('{bad').slots.length === SAVE_SLOT_COUNT);
+ok('null 不抛异常', parseSaveBank(null).slots.length === SAVE_SLOT_COUNT);
+
+console.log('\n--- 5. 导出文件内容 ---');
+const file = JSON.parse(buildSaveFile({ id: 1, timestamp: 2, summary: 'Day 3', data: mkState() }, 1700000000000));
+ok('导出含 kind/WT_SAVE', file.kind === 'WT_SAVE');
+ok('导出含 v=2（写死：同上，协议号不跟随实现）', file.v === 2);
+ok('导出含 exportedAt ISO', typeof file.exportedAt === 'string' && !Number.isNaN(Date.parse(file.exportedAt)));
+ok('导出含 check', /^[0-9a-f]{8}$/.test(file.check));
+ok('导出含 playerName/day/summary', file.playerName === '向导A' && file.day === 3 && file.summary === 'Day 3');
+ok('导出 check 能通过 round-trip 校验', validateImportedSave(file).checkMatched === true);
+
+console.log(`\n===== verify-saves 结果：${pass} 通过 / ${fail} 失败 =====`);
+if (fail > 0) {
+    console.log('✘ 存档链路断言失败 —— 存档可能在静默丢数据，禁止放行本次构建。');
+    process.exit(1);
+}
+console.log('✔ 存档链路断言全部通过');
+process.exit(0);

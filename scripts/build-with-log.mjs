@@ -179,17 +179,29 @@ function ask(question) {
 
   const logFile = flushLog(); // 先落盘，保证即使后面崩了也有日志
 
-  // ---- 步骤 1.5：内容数据体检（断言网 A1/A2/A3/A6/A7/A8/A11/A13） ----
-  log('----- [1.5] 内容数据体检 (check-content) -----');
-  const cc = await run(nodeExe, [join(ROOT, 'scripts', 'check-content.mjs')], 'check-content', { stream: false });
-  log((cc.out || '').trim() || '（无输出）');
-  const ccOk = !cc.spawnError && cc.code === 0;
-  log(`结果: ${ccOk ? '✔ 内容体检通过' : '✘ 内容体检发现问题（详见上方输出）'}`);
-  log('');
-  saveLog();
+  // ---- 步骤 1.5：内容数据体检 + 第 2 批断言网（存档链路 / 备份与事务）----
+  // verify-*.mjs 直接实跑 TS 源码模块，需要 --experimental-strip-types（Node 22+）。
+  // 三者并列串联：任何一个非零退出都按「体检未通过」中止 —— 门禁不接进执行链等于没有门禁。
+  const gateScripts = [
+    ['check-content', [join(ROOT, 'scripts', 'check-content.mjs')]],
+    ['verify-saves', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-saves.mjs')]],
+    ['verify-backup', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-backup.mjs')]],
+  ];
+  const gateResults = [];
+  for (const [title, argsArr] of gateScripts) {
+    log(`----- [1.5] 断言网：${title} -----`);
+    const g = await run(nodeExe, argsArr, title, { stream: false });
+    const gOk = !g.spawnError && g.code === 0;
+    log((g.out || '').trim() || '（无输出）');
+    log(`结果: ${gOk ? '✔ ' + title + ' 通过' : '✘ ' + title + ' 发现问题（详见上方输出）'}`);
+    log('');
+    saveLog();
+    gateResults.push({ title, ok: gOk });
+  }
+  const ccOk = gateResults.every(r => r.ok);
   if (!ccOk) {
     console.log('');
-    console.log('✘ 内容数据体检未通过——已中止。把下面这个日志发给 AI 即可：');
+    console.log('✘ 断言网未通过——已中止。把下面这个日志发给 AI 即可：');
     console.log('  ' + logFile);
     process.exit(1);
   }
