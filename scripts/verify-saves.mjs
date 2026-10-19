@@ -65,6 +65,11 @@ const cases = [
     ['characters 是数组', { player: { name: 'x' }, characters: [{ id: 'ALEX' }] }],
     ['characters 是 null', { player: { name: 'x' }, characters: null }],
     ['未来版本信封', { kind: 'WT_SAVE', v: SAVE_VERSION + 1, data: mkState(), check: 'x' }],
+    // D2 / QA TC-17：信封缺 v 或 v 非数字 = 构造损坏，必须硬拒（data 本身是合法的，
+    // 拒绝只能来自版本号——这正是这条断言要钉死的点）
+    ['信封缺 v 字段', { kind: 'WT_SAVE', data: mkState(), check: 'x' }],
+    ['信封 v 是字符串', { kind: 'WT_SAVE', v: '2', data: mkState(), check: 'x' }],
+    ['信封 v 是 null', { kind: 'WT_SAVE', v: null, data: mkState(), check: 'x' }],
 ];
 for (const [name, input] of cases) {
     const r = validateImportedSave(input);
@@ -91,6 +96,12 @@ ok('旧 v1 槽位表 → true', rOld.ok === true && rOld.shape === 'legacy-bank'
 
 const rArr = validateImportedSave([{ id: 0, timestamp: 1, summary: 's', data: mkState() }]);
 ok('旧 v1 裸数组 → true', rArr.ok === true, rArr.ok ? rArr.shape : String(rArr));
+
+const rNoV = validateImportedSave({ kind: 'WT_SAVE', data: mkState(), check: 'x' });
+ok('信封缺 v：文案说「缺少版本号」、不提 v0（D2）',
+    rNoV.ok === false && rNoV.reason.includes('缺少版本号') && !rNoV.reason.includes('v0'),
+    rNoV.ok === false ? rNoV.reason : '（竟然放行了）');
+ok('信封缺 v：是硬拒（hard），不是走兼容分支', rNoV.ok === false && rNoV.hard === true);
 
 const rLowV = validateImportedSave({ kind: 'WT_SAVE', v: 1, data: mkState() });
 ok('低版本信封 → 兼容不阻断', rLowV.ok === true && rLowV.warn.some(w => w.includes('兼容')), rLowV.ok ? JSON.stringify(rLowV.warn) : String(rLowV));
@@ -130,6 +141,11 @@ console.log('\n--- 4. localStorage 信封 v1→v2 迁移不丢档 ---');
 // 红=红自验时正是这条暴露了这个问题）。要 bump 版本，必须连这里一起改。
 ok('SAVE_VERSION 锚定 = 2（信封协议号，bump 版本须连本断言与迁移逻辑一起改）', SAVE_VERSION === 2,
     '实际值 = ' + SAVE_VERSION);
+// D5 锚定：槽位数是玩家可见的 UI 契约（存/读档界面画了几个格子），
+// 也是本文件多处 slots.length 断言的基准。之前只有跟随实现的 === SAVE_SLOT_COUNT
+//（实现改错门禁不红），这里必须写死 3。
+ok('SAVE_SLOT_COUNT 锚定 = 3（存档槽位数是玩家可见的 UI 契约，改动须连 UI 与本断言一起）',
+    SAVE_SLOT_COUNT === 3, '实际值 = ' + SAVE_SLOT_COUNT);
 const legacy = JSON.stringify([null, { id: 1, timestamp: 111, summary: 'Day 2', data: mkState() }, null]);
 const bank = parseSaveBank(legacy);
 ok('裸数组被识别为 v1 旧档', bank.migrated === true);

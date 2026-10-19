@@ -5,6 +5,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+# 构建日志：每次打包都被 build-with-log.mjs 覆写，入库只会让工作区永远脏着
+#（D1：它此前被跟踪，git rm --cached 解除跟踪；历史里旧版本仍可回溯）
+logs/latest.txt
 
 node_modules
 dist

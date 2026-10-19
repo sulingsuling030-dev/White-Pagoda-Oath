@@ -242,7 +242,17 @@ export const validateImportedSave = (parsed: unknown): ImportResult => {
     if (Array.isArray(obj['slots'])) return pickLegacySlot(obj['slots'] as unknown[]);
 
     if (obj['kind'] === SAVE_FILE_KIND) {
-        const v = typeof obj['v'] === 'number' ? obj['v'] : 0;
+        // 信封是「带版本号的导出协议」：kind 对上但 v 缺失/非数字 = 文件构造损坏，
+        // 硬拒（QA TC-17）。绝不按 v0 兼容载入——那等于把「坏文件」当「老文件」处理，
+        // 文案也不能提 v0（会让人以为存在 v0 这个历史版本）。
+        // 注意别误伤另两种合法形态：裸 GameState（无 kind）和旧 v1 槽位数组在前面已分流。
+        if (typeof obj['v'] !== 'number' || !Number.isFinite(obj['v'])) {
+            return {
+                ok: false, hard: true,
+                reason: '存档文件缺少版本号（导出文件应为 { kind:"WT_SAVE", v, data } 格式）—— 文件可能被截断或损坏，无法载入',
+            };
+        }
+        const v = obj['v'];
         if (v > SAVE_VERSION) {
             return {
                 ok: false, hard: true,

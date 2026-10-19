@@ -23,7 +23,7 @@
 import {
     planBackupWrites, backupGenOf, backupNameOf, readExistingBackups, listBackups,
     saveDataFilesTransactional, describeSaveFailure, scanDiskSource, decideContentSource,
-    buildDocFromParts, substitutePart, DATA_FILES, buildSidecar,
+    buildDocFromParts, substitutePart, DATA_FILES, BACKUP_GENS, buildSidecar,
 } from '../editor/backupStore.ts';
 
 let pass = 0, fail = 0;
@@ -217,6 +217,11 @@ console.log('\n=== 7. 磁盘 JSON 语法坏 / 文件缺失 → 返回状态，�
     d.seed({ 'events.json': '{ 这不是 JSON', 'characters.json': '[]' });  // unlocks/locations 缺失
     const scan = await scanDiskSource(d.asDir(), mkFiles(EVENTS_V1));
     ok('坏 JSON 不抛异常 → state=broken', scan.files.find(f => f.key === 'events')?.state === 'broken');
+    ok('坏 JSON 带出语法错误摘要（D4：手修时才知道错在哪）',
+        typeof scan.files.find(f => f.key === 'events')?.parseError === 'string'
+            && scan.files.find(f => f.key === 'events').parseError.length > 0,
+        String(scan.files.find(f => f.key === 'events')?.parseError));
+    ok('正常文件 parseError 为 null', scan.files.find(f => f.key === 'characters')?.parseError === null);
     ok('缺失文件 → state=missing', scan.files.find(f => f.key === 'unlocks')?.state === 'missing');
     ok('坏文件内容被带出来给人另存', scan.broken.some(b => b.key === 'events' && b.text === '{ 这不是 JSON'));
     ok('正常文件 → state=same', scan.files.find(f => f.key === 'characters')?.state === 'same');
@@ -228,7 +233,7 @@ console.log('\n=== 8. 来源裁决 decision ===');
         key, label: key, name: key + '.json', state,
         diskFp: state === 'same' || state === 'different' ? fp : null,
         builtinFp: state === 'same' ? fp : 'builtin-' + key,
-        brokenPath: null, hint: 'unknown', lastModified: null,
+        brokenPath: null, parseError: null, hint: 'unknown', lastModified: null,
     });
     const sameFiles = [mkCompare('same', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations')];
     const d1 = decideContentSource(sameFiles, null);
@@ -295,6 +300,17 @@ console.log('\n=== 11. 备份列表：老一代 .bak 当作 bak1 ===');
     ok('backupGenOf 解析代次', backupGenOf('events.json', backupNameOf('events.json', 2)) === 2 && backupGenOf('events.json', 'events.json.bak') === 1);
     ok('不相关文件名返回 null', backupGenOf('events.json', 'locations.json.bak1') === null);
 }
+
+console.log('\n=== 12. 契约锚定（常量改坏必须红） ===');
+// 契约锚定断言：BACKUP_GENS / DATA_FILES 之前没有任何断言盯着，改成 2/4 或调换顺序
+// 门禁照样全绿（QA D5 指出的「假绿」）。备份深度和事务写入顺序都是承诺给用户的
+// 行为，必须写死字面量，不能跟随实现 —— 要改，连这里和用户可见文案一起改。
+ok('BACKUP_GENS 锚定 = 3（三代备份是承诺给用户的恢复深度）', BACKUP_GENS === 3, '实际值 = ' + BACKUP_GENS);
+ok('DATA_FILES 键序锚定 = events→unlocks→characters→locations（事务写顺序/文案/差异摘要都依赖它）',
+    JSON.stringify(DATA_FILES.map(f => f.key)) === JSON.stringify(['events', 'unlocks', 'characters', 'locations']),
+    JSON.stringify(DATA_FILES.map(f => f.key)));
+ok('DATA_FILES 路径锚定 = data/<key>.json', DATA_FILES.every(f => f.path === 'data/' + f.key + '.json'),
+    DATA_FILES.map(f => f.path).join(', '));
 
 console.log(`\n===== verify-backup 结果：${pass} 通过 / ${fail} 失败 =====`);
 if (fail > 0) {

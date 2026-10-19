@@ -420,6 +420,8 @@ export interface FileCompare {
     builtinFp: string;
     /** 坏 JSON 已经被挪到这里，给人手修 */
     brokenPath: string | null;
+    /** 坏 JSON 的语法错误摘要（截断的 e.message），手修时知道去哪找 */
+    parseError: string | null;
     /** 磁盘文件修改时间 vs 打包时间（辅助方向信息，可能拿不到） */
     hint: 'newer' | 'older' | 'unknown';
     lastModified: number | null;
@@ -447,6 +449,11 @@ export interface DiskScanResult {
 }
 
 const stampOf = (d: Date): string => d.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+/** 语法错误摘要截断：e.message 可能带整段上下文，弹窗里放不下 */
+const truncateErr = (msg: string | null | undefined, max = 120): string | null => {
+    if (typeof msg !== 'string' || msg === '') return null;
+    return msg.length <= max ? msg : msg.slice(0, max) + '…';
+};
 export const brokenNameOf = (baseName: string, ts: number): string =>
     `${baseName.replace(/\.json$/, '')}.broken-${stampOf(new Date(ts))}.json`;
 
@@ -462,29 +469,31 @@ export const scanDiskSource = async (
     for (const bf of builtinFiles) {
         const meta = metaOf(bf.key);
         const builtinFp = fingerprintOfJsonText(bf.json);
-        const base: Omit<FileCompare, 'state' | 'diskFp' | 'brokenPath' | 'hint' | 'lastModified'> = {
+        const base: Omit<FileCompare, 'state' | 'diskFp' | 'brokenPath' | 'parseError' | 'hint' | 'lastModified'> = {
             key: bf.key, label: meta.label, name: meta.name,
             builtinFp: builtinFp.ok ? builtinFp.fp : '',
         };
         const r = await readFileFromDir(dir, bf.path);
         if (r.status === 'missing') {
-            files.push({ ...base, state: 'missing', diskFp: null, brokenPath: null, hint: 'unknown', lastModified: null });
+            files.push({ ...base, state: 'missing', diskFp: null, brokenPath: null, parseError: null, hint: 'unknown', lastModified: null });
             continue;
         }
         if (r.status !== 'ok') {
-            files.push({ ...base, state: 'broken', diskFp: null, brokenPath: null, hint: 'unknown', lastModified: null });
+            files.push({ ...base, state: 'broken', diskFp: null, brokenPath: null, parseError: r.status === 'error' ? truncateErr(r.reason) : null, hint: 'unknown', lastModified: null });
             continue;
         }
         const fp = fingerprintOfJsonText(r.text);
-        if (!fp.ok) {
+        if (fp.ok === false) {
             broken.push({ key: bf.key, name: meta.name, text: r.text });
-            files.push({ ...base, state: 'broken', diskFp: null, brokenPath: null, hint: 'unknown', lastModified: r.lastModified ?? null });
+            // D4：把 JSON 语法错误的原始 e.message（截断）带出来 —— 用户手修时
+            // 靠「Unexpected token } at position 1234」才知道去哪找，只给文件名等于让他盲修
+            files.push({ ...base, state: 'broken', diskFp: null, brokenPath: null, parseError: truncateErr(fp.reason), hint: 'unknown', lastModified: r.lastModified ?? null });
             continue;
         }
         let hint: FileCompare['hint'] = 'unknown';
         if (r.lastModified && BUILD_TS > 0) hint = r.lastModified > BUILD_TS ? 'newer' : 'older';
         files.push({
-            ...base, diskFp: fp.fp, brokenPath: null, hint, text: r.text,
+            ...base, diskFp: fp.fp, brokenPath: null, parseError: null, hint, text: r.text,
             lastModified: r.lastModified ?? null,
             state: fp.fp === base.builtinFp ? 'same' : 'different',
         });
@@ -551,7 +560,10 @@ export const describeSourceConflict = (decision: SourceDecision, dirName: string
             continue;
         }
         if (f.state === 'broken') {
-            lines.push(`· ${f.name}（${f.label}）读不出来（不是合法 JSON）：已改用内置快照，原文件原样保留，没有覆盖`);
+            // D4：带上截断的语法错误原文（如「Unexpected token } in JSON at position 1234」），
+            // 用户手修时才知道问题出在哪个位置
+            const err = f.parseError ? `\n  语法错误提示：${f.parseError}` : '';
+            lines.push(`· ${f.name}（${f.label}）读不出来（不是合法 JSON）：已改用内置快照，原文件原样保留，没有覆盖${err}`);
             continue;
         }
         const tail = f.hint === 'newer' ? '磁盘文件的修改时间晚于本编辑器打包时间（更像你手改过）'
