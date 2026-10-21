@@ -21,7 +21,11 @@
 //                           且不得再出现整份初始状态字面量（H14 的持久化护栏）
 //   A16 行动 special         locations.json 的 special：值不在白名单 = error；
 //                           值合法但 engine 里搜不到 = warn（数据已就位、引擎待兑现）
+//   A17 历法与作息           calendar.json：seasons 长度≠4 / 节日 month-day 越界 /
+//                           id 重复 = error；曜日越界、角色·地点·季节·节日·事件引用
+//                           不存在 = warn（内容还没配齐，不卡构建）
 //
+// 用法：node scripts/check-content.mjs   （error>0 时 exit 1）
 // 用法：node scripts/check-content.mjs   （error>0 时 exit 1）
 // ============================================================
 
@@ -51,6 +55,9 @@ const events = readJson('events.json');
 const characters = readJson('characters.json');
 const locations = readJson('locations.json');
 const unlocks = readJson('unlocks.json');
+// 历法与角色作息（第 5 个数据文件）。文件不存在时 readJson 会抛，
+// 所以 content/data/calendar.json 必须先建好 —— 它是本轮新增的硬依赖。
+const calendar = readJson('calendar.json');
 
 const eventIds = new Set(Array.isArray(events) ? events.map((e) => e && e.id).filter(Boolean) : []);
 const charIds = new Set(Array.isArray(characters) ? characters.map((c) => c && c.id).filter(Boolean) : []);
@@ -214,7 +221,12 @@ const ENGINE_INTERNAL_BY_FILE = {
         'bare', 'characters', 'check', 'data', 'envelope', 'kind', 'null', 'player', 'slots', 'string',
         'weather', 'conversations', 'furniture', 'flags',
     ]),
-    // tick.ts / eventEngine.ts / time.ts / unlocks.ts 只需 COMMON
+    // 角色出现逻辑：source 枚举值（'forced'/'rule'/'fallback'）是判定来源标记，
+    // 不是内容 ID；weekdays / season / flags 是 AppearanceWhen 的字段名（键名）。
+    'appearance.ts': new Set(['forced', 'rule', 'fallback', 'weekdays', 'season', 'flags']),
+    // tick.ts / eventEngine.ts / time.ts / unlocks.ts / calendar.ts 只需 COMMON
+    // （calendar.ts 里没有引号包裹的内容 ID 字面量，别为它预留豁免 ——
+    //  防豁免腐败的自检会把没出现的词报出来）
 };
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
 // F9 / 附录 A 定案的完整 8 个 —— 其中任何一个在 locations.json 里被改名或删除，
@@ -407,6 +419,101 @@ const a16Stats = [];
     a16Stats.push(`special 使用 ${used.length} 处（${uniq.length} 种）${uniq.length > 0 ? '：' + uniq.join(' / ') : ''}`);
 }
 
+// ---------- A17 历法与角色作息（calendar.json） ----------
+// 分档原则同 A16：error 只留给「不修就跑不了」，warn 用于「内容还没配齐」。
+// 期望值全部写死字面量（季节长度 4 / month 1-12 / day 1-30 / weekday 0-6），
+// 不从被测模块 import —— 从实现派生的断言，实现改坏了它跟着变绿。
+const SEASON_COUNT_LITERAL = 4;
+const a17Stats = [];
+{
+    const seasonIds = new Set();
+    const festivalIds = new Set();
+    if (calendar === null || typeof calendar !== 'object' || Array.isArray(calendar)) {
+        err('A17', 'calendar.json', '整体不是对象（应为 { seasons, festivals, schedules }）');
+    } else {
+        const seasons = calendar.seasons;
+        if (!Array.isArray(seasons)) {
+            err('A17', 'calendar.seasons', 'seasons 不是数组（季节表缺失会让所有季节类规则失效）');
+        } else {
+            if (seasons.length !== SEASON_COUNT_LITERAL) {
+                err('A17', 'calendar.seasons', `seasons 长度必须是 ${SEASON_COUNT_LITERAL}，现在是 ${seasons.length} —— 季节按「每 30 天一段」取模，长度变了所有已配日期都会漂移`);
+            }
+            seasons.forEach((s, i) => {
+                const at = `calendar.seasons[${i}]`;
+                if (!s || typeof s !== 'object') { err('A17', at, '不是对象'); return; }
+                if (typeof s.id !== 'string' || !s.id.trim()) { err('A17', at, '缺少 id'); return; }
+                if (seasonIds.has(s.id)) err('A17', at, `季节 id「${s.id}」重复`);
+                seasonIds.add(s.id);
+            });
+        }
+
+        const festivals = calendar.festivals;
+        if (!Array.isArray(festivals)) {
+            err('A17', 'calendar.festivals', 'festivals 不是数组');
+        } else {
+            festivals.forEach((f, i) => {
+                const at = `calendar.festivals[${i}]`;
+                if (!f || typeof f !== 'object') { err('A17', at, '不是对象'); return; }
+                if (typeof f.id !== 'string' || !f.id.trim()) { err('A17', at, '缺少 id'); return; }
+                if (festivalIds.has(f.id)) err('A17', at, `节日 id「${f.id}」重复`);
+                festivalIds.add(f.id);
+                if (typeof f.month !== 'number' || f.month < 1 || f.month > 12) {
+                    err('A17', at, `month 必须是 1-12，现在是 ${String(f.month)}`);
+                }
+                if (typeof f.day !== 'number' || f.day < 1 || f.day > 30) {
+                    err('A17', at, `day 必须是 1-30（月长固定 30 天），现在是 ${String(f.day)}`);
+                }
+            });
+        }
+
+        const schedules = calendar.schedules;
+        if (schedules === undefined || schedules === null) {
+            warn('A17', 'calendar.schedules', '没有 schedules 键 —— 所有角色都走档案默认位置（功能未启用，不算错误）');
+        } else if (typeof schedules !== 'object' || Array.isArray(schedules)) {
+            err('A17', 'calendar.schedules', 'schedules 不是对象（应为「角色 id → 规则数组」）');
+        } else {
+            let ruleCount = 0;
+            let absentCount = 0;
+            for (const [cid, rules] of Object.entries(schedules)) {
+                if (!charIds.has(cid)) {
+                    warn('A17', `calendar.schedules.${cid}`, `角色「${cid}」不在 characters.json 里 —— 这份作息永远不会生效（是不是角色改名了？）`);
+                    continue;
+                }
+                if (!Array.isArray(rules)) { err('A17', `calendar.schedules.${cid}`, '规则不是数组'); continue; }
+                rules.forEach((r, i) => {
+                    const at = `calendar.schedules.${cid}[${i}]`;
+                    if (!r || typeof r !== 'object') { err('A17', at, '不是对象'); return; }
+                    ruleCount++;
+                    if (r.absent === true) absentCount++;
+                    else if (r.locationId !== undefined && !locIds.has(r.locationId)) {
+                        warn('A17', at, `地点「${String(r.locationId)}」不在 locations.json 里 —— 保存时该字段会被剔除`);
+                    }
+                    const when = r.when;
+                    if (when === undefined || when === null) return;
+                    if (typeof when !== 'object' || Array.isArray(when)) { err('A17', at + '.when', '不是对象'); return; }
+                    for (const d of (Array.isArray(when.weekdays) ? when.weekdays : [])) {
+                        if (typeof d !== 'number' || d < 0 || d > 6) {
+                            warn('A17', at + '.when.weekdays', `曜日必须是 0-6，出现「${String(d)}」—— 已剔除该值`);
+                        }
+                    }
+                    if (when.season !== undefined && !seasonIds.has(when.season)) {
+                        warn('A17', at + '.when.season', `季节「${String(when.season)}」不在 seasons 里 —— 已剔除该值`);
+                    }
+                    if (when.festivalId !== undefined && !festivalIds.has(when.festivalId)) {
+                        warn('A17', at + '.when.festivalId', `节日「${String(when.festivalId)}」不在 festivals 里 —— 已剔除该值`);
+                    }
+                    for (const eid of (Array.isArray(when.eventsCompleted) ? when.eventsCompleted : [])) {
+                        if (!eventIds.has(eid)) {
+                            warn('A17', at + '.when.eventsCompleted', `事件「${String(eid)}」不在 events.json 里 —— 已剔除该值`);
+                        }
+                    }
+                });
+            }
+            a17Stats.push(`seasons ${seasonIds.size} / festivals ${festivalIds.size} / 作息规则 ${ruleCount} 条（其中不在场 ${absentCount} 条）`);
+        }
+    }
+}
+
 // ---------- A13 家具行动可达（warn 级：沙发死链待设计终审） ----------
 try {
     const constantsSrc = readFileSync(join(ROOT, 'constants.ts'), 'utf8');
@@ -430,6 +537,7 @@ console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / $
 if (a14Stats.length > 0) console.log(`A14 枚举对齐：${a14Stats.join('；')}`);
 if (a15Stats.length > 0) console.log(`A15 初始状态装配：${a15Stats.join('；')}`);
 if (a16Stats.length > 0) console.log(`A16 行动 special：${a16Stats.join('；')}`);
+if (a17Stats.length > 0) console.log(`A17 历法作息：${a17Stats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);

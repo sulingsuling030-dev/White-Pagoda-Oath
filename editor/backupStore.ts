@@ -36,24 +36,31 @@ export const BUILD_TS: number = typeof __BUILD_TS__ === 'number' ? __BUILD_TS__ 
 // 常量
 // ---------------------------------------------------------------
 
-export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations';
+export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar';
 
 export interface DataFileMeta {
     key: DataFileKey;
     name: string;      // events.json
     path: string;      // data/events.json
     label: string;     // 剧情事件（界面用）
+    /** 顶层 JSON 形状：装载/校验按它判定，别再按 key 名堆特判 */
+    shape: 'array' | 'object';
 }
 
+/**
+ * 数据文件清单。**数组顺序 = 事务写的顺序**（回滚按逆序进行），
+ * 备份轮转、sidecar 指纹、磁盘扫描全部按这张表遍历 —— 加第 6 个文件只需加一行。
+ */
 export const DATA_FILES: DataFileMeta[] = [
-    { key: 'events', name: 'events.json', path: 'data/events.json', label: '剧情事件' },
-    { key: 'unlocks', name: 'unlocks.json', path: 'data/unlocks.json', label: '解锁规则' },
-    { key: 'characters', name: 'characters.json', path: 'data/characters.json', label: '角色档案' },
-    { key: 'locations', name: 'locations.json', path: 'data/locations.json', label: '地点数据' },
+    { key: 'events', name: 'events.json', path: 'data/events.json', label: '剧情事件', shape: 'array' },
+    { key: 'unlocks', name: 'unlocks.json', path: 'data/unlocks.json', label: '解锁规则', shape: 'object' },
+    { key: 'characters', name: 'characters.json', path: 'data/characters.json', label: '角色档案', shape: 'array' },
+    { key: 'locations', name: 'locations.json', path: 'data/locations.json', label: '地点数据', shape: 'array' },
+    { key: 'calendar', name: 'calendar.json', path: 'data/calendar.json', label: '历法作息', shape: 'object' },
 ];
 
 /** 保存成功后写的 sidecar：记录「编辑器上次写盘的内容指纹」。
- *  构建期不会 import 它，check-content.mjs 也只读那 4 个有名文件，不影响流水线。 */
+ *  构建期不会 import 它，check-content.mjs 也只读 DATA_FILES 里登记的文件，不影响流水线。 */
 export const SIDECAR_PATH = 'data/.wt-meta.json';
 
 export const BACKUP_GENS = 3;
@@ -225,7 +232,7 @@ export const restoreBackupToDisk = async (
 //
 // 方案：先全读、后全写、失败反向补偿。
 // 不做「写临时文件再原子替换」—— createWritable() 本身已保证单文件原子，
-// 真正要解决的是 4 个文件之间的部分成功。
+// 真正要解决的是多个文件之间的部分成功。
 // ---------------------------------------------------------------
 
 export interface TxFile { key: DataFileKey; name: string; path: string; json: string }
@@ -263,7 +270,7 @@ const okOutcome = (backupWritten: boolean, backupReason: string | null): SaveOut
 export const saveDataFilesTransactional = async (
     dir: FSDirHandleLike, files: TxFile[], mode: SaveMode,
 ): Promise<SaveOutcome> => {
-    // ---- 阶段 0：把 4 个旧文本全部读进内存 ----
+    // ---- 阶段 0：把全部旧文本一次性读进内存 ----
     // 回滚只能靠这批内存里的字节 —— 到那时磁盘上的原文件已经被覆盖了。
     const oldTexts: Partial<Record<DataFileKey, string | null>> = {};
     for (const f of files) {
@@ -289,7 +296,7 @@ export const saveDataFilesTransactional = async (
         backupReason = errText(e);
     }
 
-    // ---- 阶段 2：顺序写 4 个文件 ----
+    // ---- 阶段 2：按 DATA_FILES 顺序逐个写 ----
     const done: DataFileKey[] = [];
     try {
         for (const f of files) {
@@ -359,7 +366,7 @@ export const describeSaveFailure = (o: SaveOutcome): string => {
         }
     }
     lines.push(o.written.length === o.rolledBack.length
-        ? `③ 磁盘最终状态：4 个文件都没被动过（已回到保存前）。`
+        ? `③ 磁盘最终状态：${o.written.length} 个文件都没被动过（已回到保存前）。`
         : `③ 磁盘最终状态：${o.written.length} 个文件曾被写入，其中 ${o.rolledBack.length} 个已还原、${o.rollbackFailed.length} 个需人工处理。`);
     if (!o.backupWritten && o.backupReason) {
         lines.push(`　另外：本次备份也没写成（${o.backupReason}）。`);
@@ -458,7 +465,7 @@ export const brokenNameOf = (baseName: string, ts: number): string =>
     `${baseName.replace(/\.json$/, '')}.broken-${stampOf(new Date(ts))}.json`;
 
 /**
- * 扫描磁盘上的 4 个数据文件，与「内置快照的指纹」逐文件比对。
+ * 扫描磁盘上 DATA_FILES 登记的全部数据文件，与「内置快照的指纹」逐文件比对。
  * 坏输入不抛出：文件不存在 → missing；JSON 语法坏 → broken。
  */
 export const scanDiskSource = async (
@@ -600,6 +607,7 @@ export const substitutePart = (doc: EditorDoc, key: DataFileKey, value: unknown)
         case 'characters': return { ...doc, characters: value as EditorDoc['characters'] };
         case 'locations': return { ...doc, locations: value as EditorDoc['locations'] };
         case 'unlocks': return { ...doc, unlocks: value as EditorDoc['unlocks'] };
+        case 'calendar': return { ...doc, calendar: value as EditorDoc['calendar'] };
         default: return doc;
     }
 };
@@ -613,7 +621,10 @@ export const buildDocFromParts = (
     for (const meta of DATA_FILES) {
         const v = parts[meta.key];
         if (v === undefined || v === null) continue;
-        if (meta.key !== 'unlocks' && !Array.isArray(v)) continue;
+        // 按 meta.shape 判定，而不是「不是 unlocks 就必须是个数组」——
+        // 后者会让 calendar 这种对象形状的文件被静默跳过（从磁盘载入时整份作息丢失）
+        const shapeOk = meta.shape === 'array' ? Array.isArray(v) : (typeof v === 'object' && !Array.isArray(v));
+        if (!shapeOk) continue;
         doc = substitutePart(doc, meta.key, v);
     }
     return doc;

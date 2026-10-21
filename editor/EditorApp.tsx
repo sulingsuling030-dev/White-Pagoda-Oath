@@ -18,6 +18,7 @@ import { GAME_EVENTS } from '../content/events';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
 import { CHARACTER_UNLOCKS, LOCATION_UNLOCKS } from '../content/progress';
+import { CALENDAR } from '../content/calendar';
 import {
     EditorDoc, emptyEvent, emptyCharacter, generateEventId, generateCharacterId,
     docToDataFiles,
@@ -75,6 +76,7 @@ const projectDoc = (): EditorDoc => ({
     unlocks: { characters: CHARACTER_UNLOCKS, locations: LOCATION_UNLOCKS },
     characters: CHARACTER_ROSTER,
     locations: LOCATIONS,
+    calendar: CALENDAR,
 });
 
 export const EditorApp: React.FC = () => {

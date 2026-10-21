@@ -280,6 +280,74 @@ export interface GameLocation {
   entrySanityCost: number;   
 }
 
+// ---------------------------------------------------------------
+// 历法与角色作息（数据本体在 content/data/calendar.json）
+//
+// 【为什么作息不挂在 Character 上】
+// characters 整份进存档（engine/saveSchema.ts 的 SAVE_TOP_LEVEL_KEYS 含
+// 'characters'），而读档时 reconcileCharacters 是「存档压过内容」。
+// 若把作息挂在 Character 上，用户在编辑器里改的作息会被老档静默覆盖 ——
+// 零报错、极难排查。所以作息放 calendar.json 的 schedules，按角色 id 索引。
+// 编辑器 UI 仍在角色档案页按角色编辑（用户感知不变），只有落盘位置不同。
+//
+// 【为什么 SeasonId / FestivalId 是 string 宽类型】
+// 做成字面量联合的话，用户每加一个季节/节日都得回来改 types.ts，
+// 直接违反「加内容不碰代码」的底线。合法性交给数据层校验（validateCalendar）。
+// ---------------------------------------------------------------
+
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type SeasonId = string;
+export type FestivalId = string;
+
+/** 一条规则的「什么时候成立」；不填的维度不参与判定（填了的才检查） */
+export interface AppearanceWhen {
+  /** 跨午夜靠 from > to 表达：from=22,to=2 即 22:00–02:00 */
+  fromHour?: number;
+  toHour?: number;
+  weekdays?: Weekday[];
+  season?: SeasonId;
+  festivalId?: FestivalId;
+  eventsCompleted?: string[];
+  flags?: Record<string, boolean>;
+  minDay?: number;
+}
+
+/** 一条出现规则：满足条件时他在 locationId；absent=true 表示「他不在场」 */
+export interface AppearanceRule {
+  locationId?: LocationId;
+  absent?: boolean;
+  /** 不填 = 常驻命中（特异度 0） */
+  when?: AppearanceWhen;
+  /** 给用户看的备注，如「工作日夜间值班」 */
+  label?: string;
+}
+
+export interface Season {
+  id: SeasonId;
+  name: string;
+  narrative?: string;
+}
+
+export interface Festival {
+  id: FestivalId;
+  name: string;
+  /** 1-12 */
+  month: number;
+  /** 1-30（月长固定 30 天） */
+  day: number;
+  /** 持续天数，默认 1；可跨月 */
+  durationDays?: number;
+  narrative?: string;
+  themeColor?: string;
+}
+
+/** schedules 按角色 id 索引；值为空数组 = 该角色不配作息（走默认位置） */
+export interface CalendarData {
+  seasons: Season[];
+  festivals: Festival[];
+  schedules: Record<string, AppearanceRule[]>;
+}
+
 export interface LogEntry {
   id: string;
   day: number;

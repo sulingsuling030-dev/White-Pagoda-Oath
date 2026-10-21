@@ -23,3 +23,48 @@ export const advanceTime = (day: number, hour: number, timeCost: number): { day:
     }
     return { day: newDay, hour: newHour };
 };
+
+// ---------------------------------------------------------------
+// 历法派生（纯算术，零数据依赖 —— 不 import content/）
+//
+// 约定：day 从 1 起（第 1 天 = 游戏开局）。月长固定 30 天、一年 12 个月，
+// 季节 = 每 30 天一段、共 4 段。下面每个函数都对 day<=0 做了防负数处理：
+// 取模运算在负数上会返回负值，直接拿去当数组下标就变成 undefined。
+// ---------------------------------------------------------------
+
+export const DAYS_PER_MONTH = 30;
+export const MONTHS_PER_YEAR = 12;
+export const DAYS_PER_YEAR = DAYS_PER_MONTH * MONTHS_PER_YEAR; // 360
+export const SEASON_COUNT = 4;
+
+/** 曜日：0=曜日一 … 6=曜日七。day 从 1 起，day=1 → 0 */
+export const weekdayOf = (day: number): number => ((day - 1) % 7 + 7) % 7;
+
+/** 季节序号 0-3（第 1-30 天 = 0，第 31-60 天 = 1 ……）；day 从 1 起 */
+export const seasonOf = (day: number): number =>
+    ((Math.floor((day - 1) / DAYS_PER_MONTH) % SEASON_COUNT) + SEASON_COUNT) % SEASON_COUNT;
+
+/** 月份 1-12（月长固定 30 天） */
+export const monthOf = (day: number): number =>
+    ((Math.floor((day - 1) / DAYS_PER_MONTH) % MONTHS_PER_YEAR) + MONTHS_PER_YEAR) % MONTHS_PER_YEAR + 1;
+
+/** 月内第几天 1-30 */
+export const dayOfMonthOf = (day: number): number => ((day - 1) % DAYS_PER_MONTH + DAYS_PER_MONTH) % DAYS_PER_MONTH + 1;
+
+/** (month, day) → 年内绝对天序号（0 起） */
+export const absDayOf = (month: number, day: number): number =>
+    (month - 1) * DAYS_PER_MONTH + (day - 1);
+
+/**
+ * 小时是否落在 [openHour, closeHour) 内。
+ *
+ * 语义**原样取自 components/MapScreen.tsx 的 isLocationOpen**，不是新发明的：
+ *   closeHour > openHour  → 普通区间  [open, close)
+ *   closeHour <= openHour → 跨午夜    [open, 24) ∪ [0, close)
+ *   openHour === closeHour → 恒真（全天开放）
+ * 本轮只做抽取，不换 MapScreen 里的调用点（避免顺手改动游戏行为）。
+ */
+export const isHourInRange = (hour: number, openHour: number, closeHour: number): boolean => {
+    if (closeHour > openHour) return hour >= openHour && hour < closeHour;
+    return hour >= openHour || hour < closeHour;
+};

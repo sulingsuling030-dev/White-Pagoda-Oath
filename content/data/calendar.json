@@ -1,0 +1,72 @@
+{
+  "seasons": [
+    {
+      "id": "COLD_AWAKEN",
+      "name": "寒醒",
+      "narrative": "霜从塔壁一层层剥落，哨兵在晨雾里咳出白气。"
+    },
+    {
+      "id": "GREEN_TIDE",
+      "name": "绿潮",
+      "narrative": "温室的藤蔓爬满回廊，连滤过的空气都带一点甜味。"
+    },
+    {
+      "id": "LONG_ASH",
+      "name": "长烬",
+      "narrative": "灰烬连月不散，滤毒罐的消耗翻了一倍。"
+    },
+    {
+      "id": "DEEP_WHITE",
+      "name": "深白",
+      "narrative": "雪封住下层入口，白塔像一根插进云里的白骨。"
+    }
+  ],
+  "festivals": [
+    {
+      "id": "WHITE_TOWER_DAY",
+      "name": "白塔纪念日",
+      "month": 3,
+      "day": 15,
+      "durationDays": 1,
+      "narrative": "全塔鸣笛三声，连禁闭室里的人都醒了。"
+    }
+  ],
+  "schedules": {
+    "JULIAN": [
+      {
+        "locationId": "GARDEN",
+        "when": {
+          "fromHour": 8,
+          "toHour": 18
+        },
+        "label": "白日照看温室"
+      },
+      {
+        "locationId": "MEDICAL_CENTER",
+        "when": {
+          "fromHour": 18,
+          "toHour": 22,
+          "weekdays": [0, 1, 2, 3, 4]
+        },
+        "label": "工作日夜间值班"
+      },
+      {
+        "absent": true,
+        "when": {
+          "fromHour": 22,
+          "toHour": 2
+        },
+        "label": "深夜不在任何地点"
+      },
+      {
+        "locationId": "DORM",
+        "when": {
+          "eventsCompleted": ["MEET_JULIAN"],
+          "fromHour": 20,
+          "toHour": 23
+        },
+        "label": "羁绊后夜访"
+      }
+    ]
+  }
+}

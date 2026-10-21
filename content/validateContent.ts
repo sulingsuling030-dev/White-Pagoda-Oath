@@ -15,7 +15,7 @@
 // 因为它需要跨文件引用表，且要给 UI 跳转信息。
 // ============================================================
 
-import type { GameEvent, Character, GameLocation, EventConditions } from '../types';
+import type { GameEvent, Character, GameLocation, EventConditions, CalendarData } from '../types';
 import { ACTION_SPECIALS } from '../types';
 import type { ActionSpecial } from '../types';
 import type { UnlockRule } from './progress';
@@ -197,6 +197,191 @@ export function sanitizeLocations(raw: unknown): unknown[] {
 }
 
 // ---------------------------------------------------------------
+// 历法与角色作息（calendar.json）
+// ---------------------------------------------------------------
+//
+// 分档原则（与上面的文件一致）：
+//   error = 不修就跑不了（结构不对、长度契约被破坏、日期越界、id 重复）
+//   warn  = 内容还没配齐（引用了不存在的角色/地点/事件、weekday 越界）
+//           → 只剔除「那一个字段」，规则本身保留，不整条消失。
+//
+// 注意：seasons 长度必须正好 4 —— 这是硬契约。seasonOf(day) 按 30 天一段取模，
+// 长度变了会让所有已配好的节日/季节规则的日期整体漂移。
+
+const isIntIn = (v: unknown, min: number, max: number): v is number =>
+    typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** 引用表：由调用方（编辑器）从当前文档派生；不传就只做结构校验 */
+export interface CalendarRefs {
+    characterIds?: Iterable<string>;
+    locationIds?: Iterable<string>;
+    eventIds?: Iterable<string>;
+}
+
+const refSet = (it?: Iterable<string>): Set<string> | null =>
+    it === undefined ? null : new Set(it);
+
+export function validateCalendar(raw: unknown, refs?: CalendarRefs): DataIssue[] {
+    const characterIds = refSet(refs?.characterIds);
+    const locationIds = refSet(refs?.locationIds);
+    const eventIds = refSet(refs?.eventIds);
+
+    if (!isObj(raw)) return [{ level: 'error', at: 'calendar', text: '整体不是对象' }];
+    const issues: DataIssue[] = [];
+    const err = (at: string, text: string) => issues.push({ level: 'error', at, text });
+    const warn = (at: string, text: string) => issues.push({ level: 'warn', at, text });
+
+    // --- seasons ---
+    const seasons = raw['seasons'];
+    if (!Array.isArray(seasons)) {
+        err('calendar.seasons', 'seasons 不是数组（季节表缺失会让季节类规则全部失效）');
+    } else {
+        if (seasons.length !== 4) {
+            err('calendar.seasons', `seasons 长度必须是 4，现在是 ${seasons.length} —— 季节按「每 30 天一段」取模，长度变了所有已配日期都会漂移`);
+        }
+        const seen = new Set<string>();
+        seasons.forEach((s, i) => {
+            const at = `calendar.seasons[${i}]`;
+            if (!isObj(s)) { err(at, '季节不是对象'); return; }
+            if (!isStr(s.id) || !s.id.trim()) { err(at, '季节缺少 id'); return; }
+            if (seen.has(s.id)) err(at, `季节 id「${s.id}」重复`);
+            seen.add(s.id);
+            if (!isStr(s.name) || !s.name.trim()) warn(at, `季节 ${s.id} 缺少 name`);
+        });
+    }
+    const seasonIds = new Set(
+        (Array.isArray(seasons) ? seasons : []).filter(isObj).map(s => String(s.id))
+    );
+
+    // --- festivals ---
+    const festivals = raw['festivals'];
+    if (festivals !== undefined && !Array.isArray(festivals)) {
+        err('calendar.festivals', 'festivals 不是数组');
+    } else if (Array.isArray(festivals)) {
+        const seen = new Set<string>();
+        festivals.forEach((f, i) => {
+            const at = `calendar.festivals[${i}]`;
+            if (!isObj(f)) { err(at, '节日不是对象'); return; }
+            if (!isStr(f.id) || !f.id.trim()) { err(at, '节日缺少 id'); return; }
+            if (seen.has(f.id)) err(at, `节日 id「${f.id}」重复`);
+            seen.add(f.id);
+            if (!isStr(f.name) || !f.name.trim()) warn(at, `节日 ${f.id} 缺少 name`);
+            // 月长固定 30 天、一年 12 个月：越界的日期算不出来，属「跑不了」
+            if (!isIntIn(f.month, 1, 12)) err(at, `节日 ${f.id} 的 month「${String(f.month)}」越界（应为 1-12）`);
+            if (!isIntIn(f.day, 1, 30)) err(at, `节日 ${f.id} 的 day「${String(f.day)}」越界（应为 1-30）`);
+            if (f.durationDays !== undefined && !isIntIn(f.durationDays, 1, 30)) {
+                warn(at, `节日 ${f.id} 的 durationDays 不是 1-30 的整数，已按 1 天处理`);
+            }
+        });
+    }
+    const festivalIds = new Set(
+        (Array.isArray(festivals) ? festivals : []).filter(isObj).map(f => String(f.id))
+    );
+
+    // --- schedules（按角色 id 索引）---
+    const schedules = raw['schedules'];
+    if (schedules !== undefined && !isObj(schedules)) {
+        err('calendar.schedules', 'schedules 不是对象（应为「角色 id → 规则数组」）');
+    } else if (isObj(schedules)) {
+        for (const [charId, rules] of Object.entries(schedules)) {
+            const at = `calendar.schedules.${charId}`;
+            if (characterIds && !characterIds.has(charId)) {
+                warn(at, `作息指向了不存在的角色「${charId}」（角色已删？这条作息永远不会生效）`);
+            }
+            if (!Array.isArray(rules)) { err(at, '规则不是数组'); continue; }
+            rules.forEach((r, i) => {
+                const rat = `${at}[${i}]`;
+                if (!isObj(r)) { err(rat, '规则不是对象'); return; }
+                const hasLoc = isStr(r.locationId) && !!r.locationId.trim();
+                if (!hasLoc && r.absent !== true) {
+                    err(rat, '规则既没有 locationId 也没有 absent:true —— 它说了「什么时候」却没说「他在哪 / 在不在」');
+                }
+                if (hasLoc && locationIds && !locationIds.has(String(r.locationId))) {
+                    warn(rat, `地点「${String(r.locationId)}」不存在，这条规则会被忽略`);
+                }
+                const w = r.when;
+                if (w === undefined) return;      // 不填 = 常驻命中
+                if (!isObj(w)) { err(rat, 'when 不是对象'); return; }
+                const wat = `${rat}.when`;
+                if (w.fromHour !== undefined && !isIntIn(w.fromHour, 0, 24)) err(wat, `fromHour「${String(w.fromHour)}」越界（应为 0-24 的整数）`);
+                if (w.toHour !== undefined && !isIntIn(w.toHour, 0, 24)) err(wat, `toHour「${String(w.toHour)}」越界（应为 0-24 的整数）`);
+                if (Array.isArray(w.weekdays)) {
+                    w.weekdays.forEach((d, k) => {
+                        if (!isIntIn(d, 0, 6)) warn(`${wat}.weekdays[${k}]`, `曜日「${String(d)}」越界（应为 0-6），已剔除这一项`);
+                    });
+                } else if (w.weekdays !== undefined) {
+                    warn(wat, 'weekdays 不是数组');
+                }
+                if (isStr(w.season) && seasonIds.size > 0 && !seasonIds.has(w.season)) {
+                    warn(wat, `季节「${w.season}」不在 seasons 里，这个条件永远不会成立`);
+                }
+                if (isStr(w.festivalId) && festivalIds.size > 0 && !festivalIds.has(w.festivalId)) {
+                    warn(wat, `节日「${w.festivalId}」不在 festivals 里，这个条件永远不会成立`);
+                }
+                if (Array.isArray(w.eventsCompleted)) {
+                    w.eventsCompleted.forEach((ev, k) => {
+                        if (!isStr(ev)) { warn(`${wat}.eventsCompleted[${k}]`, '事件 id 不是字符串'); return; }
+                        if (eventIds && !eventIds.has(ev)) {
+                            warn(`${wat}.eventsCompleted[${k}]`, `事件「${ev}」不存在，这个条件永远不会成立`);
+                        }
+                    });
+                } else if (w.eventsCompleted !== undefined) {
+                    warn(wat, 'eventsCompleted 不是数组');
+                }
+                if (w.flags !== undefined && !isObj(w.flags)) warn(wat, 'flags 不是对象');
+                if (w.minDay !== undefined && !isNum(w.minDay)) warn(wat, 'minDay 不是数字');
+            });
+        }
+    }
+    return issues;
+}
+
+/** 剔除会让解析崩掉的条目；引用类问题只剔除「那一个字段」，规则本身保留 */
+export function sanitizeCalendar(raw: unknown): unknown {
+    if (!isObj(raw)) return { seasons: [], festivals: [], schedules: {} };
+
+    const seasonsRaw = Array.isArray(raw['seasons']) ? raw['seasons'] : [];
+    const seasons = seasonsRaw.filter((s): s is Record<string, unknown> =>
+        isObj(s) && isStr(s.id) && !!s.id.trim() && isStr(s.name));
+    // 长度不足 4 时补齐占位，避免 seasonOf() 取模拿到 undefined
+    while (seasons.length < 4) {
+        const i = seasons.length;
+        seasons.push({ id: `SEASON_${i + 1}`, name: `未命名季节${i + 1}` });
+    }
+
+    const festivalsRaw = Array.isArray(raw['festivals']) ? raw['festivals'] : [];
+    const festivals = festivalsRaw.filter((f): f is Record<string, unknown> =>
+        isObj(f) && isStr(f.id) && !!f.id.trim()
+        && isIntIn(f.month, 1, 12) && isIntIn(f.day, 1, 30));
+
+    const schedulesRaw = isObj(raw['schedules']) ? raw['schedules'] : {};
+    const schedules: Record<string, unknown> = {};
+    for (const [charId, rules] of Object.entries(schedulesRaw)) {
+        if (!Array.isArray(rules)) continue;
+        schedules[charId] = rules.map((r) => {
+            if (!isObj(r)) return r;
+            const next: Record<string, unknown> = { ...r };
+            if (!isStr(r.locationId) && r.absent !== true) return next; // 缺地点也缺 absent：留着等校验报错
+            const w = r.when;
+            if (!isObj(w)) return next;
+            const nw: Record<string, unknown> = { ...w };
+            if (nw.weekdays !== undefined) {
+                if (!Array.isArray(nw.weekdays)) delete nw.weekdays;
+                else {
+                    const days = nw.weekdays.filter((d) => isIntIn(d, 0, 6));
+                    if (days.length > 0) nw.weekdays = days; else delete nw.weekdays;
+                }
+            }
+            if (nw.fromHour !== undefined && !isIntIn(nw.fromHour, 0, 24)) delete nw.fromHour;
+            if (nw.toHour !== undefined && !isIntIn(nw.toHour, 0, 24)) delete nw.toHour;
+            next.when = nw;
+            return next;
+        });
+    }
+    return { ...raw, seasons, festivals, schedules };
+}
+
+// ---------------------------------------------------------------
 // 解锁规则
 // ---------------------------------------------------------------
 
@@ -251,15 +436,21 @@ export interface ContentDocLike {
     characters: unknown;
     locations: unknown;
     unlocks: unknown;
+    calendar: unknown;
 }
 
-/** 编辑器保存前的整体体检 */
-export function validateContentDoc(doc: ContentDocLike): DataIssue[] {
+/**
+ * 编辑器保存前的整体体检。
+ * calendarRefs 由调用方（编辑器）从当前文档派生 —— validateCalendar 只用得到
+ * id 集合，不认识 EditorDoc 的形状，所以引用是否存在的活儿交给调用方喂进来。
+ */
+export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarRefs): DataIssue[] {
     return [
         ...validateEvents(doc.events),
         ...validateCharacters(doc.characters),
         ...validateLocations(doc.locations),
         ...validateUnlocks(doc.unlocks),
+        ...validateCalendar(doc.calendar, calendarRefs),
     ];
 }
 
@@ -295,6 +486,11 @@ export function loadCharacters(raw: unknown): Character[] {
 export function loadLocations(raw: unknown): GameLocation[] {
     reportIssues('locations.json', validateLocations(raw));
     return sanitizeLocations(raw) as unknown as GameLocation[];
+}
+
+export function loadCalendar(raw: unknown): CalendarData {
+    reportIssues('calendar.json', validateCalendar(raw));
+    return sanitizeCalendar(raw) as unknown as CalendarData;
 }
 
 export interface UnlocksData {

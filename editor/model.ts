@@ -15,7 +15,7 @@
 import {
     GameEvent, Character, GameLocation, CharacterId, LocationId,
     EventConditions, StatChange, EventChoice, StoryStage,
-    CharacterClass, Affiliation, BindingStatus,
+    CharacterClass, Affiliation, BindingStatus, CalendarData,
 } from '../types';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
@@ -158,6 +158,12 @@ export interface EditorDoc {
     unlocks: UnlockData;
     characters: Character[];        // 不含 NONE 占位角色
     locations: GameLocation[];
+    /**
+     * 历法与角色作息。**作息刻意不挂 Character**：characters 整份进存档、
+     * 读档时存档压过内容，挂上去的话用户在编辑器改的作息会被老档静默覆盖。
+     * 放这里（落盘到 calendar.json）就没有这个问题。
+     */
+    calendar: CalendarData;
 }
 
 /** 新建一个角色的默认数据（可攻略角色模板） */
@@ -228,12 +234,13 @@ const toJson = (value: unknown): string => {
     return json + '\n';
 };
 
-/** 把编辑器文档转成要写入磁盘的四个数据文件 */
+/** 把编辑器文档转成要写入磁盘的 5 个数据文件（顺序 = 事务写顺序） */
 export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
     { key: 'events', path: 'data/events.json', name: 'events.json', json: toJson(doc.events) },
     { key: 'unlocks', path: 'data/unlocks.json', name: 'unlocks.json', json: toJson(doc.unlocks) },
     { key: 'characters', path: 'data/characters.json', name: 'characters.json', json: toJson(doc.characters) },
     { key: 'locations', path: 'data/locations.json', name: 'locations.json', json: toJson(doc.locations) },
+    { key: 'calendar', path: 'data/calendar.json', name: 'calendar.json', json: toJson(doc.calendar) },
 ];
 
 // ---------------------------------------------------------------
