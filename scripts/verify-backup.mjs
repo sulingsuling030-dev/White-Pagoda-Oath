@@ -345,12 +345,17 @@ console.log('\n=== 13. 两份数据文件清单必须互相登记（N2） ===');
 {
     const ccPath = join(ROOT, 'scripts', 'check-content.mjs');
     const ccSrc = readFileSync(ccPath, 'utf8');
-    const missing = DATA_FILES.filter(f => !ccSrc.includes(`'${f.name}'`)).map(f => f.name);
+    // 单双引号都试一次：readJson('x.json') 与 readJson("x.json") 在 JS 里完全等价，
+    // 写死一种引号会把「换个引号风格」判成漏登记 —— 那是假红，而假红的最终命运
+    // 是被人当噪音关掉。这里只认文件名字面量本身。
+    const missing = DATA_FILES.filter(f =>
+        !ccSrc.includes(`'${f.name}'`) && !ccSrc.includes(`"${f.name}"`)).map(f => f.name);
     ok('DATA_FILES 里每个文件都在 check-content.mjs 里登记过',
         missing.length === 0,
         missing.length > 0 ? '漏登记：' + missing.join(' / ') : DATA_FILES.map(f => f.name).join(' / '));
     // 反向：check-content 里登记的每个数据文件，DATA_FILES 里也得有
-    const ccNames = [...ccSrc.matchAll(/readJson\('([^']+\.json)'\)/g)].map(m => m[1]);
+    // 同理，反向提取也接受单引号 / 双引号 / 反引号，且不限制 readJson( 与引号之间有无空格
+    const ccNames = [...ccSrc.matchAll(/readJson\(\s*['"`]([^'"`]+\.json)['"`]\s*\)/g)].map(m => m[1]);
     const unknown = ccNames.filter(n => !DATA_FILES.some(f => f.name === n));
     ok('check-content.mjs 里 readJson 的每个文件都在 DATA_FILES 里',
         unknown.length === 0,
