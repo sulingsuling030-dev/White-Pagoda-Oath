@@ -166,7 +166,6 @@ export interface Character {
   inhibitorEffect: 'NONE' | 'ACTIVE' | 'WITHDRAWAL';
   sanity: number; // Retained for specific story checks, stability is the main mechanic now.
   notes?: string;
-  isConfined?: boolean;
   currentLocationId: LocationId;
 }
 
