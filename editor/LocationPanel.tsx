@@ -33,7 +33,7 @@ import { PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
 // JSX 里一律只调用它们，绝不自己拼对象 —— 理由见该文件头注释。
 import {
     patchLocationFields, patchActionFields, appendChange, patchChangeAt,
-    removeChangeAt, setActionCondition,
+    removeChangeAt, setActionCondition, setActionCooldownHours,
 } from './locationForm';
 
 interface Props {
@@ -453,6 +453,17 @@ export const LocationPanel: React.FC<Props> = ({ locations, characters = [], onC
                                                             <input type="number" step="0.5" className={inputClass} value={a.timeCost}
                                                                 onChange={e => patchAction(a.id, { timeCost: Number(e.target.value) })} />
                                                         </div>
+                                                    </div>
+                                                    <div>
+                                                        <label className={labelClass}>冷却小时数</label>
+                                                        <input type="number" min={0} step={1} className={inputClass}
+                                                            value={a.cooldownHours ?? ''}
+                                                            placeholder="留空 = 不冷却（或用引擎默认）"
+                                                            onChange={e => applyToSelected(loc => setActionCooldownHours(loc, a.id, e.target.value))} />
+                                                        <p className="mt-1 text-[11px] text-slate-400 leading-snug">
+                                                            做完后要等几小时才能再做一次。<b>留空</b>表示不冷却；
+                                                            少数行动（如沙发休息）引擎里有默认值，这里填了就以这里为准。
+                                                        </p>
                                                     </div>
                                                     <div>
                                                         <label className={labelClass}>结果日志</label>

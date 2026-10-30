@@ -18,6 +18,7 @@ import {
 import { SCENTS } from '../constants';
 import { formatTimeStr, advanceTime, getAbsoluteHour } from './time';
 import { getEventForAction } from './eventEngine';
+import { resolveCooldownHours } from './cooldown';
 
 // --- 冷却配置：行动 ID -> 冷却小时数 ---
 export const ACTION_COOLDOWNS: Record<string, number> = {
@@ -197,7 +198,10 @@ export const applyLocationAction = (prev: GameState, action: LocationAction): Ac
     state = applyStatChanges(state, action.changes);
 
     // --- 冷却登记 ---
-    const cooldownHours = ACTION_COOLDOWNS[action.id];
+    // 数据优先：行动自己在 locations.json 里写了 cooldownHours 就用它，
+    // 没写才回落常量表。改造前只读常量表 —— 于是 types.ts 声明的
+    // cooldownHours? 是一个「能存、能通过校验、但永远不生效」的假开关。
+    const cooldownHours = resolveCooldownHours(action, ACTION_COOLDOWNS);
     if (cooldownHours !== undefined) {
         state = {
             ...state,

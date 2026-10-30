@@ -9,7 +9,7 @@
     "build:game": "vite build",
     "build:editor": "vite build --config vite.config.editor.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-content.mjs && node --experimental-strip-types scripts/verify-saves.mjs && node --experimental-strip-types scripts/verify-backup.mjs && node --experimental-strip-types scripts/verify-locationform.mjs && node --experimental-strip-types scripts/verify-appearance.mjs",
+    "test": "node scripts/check-content.mjs && node --experimental-strip-types scripts/verify-saves.mjs && node --experimental-strip-types scripts/verify-backup.mjs && node --experimental-strip-types scripts/verify-locationform.mjs && node --experimental-strip-types scripts/verify-appearance.mjs && node --experimental-strip-types scripts/verify-cooldown.mjs",
     "build:log": "node scripts/build-with-log.mjs",
     "check": "node scripts/build-with-log.mjs --check-only",
     "check:strict": "node scripts/build-with-log.mjs --strict",

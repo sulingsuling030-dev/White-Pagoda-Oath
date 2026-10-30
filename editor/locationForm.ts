@@ -58,3 +58,15 @@ export const removeChangeAt = (loc: GameLocation, actionId: string, index: numbe
 export const setActionCondition = (
     loc: GameLocation, actionId: string, condition: ActionCondition | undefined,
 ): GameLocation => patchActionFields(loc, actionId, { condition });
+
+/**
+ * 设置行动的冷却小时数（空输入 = 清除，清除了就回落 engine 的常量表）。
+ *
+ * 为什么把「空字符串 → undefined」这段转换放这里而不写在 JSX 里：
+ * 它是决策（什么算「没填」），决策要能被断言 import。.tsx 里的东西测不了。
+ */
+export const setActionCooldownHours = (loc: GameLocation, actionId: string, raw: string): GameLocation => {
+    const n = Number(raw);
+    const hours = raw.trim() === '' || !Number.isFinite(n) ? undefined : Math.max(0, n);
+    return patchActionFields(loc, actionId, { cooldownHours: hours });
+};
