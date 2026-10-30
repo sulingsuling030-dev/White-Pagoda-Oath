@@ -115,6 +115,11 @@ export const AppearancePanel: React.FC<Props> = ({
                 <span className="text-slate-400">（和现在完全一样，不会因为配了作息就消失）</span>
             </div>
 
+            {/* 半成品阶段的诚实告知：规则现在只活在编辑器里，配完别以为坏了 */}
+            <div className="bg-amber-50 border border-amber-200 rounded px-3 py-2 text-xs text-amber-700 leading-relaxed">
+                当前作息规则<b>尚未在游戏内生效</b>，仅用于编辑器配置与下方沙盒预览。
+            </div>
+
             {/* 5. 实时预览 */}
             <div className={`rounded px-3 py-2 text-xs leading-relaxed border ${preview.ok
                 ? 'bg-green-50 border-green-200 text-green-700'

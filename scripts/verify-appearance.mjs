@@ -23,7 +23,7 @@ import {
     DAYS_PER_MONTH, MONTHS_PER_YEAR, SEASON_COUNT,
 } from '../engine/time.ts';
 import {
-    isFestivalActive, activeFestivalIdsOf, seasonIdOf, festivalById,
+    isFestivalActive, activeFestivalIdsOf, seasonIdOf, festivalById, festivalDuration,
 } from '../engine/calendar.ts';
 import {
     isWhenSatisfied, whenSpecificity, pickRuleIndex, resolveCharacterLocation,
@@ -125,6 +125,34 @@ console.log('\n--- 5. 节日：跨月连办 ---');
     ok('activeFestivalIdsOf 命中时返回 id', activeFestivalIdsOf(cal, 75).join() === 'WHITE_TOWER_DAY');
     ok('activeFestivalIdsOf 未命中返回空', activeFestivalIdsOf(cal, 76).length === 0);
     ok('festivalById 能按 id 找到', festivalById(cal, 'WHITE_TOWER_DAY')?.name === '白塔纪念日');
+}
+
+console.log('\n--- 5b. durationDays 下界：0 / 负数必须钳到 ≥1 ---');
+{
+    // 为什么单列一节（P4-1）：durationDays=0 或负数时若不做下界钳制，
+    // 节日会**永远不命中**且零报错 —— 内容作者只会看到「这个节日没反应」，
+    // 查不到原因。这是本项目一直在堵的静默失效形态。
+    ok('festivalDuration(durationDays=0) 钳到 1',
+        festivalDuration({ id: 'A', name: 'x', month: 3, day: 15, durationDays: 0 }) === 1,
+        '实际 ' + festivalDuration({ id: 'A', name: 'x', month: 3, day: 15, durationDays: 0 }));
+    ok('festivalDuration(durationDays=-3) 钳到 1',
+        festivalDuration({ id: 'A', name: 'x', month: 3, day: 15, durationDays: -3 }) === 1,
+        '实际 ' + festivalDuration({ id: 'A', name: 'x', month: 3, day: 15, durationDays: -3 }));
+    ok('festivalDuration(durationDays=3) 保持 3',
+        festivalDuration({ id: 'A', name: 'x', month: 1, day: 30, durationDays: 3 }) === 3);
+    ok('festivalDuration 未写 durationDays → 1',
+        festivalDuration({ id: 'A', name: 'x', month: 1, day: 1 }) === 1);
+    // 「3 月 15 日」= 游戏第 75 天（第 1 天 = 1 月 1 日）
+    const zero = { id: 'ZERO_DAYS', name: '零天节', month: 3, day: 15, durationDays: 0 };
+    ok('durationDays=0 的节日：当天仍然生效（不能静默永不命中）',
+        isFestivalActive(zero, 75) === true);
+    ok('durationDays=0 的节日：次日不生效（按 1 天，不是无限长）',
+        isFestivalActive(zero, 76) === false);
+    const neg = { id: 'NEG_DAYS', name: '负天节', month: 3, day: 15, durationDays: -3 };
+    ok('durationDays=-3 的节日：当天仍然生效', isFestivalActive(neg, 75) === true);
+    ok('durationDays=-3 的节日：次日不生效', isFestivalActive(neg, 76) === false);
+    ok('activeFestivalIdsOf 也能列出 durationDays=0 的节日',
+        activeFestivalIdsOf(mkCalendar([zero]), 75).join() === 'ZERO_DAYS');
 }
 
 console.log('\n--- 6. 季节 id 解析 ---');
@@ -386,6 +414,46 @@ console.log('\n--- 11. 中文标签与预览 ---');
     const p4 = previewAppearance('JULIAN', 'GARDEN', { day: 12, hour: 23, completedEventIds: ['MEET_JULIAN'] },
         mkCalendar([], { JULIAN: [{ absent: true, when: { fromHour: 22, toHour: 2 } }] }), lookups);
     ok('命中不在场 → 文案说「他不在场」', p4.ok === true && p4.text.includes('他不在场'), p4.text);
+}
+
+console.log('\n--- 11b. 沙盒 hour → 预览 链路（滑块改小时，结论必须跟着变）---');
+{
+    // 为什么单列一节（P4-2）：沙盒面板那根时刻滑块存在的全部意义就是
+    // 「拖一下就能看到谁几点在哪」。预览函数若自己另算一套（不读 clock.hour、
+    // 或把 hour 写死），滑块就是个装饰 —— 而 125 条里原本没有一条盯着这条链路。
+    const look = {
+        locationName: id => ({ GARDEN: '恒温花园', MEDICAL_CENTER: '医疗中心', DORM: '宿舍' })[id] ?? id,
+        seasonName: id => id,
+        festivalName: id => id,
+        eventTitle: id => id,
+    };
+    const rules = [
+        { locationId: 'GARDEN', when: { fromHour: 8, toHour: 18 } },
+        { locationId: 'MEDICAL_CENTER', when: { fromHour: 18, toHour: 22 } },
+    ];
+    const cal = mkCalendar([], { JULIAN: rules });
+    const at = (hour) => previewAppearance('JULIAN', 'DORM', { day: 12, hour }, cal, look);
+
+    const p08 = at(8);
+    const p21 = at(21);
+    const p03 = at(3);
+    ok('hour=8 → 命中白班（恒温花园）', p08.ruleIndex === 0 && p08.locationId === 'GARDEN', p08.text);
+    ok('hour=21 → 命中夜班（医疗中心）', p21.ruleIndex === 1 && p21.locationId === 'MEDICAL_CENTER', p21.text);
+    ok('同一角色同一规则集，hour 8→21 的结论确实变了',
+        p08.locationId !== p21.locationId && p08.text !== p21.text && p08.ruleIndex !== p21.ruleIndex);
+    ok('hour=3 → 都不命中，回落默认位置（宿舍）',
+        p03.source === 'fallback' && p03.locationId === 'DORM' && p03.ruleIndex === -1, p03.text);
+
+    // 再往下一层：预览函数不能自己另算一套，必须走引擎同一个 pickRuleIndex
+    const ctx8 = buildAppearanceContext({ day: 12, hour: 8, calendar: cal });
+    const ctx21 = buildAppearanceContext({ day: 12, hour: 21, calendar: cal });
+    ok('引擎层同样：hour 变了 pickRuleIndex 就变',
+        pickRuleIndex(rules, ctx8) === 0 && pickRuleIndex(rules, ctx21) === 1,
+        pickRuleIndex(rules, ctx8) + ' / ' + pickRuleIndex(rules, ctx21));
+    ok('预览的 ruleIndex 与引擎的 pickRuleIndex 一致（没有两套算法）',
+        p08.ruleIndex === pickRuleIndex(rules, ctx8) && p21.ruleIndex === pickRuleIndex(rules, ctx21));
+    // 边界：小时是 0 也要能算（0 点不是「没设置」）
+    ok('hour=0 不是「未设置」，仍按 0 点判定', at(0).source === 'fallback', at(0).text);
 }
 
 console.log('\n--- 12. 契约锚定（改了必须红） ---');

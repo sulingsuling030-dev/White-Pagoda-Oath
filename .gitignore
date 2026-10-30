@@ -27,10 +27,11 @@ content/data/*.bak*
 content/data/*.broken-*.json
 content/data/.wt-meta.json
 
-# .workbuddy 工作目录（测试用的 Edge profile、调试脚本与截图均为临时产物，不入库；
-# 只保留 memory/ 项目记忆 —— 见 CODE-AUDIT-2026-10-19）
+# .workbuddy 工作目录（测试用的 Edge profile、调试脚本与截图均为临时产物，不入库）
+# memory/ 是 AI 每次会话写的项目记忆，同样不入库 —— 否则每写一次记忆工作区就脏一次
+# （与 logs/latest.txt 同源：产物型文件不该被 track。见 CODE-AUDIT-2026-10-19）
 .workbuddy/*
-!.workbuddy/memory/
+.workbuddy/memory/
 
 # Editor directories and files
 .vscode/*

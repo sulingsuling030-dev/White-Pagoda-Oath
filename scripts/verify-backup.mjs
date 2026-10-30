@@ -20,11 +20,16 @@
 //   （失败条数 > 0 时 exit 1；已接进 npm test 与 build-with-log.mjs [1.5]）
 // ============================================================
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import {
     planBackupWrites, backupGenOf, backupNameOf, readExistingBackups, listBackups,
     saveDataFilesTransactional, describeSaveFailure, scanDiskSource, decideContentSource,
     buildDocFromParts, substitutePart, DATA_FILES, BACKUP_GENS, buildSidecar,
 } from '../editor/backupStore.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => {
@@ -327,6 +332,33 @@ ok('DATA_FILES 形状锚定 = 前 4 个数组 + calendar 对象（calendar 是�
     JSON.stringify(DATA_FILES.map(f => f.shape)));
 ok('DATA_FILES 路径锚定 = data/<key>.json', DATA_FILES.every(f => f.path === 'data/' + f.key + '.json'),
     DATA_FILES.map(f => f.path).join(', '));
+
+console.log('\n=== 13. 两份数据文件清单必须互相登记（N2） ===');
+// editor/backupStore.ts 的 DATA_FILES 与 scripts/check-content.mjs 里 readJson('x.json')
+// 是**两份独立清单**。加第 6 个数据文件时，只改一边（尤其漏改 check-content）
+// 是静默的：内容体检会整个跳过那个文件，而没有任何报错。这正是本项目一直在堵的
+// 失效形态 —— 所以这里做双向绑定。
+//
+// 为什么允许用源码文本扫描：匹配的是**文件名字面量**（calendar.json 这种），
+// 不是内容结构也不是代码写法。改文件名/加文件必然要动它，不会因为重排 JSX
+// 或改个变量名就假红，不属于「脆弱的���本匹配」。
+{
+    const ccPath = join(ROOT, 'scripts', 'check-content.mjs');
+    const ccSrc = readFileSync(ccPath, 'utf8');
+    const missing = DATA_FILES.filter(f => !ccSrc.includes(`'${f.name}'`)).map(f => f.name);
+    ok('DATA_FILES 里每个文件都在 check-content.mjs 里登记过',
+        missing.length === 0,
+        missing.length > 0 ? '漏登记：' + missing.join(' / ') : DATA_FILES.map(f => f.name).join(' / '));
+    // 反向：check-content 里登记的每个数据文件，DATA_FILES 里也得有
+    const ccNames = [...ccSrc.matchAll(/readJson\('([^']+\.json)'\)/g)].map(m => m[1]);
+    const unknown = ccNames.filter(n => !DATA_FILES.some(f => f.name === n));
+    ok('check-content.mjs 里 readJson 的每个文件都在 DATA_FILES 里',
+        unknown.length === 0,
+        unknown.length > 0 ? 'DATA_FILES 缺：' + unknown.join(' / ') : ccNames.join(' / '));
+    ok('两份清单数量一致（加第 6 个文件时两边必须同步）',
+        ccNames.length === DATA_FILES.length,
+        `check-content ${ccNames.length} / DATA_FILES ${DATA_FILES.length}`);
+}
 
 console.log(`\n===== verify-backup 结果：${pass} 通过 / ${fail} 失败 =====`);
 if (fail > 0) {
