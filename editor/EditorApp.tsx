@@ -937,7 +937,12 @@ export const EditorApp: React.FC = () => {
 
                 {tab === 'CHARACTERS' && (
                     <CharacterPanel characters={doc.characters} locations={doc.locations}
-                        events={doc.events} onChange={characters => commit({ ...doc, characters })} />
+                        events={doc.events} onChange={characters => commit({ ...doc, characters })}
+                        schedules={doc.calendar?.schedules ?? {}}
+                        calendar={doc.calendar}
+                        unlocks={doc.unlocks}
+                        clock={{ day: sandbox.day, hour: sandbox.hour, flags: sandbox.flags, completedEventIds: sandbox.completedEventIds }}
+                        onSchedulesChange={schedules => commit({ ...doc, calendar: { ...doc.calendar, schedules } })} />
                 )}
 
                 {tab === 'LOCATIONS' && (

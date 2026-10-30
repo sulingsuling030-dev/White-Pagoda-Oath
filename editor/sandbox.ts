@@ -24,11 +24,19 @@ import { UnlockRule } from '../content/progress';
 
 export interface SandboxState {
     day: number;
+    /**
+     * 时刻（0-23 整数）。角色作息表要按「几点」判定，所以沙盒得能调钟点。
+     * 默认 8 —— 与 engine/initialState.ts 的开局时刻一致，别两边不同步。
+     */
+    hour: number;
     playerStats: Record<string, number>;                    // stat key -> value
     charStats: Record<string, Record<string, number>>;      // charId -> stat -> value
     flags: Record<string, boolean>;
     completedEventIds: string[];
 }
+
+/** 沙盒时刻的默认值。开局是早上 8 点，与 initialState.ts 同源 */
+export const SANDBOX_DEFAULT_HOUR = 8;
 
 /** 角色默认数值表（来自编辑器文档里的角色档案） */
 const defaultCharStats = (characters: Character[]): Record<string, Record<string, number>> =>
@@ -60,6 +68,7 @@ const defaultPlayerStats = (): Record<string, number> => ({
 
 export const initialSandbox = (characters: Character[] = []): SandboxState => ({
     day: INITIAL_PLAYER.day,
+    hour: SANDBOX_DEFAULT_HOUR,
     playerStats: defaultPlayerStats(),
     charStats: defaultCharStats(characters),
     flags: {},
@@ -95,11 +104,12 @@ export const buildGameState = (
     }
 
     // 共享默认值走 engine/initialState.ts（与真实开局同源），
-    // 只有这 4 个字段用沙盒自己的值覆盖 —— 别改成直接用 INITIAL_GAME_STATE，
+    // 只有这几个字段用沙盒自己的值覆盖 —— 别改成直接用 INITIAL_GAME_STATE，
     // 那会把沙盒面板调过的数值盖掉。
     return buildInitialState({
         player,
         characters: roster,
+        currentHour: sandbox.hour ?? SANDBOX_DEFAULT_HOUR,
         flags: { ...sandbox.flags },
         completedEventIds: [...sandbox.completedEventIds],
     });
@@ -246,7 +256,18 @@ export const previewUnlocks = (
 // 收集已知 flag（供沙盒勾选列表）
 // ---------------------------------------------------------------
 
-export const collectKnownFlags = (events: GameEvent[], unlocks: UnlockData): string[] => {
+/**
+ * 只用到「选项 setFlags / 条件 flags」，所以参数放宽成结构子类型 ——
+ * 这样只拿到 {id,title} 摘要的面板（角色档案的作息卡片）也能复用它，
+ * 不必再抄一份 flag 收集逻辑。
+ */
+type FlagSourceEvent = {
+    id: string;   // 不是弱类型：只带可选属性的接口会被 TS 拒绝其它对象类型
+    choices?: { setFlags?: Record<string, boolean> }[];
+    conditions?: { flags?: Record<string, boolean> };
+};
+
+export const collectKnownFlags = (events: readonly FlagSourceEvent[], unlocks: UnlockData): string[] => {
     const flags = new Set<string>();
     for (const ev of events) {
         for (const c of ev.choices) {

@@ -22,7 +22,8 @@
 import type {
     AppearanceWhen, AppearanceRule, CalendarData, LocationId, Weekday,
 } from '../types.ts';
-import { isHourInRange } from './time.ts';
+import { isHourInRange, weekdayOf } from './time.ts';
+import { seasonIdOf, activeFestivalIdsOf } from './calendar.ts';
 
 /** 判定输入：全部由调用方派生好再传进来（这里不做任何派生，也不持有 GameState） */
 export interface AppearanceContext {
@@ -36,6 +37,30 @@ export interface AppearanceContext {
     completedEventIds: string[];
     calendar: CalendarData;
 }
+
+/**
+ * 调用方只需要给「第几天 / 几点」+ 日历数据，曜日 / 季节 / 生效节日由这里派生。
+ * 派生逻辑只有一份（本函数），编辑器预览和将来的游戏侧必须都走它 ——
+ * 各派生一次迟早会不一致。
+ */
+export interface AppearanceClockInput {
+    day: number;
+    hour: number;
+    flags?: Record<string, boolean>;
+    completedEventIds?: string[];
+    calendar: CalendarData;
+}
+
+export const buildAppearanceContext = (input: AppearanceClockInput): AppearanceContext => ({
+    day: input.day,
+    hour: input.hour,
+    weekday: weekdayOf(input.day),
+    season: seasonIdOf(input.calendar, input.day),
+    activeFestivalIds: activeFestivalIdsOf(input.calendar, input.day),
+    flags: input.flags ?? {},
+    completedEventIds: input.completedEventIds ?? [],
+    calendar: input.calendar,
+});
 
 export type AppearanceSource = 'forced' | 'rule' | 'fallback';
 

@@ -27,8 +27,13 @@ import {
 } from '../engine/calendar.ts';
 import {
     isWhenSatisfied, whenSpecificity, pickRuleIndex, resolveCharacterLocation,
-    APPEARANCE_SOURCES, weekdayNameOf,
+    APPEARANCE_SOURCES, weekdayNameOf, buildAppearanceContext,
 } from '../engine/appearance.ts';
+import {
+    patchRuleFields, patchWhenFields, clearWhenKey, clearWhen, setRuleAbsent, setRuleLocation,
+    appendRule, removeRuleAt, duplicateRuleAt, moveRule,
+    whenChipsOf, addableWhenKeys, ruleSummaryOf, previewAppearance,
+} from '../editor/appearanceForm.ts';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => {
@@ -247,10 +252,152 @@ console.log('\n--- 9. resolveCharacterLocation：四种结果必须能区分 ---
         bare.locationId === null && bare.absent === false && bare.source === 'rule');
 }
 
-console.log('\n--- 10. 契约锚定（改了必须红） ---');
+console.log('\n--- 10. 作息表单：未建模字段不许被抹掉 ---');
+{
+    // 与 verify-locationform 同一条铁律：表单改一处，绝不能把「编辑器还没建模」
+    // 的字段在保存时抹掉。这里 zzzProbe 模拟用户手写 / 将来新加的字段。
+    const KEEP_ON_RULE = ['zzzProbe', 'label', 'note'];
+    const mkSchedules = () => ({
+        JULIAN: [{
+            locationId: 'GARDEN',
+            when: { fromHour: 8, toHour: 18 },
+            label: '白班',
+            zzzProbe: 1,
+            note: '我手写的备注',
+        }, {
+            absent: true,
+            when: { fromHour: 22, toHour: 2 },
+            zzzProbe: 2,
+        }],
+    });
+    const keepOk = (r) => r !== undefined && r.zzzProbe === 1 && r.note === '我手写的备注';
+
+    ok('改 label 后 zzzProbe / note 还在', (() => {
+        const r = patchRuleFields(mkSchedules(), 'JULIAN', 0, { label: '改过的白班' }).JULIAN[0];
+        return keepOk(r) && r.label === '改过的白班';
+    })());
+    ok('改 locationId 后未建模字段还在',
+        keepOk(patchRuleFields(mkSchedules(), 'JULIAN', 0, { locationId: 'DORM' }).JULIAN[0]));
+    ok('改 when 后未建模字段还在',
+        keepOk(patchWhenFields(mkSchedules(), 'JULIAN', 0, { fromHour: 9 }).JULIAN[0]));
+    ok('改 when 不清掉其它维度',
+        patchWhenFields(mkSchedules(), 'JULIAN', 0, { weekdays: [5] }).JULIAN[0].when.toHour === 18);
+    ok('clearWhenKey 只删指定维度，其余 + 未建模字段都在', (() => {
+        const r = clearWhenKey(mkSchedules(), 'JULIAN', 0, 'fromHour').JULIAN[0];
+        return r.when.toHour === 18 && r.when.fromHour === undefined && keepOk(r);
+    })());
+    ok('删到最后一个维度时 when 整个去掉（不留空对象）',
+        (() => {
+            let s = mkSchedules();
+            s = clearWhenKey(s, 'JULIAN', 0, 'fromHour');
+            s = clearWhenKey(s, 'JULIAN', 0, 'toHour');
+            return s.JULIAN[0].when === undefined && keepOk(s.JULIAN[0]);
+        })());
+    ok('clearWhen 后未建模字段还在', keepOk(clearWhen(mkSchedules(), 'JULIAN', 0).JULIAN[0]));
+    ok('setRuleAbsent 后未建模字段还在', (() => {
+        const r = setRuleAbsent(mkSchedules(), 'JULIAN', 0, true).JULIAN[0];
+        return r.absent === true && keepOk(r);
+    })());
+    ok('setRuleLocation 后未建模字段还在', (() => {
+        const r = setRuleLocation(mkSchedules(), 'JULIAN', 0, 'DORM').JULIAN[0];
+        return r.locationId === 'DORM' && r.absent === false && keepOk(r);
+    })());
+    ok('上移后两条的未建模字段都还在', (() => {
+        const s = moveRule(mkSchedules(), 'JULIAN', 1, -1).JULIAN;
+        return s[0].absent === true && s[1].locationId === 'GARDEN' && keepOk(s[1]);
+    })());
+    ok('下移后未建模字段都还在', (() => {
+        const s = moveRule(mkSchedules(), 'JULIAN', 0, 1).JULIAN;
+        return s[0].absent === true && s[1].locationId === 'GARDEN' && keepOk(s[1]);
+    })());
+    ok('越界移动返回原对象（不动）', moveRule(mkSchedules(), 'JULIAN', 0, -1).JULIAN[0].locationId === 'GARDEN');
+    ok('复制后列表变 3 条，副本紧随原件且字段齐全', (() => {
+        const s = duplicateRuleAt(mkSchedules(), 'JULIAN', 0).JULIAN;
+        return s.length === 3 && s[1].locationId === 'GARDEN' && s[1].zzzProbe === 1;
+    })());
+    ok('删除后剩余条目的字段没被动过', (() => {
+        const s = removeRuleAt(mkSchedules(), 'JULIAN', 0).JULIAN;
+        return s.length === 1 && s[0].zzzProbe === 2;
+    })());
+    ok('追加规则不影响已有条目', (() => {
+        const s = appendRule(mkSchedules(), 'JULIAN', { locationId: 'DORM' }).JULIAN;
+        return s.length === 3 && s[0].zzzProbe === 1 && s[2].locationId === 'DORM';
+    })());
+    ok('原对象没被就地修改（纯函数）', (() => {
+        const before = mkSchedules();
+        patchRuleFields(before, 'JULIAN', 0, { label: 'X' });
+        return before.JULIAN[0].label === '白班';
+    })());
+}
+
+console.log('\n--- 11. 中文标签与预览 ---');
+{
+    const lookups = {
+        locationName: id => ({ GARDEN: '恒温花园', DORM: '宿舍' })[id] ?? id,
+        seasonName: id => ({ DEEP_WHITE: '深白', COLD_AWAKEN: '寒醒' })[id] ?? id,
+        festivalName: id => ({ WHITE_TOWER_DAY: '白塔纪念日' })[id] ?? id,
+        eventTitle: id => ({ MEET_JULIAN: '初见' })[id] ?? id,
+    };
+    ok('没写条件 → 一条 chip 都没有（空条件不占位）', whenChipsOf(undefined, lookups).length === 0);
+    ok('空 when 对象 → 也没有 chip', whenChipsOf({}, lookups).length === 0);
+    const chips = whenChipsOf({
+        fromHour: 8, toHour: 18, weekdays: [0, 1, 2, 3, 4], season: 'DEEP_WHITE',
+        festivalId: 'WHITE_TOWER_DAY', eventsCompleted: ['MEET_JULIAN'], flags: { a: true }, minDay: 3,
+    }, lookups);
+    ok('7 个维度全启用 → 7 行', chips.length === 7, '实际 ' + chips.length);
+    ok('时间段标签', chips.find(c => c.key === 'fromHour')?.label === '时间段 08:00–18:00',
+        chips.find(c => c.key === 'fromHour')?.label);
+    ok('跨夜时间段带「（跨夜）」',
+        whenChipsOf({ fromHour: 22, toHour: 2 }, lookups)[0].label.includes('跨夜'));
+    ok('工作日标签', chips.find(c => c.key === 'weekdays')?.label === '仅在 工作日',
+        chips.find(c => c.key === 'weekdays')?.label);
+    ok('休沐日标签',
+        whenChipsOf({ weekdays: [5, 6] }, lookups)[0].label === '仅在 休沐日');
+    ok('季节标签用中文名', chips.find(c => c.key === 'season')?.label === '季节 深白');
+    ok('节日标签用中文名', chips.find(c => c.key === 'festivalId')?.label === '节日 白塔纪念日');
+    ok('剧情标签用标题', chips.find(c => c.key === 'eventsCompleted')?.label === '剧情 已完成【初见】');
+    ok('minDay 标签', chips.find(c => c.key === 'minDay')?.label === '第 3 天起');
+    ok('addableWhenKeys 只列没启用的', (() => {
+        const add = addableWhenKeys({ fromHour: 8, toHour: 18 });
+        return add.includes('weekdays') && !add.includes('fromHour');
+    })());
+    ok('全空时可添加全部 7 个维度', addableWhenKeys(undefined).length === 7);
+    ok('ruleSummary：条件 + 结论', (() => {
+        const s = ruleSummaryOf({ locationId: 'GARDEN', when: { fromHour: 8, toHour: 18 } }, lookups);
+        return s === '时间段 08:00–18:00 → 他在【恒温花园】';
+    })(), ruleSummaryOf({ locationId: 'GARDEN', when: { fromHour: 8, toHour: 18 } }, lookups));
+    ok('ruleSummary：不在场', ruleSummaryOf({ absent: true }, lookups) === '任何时候 → 他不在场');
+
+    const cal = mkCalendar([], {
+        JULIAN: [
+            { locationId: 'GARDEN', when: { fromHour: 8, toHour: 18 } },
+            { locationId: 'DORM', when: { fromHour: 20, toHour: 23, eventsCompleted: ['MEET_JULIAN'] } },
+        ],
+    });
+    // 第 100 天 = 第 4 季（深白），曜日 = 曜日二
+    const p1 = previewAppearance('JULIAN', 'MEDICAL_CENTER', { day: 100, hour: 14 }, cal, lookups);
+    ok('预览命中白班规则', p1.ok === true && p1.ruleIndex === 0 && p1.text === '他在【恒温花园】', p1.text);
+    ok('预览头部含 天/时刻/曜日/季节', p1.header === '第 100 天 14:00 · 曜日二 · 深白', p1.header);
+    const p2 = previewAppearance('JULIAN', 'MEDICAL_CENTER', { day: 12, hour: 21, completedEventIds: ['MEET_JULIAN'] }, cal, lookups);
+    ok('夜里 + 已完成羁绊 → 命中第 2 条', p2.ok === true && p2.ruleIndex === 1, JSON.stringify(p2));
+    const p3 = previewAppearance('JULIAN', 'MEDICAL_CENTER', { day: 12, hour: 3 }, cal, lookups);
+    ok('凌晨无人值班 → 回落默认位置', p3.ok === false && p3.source === 'fallback' && p3.locationId === 'MEDICAL_CENTER', p3.text);
+    ok('回落文案说明「用的是默认位置」', p3.text.includes('默认位置'), p3.text);
+    const p4 = previewAppearance('JULIAN', 'GARDEN', { day: 12, hour: 23, completedEventIds: ['MEET_JULIAN'] },
+        mkCalendar([], { JULIAN: [{ absent: true, when: { fromHour: 22, toHour: 2 } }] }), lookups);
+    ok('命中不在场 → 文案说「他不在场」', p4.ok === true && p4.text.includes('他不在场'), p4.text);
+}
+
+console.log('\n--- 12. 契约锚定（改了必须红） ---');
 ok('source 枚举 = [forced, rule, fallback]（顺序即优先级，forced 位先占好待剧情接入）',
     JSON.stringify(APPEARANCE_SOURCES) === JSON.stringify(SOURCE_LITERAL),
     JSON.stringify(APPEARANCE_SOURCES));
+ok('buildAppearanceContext 把 day 派生成 weekday / season / 生效节日（派生只有一份）', (() => {
+    const cal = mkCalendar([{ id: 'WHITE_TOWER_DAY', name: '白塔纪念日', month: 3, day: 15, durationDays: 1 }]);
+    const c = buildAppearanceContext({ day: 75, hour: 10, calendar: cal });
+    return c.weekday === weekdayOf(75) && c.season === seasonIdOf(cal, 75)
+        && c.activeFestivalIds.join() === 'WHITE_TOWER_DAY' && c.day === 75 && c.hour === 10;
+})());
 
 console.log(`\n===== verify-appearance 结果：${pass} 通过 / ${fail} 失败 =====`);
 if (fail > 0) {

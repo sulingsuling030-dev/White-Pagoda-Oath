@@ -8,7 +8,7 @@ import React, { useMemo, useState } from 'react';
 import { CharacterId, Character } from '../types';
 import {
     SandboxState, previewEvents, previewUnlocks, collectKnownFlags,
-    exportTestSave, initialSandbox,
+    exportTestSave, initialSandbox, SANDBOX_DEFAULT_HOUR,
 } from './sandbox';
 import {
     EditorDoc, characterListOf, locationListOf, charName, statLabel,
@@ -73,6 +73,24 @@ export const SandboxPanel: React.FC<Props> = ({ doc, sandbox, onSandboxChange })
                         <input type="number" min={1} className={numInput} value={sandbox.day}
                             onChange={e => patch({ day: Math.max(1, Number(e.target.value)) })} />
                         <span className="text-xs text-slate-600">天</span>
+                    </div>
+                </div>
+
+                {/* 时刻：角色作息表按「几点」判定，所以沙盒必须能调钟点 */}
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                    <div className="text-xs font-bold text-slate-500 mb-2">当前时刻</div>
+                    <div className="flex items-center gap-2">
+                        <input type="range" min={0} max={23} step={1} value={sandbox.hour ?? SANDBOX_DEFAULT_HOUR}
+                            onChange={e => patch({ hour: Number(e.target.value) })}
+                            className="flex-1 accent-indigo-500" />
+                        <input type="number" min={0} max={23} step={1} className={numInput}
+                            value={sandbox.hour ?? SANDBOX_DEFAULT_HOUR}
+                            onChange={e => patch({ hour: Math.min(23, Math.max(0, Math.round(Number(e.target.value)))) })} />
+                        <span className="text-xs text-slate-600">点</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+                        角色档案页的「行动逻辑」预览按这个时刻算。拖到 23 点、切回角色档案页，
+                        就能看到谁下了班、谁还值班。
                     </div>
                 </div>
 

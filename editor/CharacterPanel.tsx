@@ -12,18 +12,30 @@
 // 保存后新角色会自动出现在游戏的档案、通讯录和地图 NPC 列表里。
 // ============================================================
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     Character, CharacterId, CharacterClass, Affiliation, BindingStatus, LocationId,
+    CalendarData,
 } from '../types';
-import { emptyCharacter, generateCharacterId, characterListOf } from './model';
+import { emptyCharacter, generateCharacterId, characterListOf, UnlockData } from './model';
 import { ConditionBuilder } from './ConditionBuilder';
+import { AppearancePanel } from './AppearancePanel';
+import { AppearanceScheduleMap, AppearanceClock } from './appearanceForm';
+import { collectKnownFlags } from './sandbox';
 
 interface Props {
     characters: Character[];
     locations: { id: LocationId; name: string }[];
     events: { id: string; title: string }[];
     onChange: (chars: Character[]) => void;
+    /** 角色作息（落在 calendar.json，不挂 Character —— 挂上去会被老档静默覆盖） */
+    schedules: AppearanceScheduleMap;
+    calendar: CalendarData;
+    /** 沙盒时钟，供作息卡片做实时预览 */
+    clock: AppearanceClock;
+    /** 解锁规则（只为收集「剧情标记」候选，让作息卡片的条件下拉有值可选） */
+    unlocks: UnlockData;
+    onSchedulesChange: (next: AppearanceScheduleMap) => void;
 }
 
 const labelClass = 'block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5';
@@ -63,9 +75,12 @@ const THEME_COLORS = [
     'bg-violet-500', 'bg-purple-500', 'bg-pink-500', 'bg-slate-700',
 ];
 
-export const CharacterPanel: React.FC<Props> = ({ characters, locations, events, onChange }) => {
+export const CharacterPanel: React.FC<Props> = ({
+    characters, locations, events, onChange, schedules, calendar, clock, unlocks, onSchedulesChange,
+}) => {
     const [selectedId, setSelectedId] = useState<CharacterId | null>(characters[0]?.id ?? null);
     const selected = characters.find(c => c.id === selectedId) ?? null;
+    const knownFlags = useMemo(() => collectKnownFlags(events, unlocks), [events, unlocks]);
 
     const patch = (p: Partial<Character>) => {
         if (!selected) return;
@@ -321,6 +336,21 @@ export const CharacterPanel: React.FC<Props> = ({ characters, locations, events,
                                 </select>
                             </div>
                         </div>
+
+                        {/* 行动逻辑（作息表）—— 整页最底部。数据落在 calendar.json 的
+                            schedules 里，不挂在角色档案上：角色数据整份进存档，
+                            挂上去的话这里改的作息会被老档静默覆盖。 */}
+                        <AppearancePanel
+                            characterId={selected.id}
+                            characterName={selected.name}
+                            defaultLocationId={selected.currentLocationId ?? null}
+                            schedules={schedules}
+                            calendar={calendar}
+                            locations={locations}
+                            events={events}
+                            clock={clock}
+                            knownFlags={knownFlags}
+                            onChange={onSchedulesChange} />
                     </div>
                 ) : (
                     <div className="h-full flex items-center justify-center text-slate-400 text-sm">
