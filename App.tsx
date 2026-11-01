@@ -2,8 +2,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   GameState, Character, CharacterId, LocationId,
-  WeatherType, StatChange, LocationAction, GameEvent
+  WeatherType, StatChange, LocationAction, GameEvent, CombatEncounter,
 } from './types';
+import type { CombatSetup, CombatContext, CombatResolution } from './engine/combat';
 import { INITIAL_PLAYER, INITIAL_FURNITURE, THEMES } from './constants';
 // 内容数据来自 content/（与可视化开发编辑器同源，改完即生效）
 import { LOCATIONS } from './content/locations';
@@ -18,13 +19,25 @@ import { ResultModal } from './components/ResultModal';
 import { GameLog } from './components/GameLog';
 import { LoginScreen } from './components/LoginScreen';
 import { SaveLoadModal } from './components/SaveLoadModal';
+import {
+    CombatOverlay, CombatResultModal,
+    CombatOutcomeView, CombatFinishPayload,
+} from './components/CombatOverlay';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 
 // --- ENGINE ---
-import { formatTimeStr } from './engine/time';
+import { formatTimeStr, advanceTime } from './engine/time';
 import { applyHourTick } from './engine/tick';
 import { applyTravel } from './engine/travel';
 import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
+import {
+    readCombatQuota, resolveCombat, applyCombatResult, rewardsFor,
+} from './engine/combat';
+import type { CombatGateReason } from './engine/combatEntry';
+import {
+    gateCombatFromChoice, buildCombatSetup, buildCombatContext,
+} from './engine/combatEntry';
+import { COMBAT_GLOBALS, COMBAT_TIERS, encounterById } from './content/combats';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
 import { reconcileCharacters } from './engine/saveSchema';
 import { buildInitialState } from './engine/initialState';
@@ -109,6 +122,22 @@ export const INITIAL_GAME_STATE: GameState = buildInitialState({
     characters: INITIAL_CHARACTERS,
 });
 
+// 开不了战时的提示文案。原因由 engine/combatEntry.ts 的 gateCombatFromChoice 给，
+// 这里只负责翻译成人话 —— 绝不在这里再判一遍门槛（第二套规则必然漂移）。
+const COMBAT_BLOCKED_TEXT: Record<CombatGateReason, string> = {
+    UNKNOWN_ENCOUNTER: '这场疏导战的数据缺失，无法进入（combats.json 里查不到对应遭遇）。',
+    LOW_POLLUTION: '他的侵蚀度还没到需要你硬闯精神域的程度。',
+    LOW_SANITY: '你的理智不足以支撑一次精神域疏导，先去休息吧。',
+    NO_QUOTA: '今天的精神域疏导额度已经用完了。',
+};
+
+/** 结算日志用的结局措辞 */
+const combatOutcomeText = (res: CombatResolution): string =>
+    res.outcome === 'WIN' ? '疏导成功'
+        : res.outcome === 'RETREAT' ? '撤退'
+            : res.loseReason === 'SANITY' ? '疏导失败（理智耗尽）'
+                : '疏导失败（回合耗尽）';
+
 // --- MAIN APP COMPONENT CONTENT ---
 const AppContent = () => {
   const { currentTheme } = useTheme();
@@ -130,6 +159,21 @@ const AppContent = () => {
   const [showMobileStats, setShowMobileStats] = useState(false);
   const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
   const [resultLog, setResultLog] = useState<string | null>(null);
+
+  // --- 精神域疏导战 ---
+  // CombatState 只活在 CombatOverlay 内部的 useState 里（B2 裁定 A′）：
+  // 不入 GameState、不进存档。这里只持有「开战所需的不变量」和结算后的展示数据。
+  const [combatSession, setCombatSession] = useState<{
+    key: number;                 // 换一场战斗就换一次 key，强制覆盖层整体重挂载
+    enc: CombatEncounter;
+    setup: CombatSetup;
+    ctx: CombatContext;
+    /** 开战那一刻的 GameState —— 结算以此为基线，避免闭包里读到过期 state */
+    base: GameState;
+    /** 开战当天的天数（C4：额度判定与写入必须用同一个 day） */
+    day: number;
+  } | null>(null);
+  const [combatView, setCombatView] = useState<CombatOutcomeView | null>(null);
   // 读档合并等「一句话提示」，几秒自动消失，不需要用户点关闭
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -257,11 +301,13 @@ const AppContent = () => {
   }, [gameState.currentHour, hasLoggedIn]);
 
   // --- 阈值剧情检查：每次状态变化后运行（核心循环的驱动器） ---
+  // 战斗中/结算中不弹剧情：覆盖层挡得住视觉，但底下再叠一个 EventModal 会让
+  // 「战斗结束 → 回原界面」的顺序变得不确定（两个 modal 谁先关说不清）。
   useEffect(() => {
-      if (!hasLoggedIn || activeEvent) return;
+      if (!hasLoggedIn || activeEvent || combatSession || combatView) return;
       const pending = getPendingThresholdEvent(gameState);
       if (pending) setActiveEvent(pending);
-  }, [gameState, activeEvent, hasLoggedIn]);
+  }, [gameState, activeEvent, hasLoggedIn, combatSession, combatView]);
 
   // --- 地点移动 ---
   const handleLocationSelect = useCallback((locationId: string) => {
@@ -315,15 +361,106 @@ const AppContent = () => {
       }
   };
 
-  // --- 剧情选项结算入口（含事件链） ---
+  // --- 剧情选项结算入口（含事件链 + 战斗入口） ---
   const handleEventChoice = (choiceIndex: number) => {
       if (!activeEvent) return;
       const result = applyEventChoice(gameState, activeEvent, choiceIndex);
       setGameState(result.state);
+
+      // 战斗唯一入口（T1）：选项挂了 startCombatId 就试着开战。
+      // 门槛一律交给 gateCombatFromChoice（T2/T3/T4），这里不重复判断。
+      const combatId = result.startCombatId ?? null;
+      if (combatId) {
+          const enc = encounterById(combatId);
+          const quota = readCombatQuota(result.state, COMBAT_GLOBALS.dailyCombatLimit);
+          const gate = gateCombatFromChoice({
+              encounter: enc,
+              charPollution: enc ? (result.state.characters[enc.characterId]?.pollution ?? 0) : 0,
+              playerSanity: result.state.player.sanity,
+              used: quota.used,
+              dailyLimit: COMBAT_GLOBALS.dailyCombatLimit,
+          });
+
+          if (gate.ok && gate.encounter) {
+              const target = gate.encounter;
+              const char = result.state.characters[target.characterId];
+              setCombatSession({
+                  key: Date.now(),
+                  enc: target,
+                  setup: buildCombatSetup({
+                      encounter: target,
+                      pollution: char.pollution,
+                      shielding: char.shielding,
+                      sanity: result.state.player.sanity,
+                  }),
+                  ctx: buildCombatContext({
+                      g: COMBAT_GLOBALS,
+                      tiers: COMBAT_TIERS,
+                      brutality: char.brutality,
+                      craving: char.craving,
+                      empathy: result.state.player.empathy,
+                      playerShielding: result.state.player.shielding,
+                  }),
+                  base: result.state,
+                  day: result.state.player.day,
+              });
+              // 战后的事件链由战斗收益块的 nextEventId 接管，这里不再往下走
+              setActiveEvent(null);
+              return;
+          }
+          // 开不起来：说清楚为什么，事件照常往下走
+          if (gate.reason) setResultLog(COMBAT_BLOCKED_TEXT[gate.reason]);
+      }
+
       const nextId = result.nextEventId;
       const next = nextId ? (getEventById(nextId) ?? null) : null;
       // 试玩「重复」模式：选项结算后重新回到同一事件，方便反复读分支
       setActiveEvent(!next && playtest?.repeat ? activeEvent : next);
+  };
+
+  // --- 战斗结束：一次性落账（A′）—— 战斗中只改内存快照，这里是唯一写入点 ---
+  const handleCombatFinish = (payload: CombatFinishPayload) => {
+      const session = combatSession;
+      if (!session) return;
+
+      const quota = readCombatQuota(session.base, COMBAT_GLOBALS.dailyCombatLimit);
+      const res = resolveCombat(payload.cs, session.enc, quota, session.day);
+
+      let next = applyCombatResult(session.base, res);
+      // 打满 12 回合也只走一次 advanceTime（timeCost 由收益块给，与回合数无关）
+      const t = advanceTime(next.player.day, next.currentHour, res.timeCost);
+      next = { ...next, currentHour: t.hour, player: { ...next.player, day: t.day } };
+      next = appendLog(
+          next,
+          `【精神域疏导战】${session.enc.title} —— ${combatOutcomeText(res)}（${payload.rounds} 回合）：`
+          + `侵蚀度 ${payload.cs.startPollution} → ${res.pollution}，`
+          + `理智 ${payload.startSanity} → ${res.playerSanity}。`,
+          'system',
+      );
+
+      setGameState(next);
+      setCombatSession(null);
+      setCombatView({
+          encounter: session.enc,
+          character: next.characters[session.enc.characterId],
+          outcome: res.outcome,
+          loseReason: res.loseReason,
+          rounds: payload.rounds,
+          pollutionFrom: payload.cs.startPollution,
+          pollutionTo: res.pollution,
+          sanityFrom: payload.startSanity,
+          sanityTo: res.playerSanity,
+          rewards: rewardsFor(session.enc, res.outcome, res.loseReason),
+          rolledBack: res.outcome === 'RETREAT',
+      });
+  };
+
+  // --- 关闭结算面板：回原界面，并按收益块的 nextEventId 决定有没有后续剧情 ---
+  const closeCombatResult = () => {
+      const view = combatView;
+      setCombatView(null);
+      const nid = view?.rewards.nextEventId;
+      if (nid) setActiveEvent(getEventById(nid) ?? null);
   };
 
   // --- 解锁状态（content/progress.ts 规则驱动） ---
@@ -639,6 +776,21 @@ const AppContent = () => {
              character={gameState.characters[activeEvent.characterId]}
              onChoice={handleEventChoice}
           />
+       )}
+
+       {combatSession && (
+          <CombatOverlay
+             key={combatSession.key}
+             encounter={combatSession.enc}
+             character={gameState.characters[combatSession.enc.characterId]}
+             setup={combatSession.setup}
+             ctx={combatSession.ctx}
+             onFinish={handleCombatFinish}
+          />
+       )}
+
+       {combatView && (
+          <CombatResultModal view={combatView} onClose={closeCombatResult} />
        )}
 
        {resultLog && (
