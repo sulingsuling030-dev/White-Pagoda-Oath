@@ -203,6 +203,9 @@ const AppContent = () => {
       const flags = savedState.flags ?? {};
       const completedEventIds = savedState.completedEventIds ?? [];
       const actionCooldowns = savedState.actionCooldowns ?? {};
+      // 同上面三条：spread 挡不住「键存在但值是 undefined / null」，
+      // 手改过存档的人很容易写出一个 combatDaily: null —— 那样第一次点战斗就崩。
+      const combatDaily = savedState.combatDaily ?? INITIAL_GAME_STATE.combatDaily;
 
       // ……但 characters 是 Record<CharacterId, Character>，绝不能整体替换：
       // 新版本加了角色后，读老档会把新角色静默抹掉（表现＝档案/地图上凭空少人）。
@@ -218,10 +221,11 @@ const AppContent = () => {
           ...savedState,
           player: { ...INITIAL_PLAYER, ...savedState.player },
           characters: rec.merged,
-          flags,
-          completedEventIds,
-          actionCooldowns,
-      };
+            flags,
+            completedEventIds,
+            actionCooldowns,
+            combatDaily,
+        };
       setGameState(nextState);
       setHasLoggedIn(true);
       setShowSaveLoad({ show: false, mode: 'LOAD' });

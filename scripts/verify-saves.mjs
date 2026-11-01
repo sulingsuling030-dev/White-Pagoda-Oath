@@ -137,10 +137,13 @@ ok('saved 是数组 → 不崩，全部走基准', Object.keys(recArr.merged).le
 
 console.log('\n--- 4. localStorage 信封 v1→v2 迁移不丢档 ---');
 // 契约锚定断言：SAVE_VERSION 是「已经发布到玩家手里的存档文件协议号」，
-// 不是实现内部常量 —— 误改它会让老档全部走错分支。所以这里必须写死 2，
+// 不是实现内部常量 —— 误改它会让老档全部走错分支。所以这里必须写死协议号，
 // 绝不能写 SAVE_VERSION 跟随实现（那就成了「实现改错、门禁跟着变绿」，
 // 红=红自验时正是这条暴露了这个问题）。要 bump 版本，必须连这里一起改。
-ok('SAVE_VERSION 锚定 = 2（信封协议号，bump 版本须连本断言与迁移逻辑一起改）', SAVE_VERSION === 2,
+//
+// 2 → 3：GameState 新增顶层字段 combatDaily（战斗当日额度）。
+// 按本文件顶部注释，bump 时必须连本断言与迁移逻辑一起改 —— 这里就是那次改动。
+ok('SAVE_VERSION 锚定 = 3（信封协议号，bump 版本须连本断言与迁移逻辑一起改）', SAVE_VERSION === 3,
     '实际值 = ' + SAVE_VERSION);
 // D5 锚定：槽位数是玩家可见的 UI 契约（存/读档界面画了几个格子），
 // 也是本文件多处 slots.length 断言的基准。之前只有跟随实现的 === SAVE_SLOT_COUNT
@@ -154,25 +157,26 @@ ok('迁移后槽位 2 仍在', bank.slots[1] !== null && bank.slots[1].summary =
 ok('槽位数量补齐到 ' + SAVE_SLOT_COUNT, bank.slots.length === SAVE_SLOT_COUNT);
 const round = parseSaveBank(serializeSaveBank(bank.slots));
 ok('往返无损（summary 一致）', round.slots[1] && round.slots[1].summary === 'Day 2');
-ok('新信封带 v=2（写死：这是已发布协议号，不跟随 SAVE_VERSION）', JSON.parse(serializeSaveBank(bank.slots)).v === 2);
+ok('新信封带 v=3（写死：这是已发布协议号，不跟随 SAVE_VERSION）', JSON.parse(serializeSaveBank(bank.slots)).v === 3);
 ok('坏 JSON 不抛异常', parseSaveBank('{bad').slots.length === SAVE_SLOT_COUNT);
 ok('null 不抛异常', parseSaveBank(null).slots.length === SAVE_SLOT_COUNT);
 
 console.log('\n--- 5. 导出文件内容 ---');
 const file = JSON.parse(buildSaveFile({ id: 1, timestamp: 2, summary: 'Day 3', data: mkState() }, 1700000000000));
 ok('导出含 kind/WT_SAVE', file.kind === 'WT_SAVE');
-ok('导出含 v=2（写死：同上，协议号不跟随实现）', file.v === 2);
+ok('导出含 v=3（写死：同上，协议号不跟随实现）', file.v === 3);
 ok('导出含 exportedAt ISO', typeof file.exportedAt === 'string' && !Number.isNaN(Date.parse(file.exportedAt)));
 ok('导出含 check', /^[0-9a-f]{8}$/.test(file.check));
 ok('导出含 playerName/day/summary', file.playerName === '向导A' && file.day === 3 && file.summary === 'Day 3');
 ok('导出 check 能通过 round-trip 校验', validateImportedSave(file).checkMatched === true);
 
 console.log('\n--- 6. D3 未知顶层字段剥离 ---');
-// 锚定：白名单长度写死 19 —— 它决定了「哪些字段会被写回 localStorage」，
+// 锚定：白名单长度写死 20 —— 它决定了「哪些字段会被写回 localStorage」，
 // 多一个少一个都是静默丢/脏数据，必须盯着（不能跟随实现长度）
-ok('SAVE_TOP_LEVEL_KEYS 长度锚定 = 19（GameState 顶层键白名单，增删字段须连本断言一起改）',
-    SAVE_TOP_LEVEL_KEYS.length === 19, '实际 = ' + SAVE_TOP_LEVEL_KEYS.length);
-for (const key of ['player', 'characters', 'flags', 'completedEventIds', 'logHistory']) {
+// 19 → 20：v3 新增 combatDaily。
+ok('SAVE_TOP_LEVEL_KEYS 长度锚定 = 20（GameState 顶层键白名单，增删字段须连本断言一起改）',
+    SAVE_TOP_LEVEL_KEYS.length === 20, '实际 = ' + SAVE_TOP_LEVEL_KEYS.length);
+for (const key of ['player', 'characters', 'flags', 'completedEventIds', 'logHistory', 'combatDaily']) {
     ok('白名单含「' + key + '」', SAVE_TOP_LEVEL_KEYS.includes(key));
 }
 ok('白名单无重复键', new Set(SAVE_TOP_LEVEL_KEYS).size === SAVE_TOP_LEVEL_KEYS.length);

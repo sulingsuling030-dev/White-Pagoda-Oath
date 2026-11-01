@@ -23,8 +23,14 @@
 
 import type { GameState, Character, CharacterId } from '../types';
 
-/** 当前存档结构版本（信封版本，不进 GameState） */
-export const SAVE_VERSION = 2;
+/**
+ * 当前存档结构版本（信封版本，不进 GameState）
+ * v2 → v3：GameState 新增顶层字段 `combatDaily`（战斗系统的当日额度），
+ * 命中本文件顶部「加/删/改字段名」的 bump 规则。
+ * ⚠️ bump 不是兼容手段 —— v2 老档里的 combatDaily 依然是 undefined，
+ * 兼容全靠三处写入点：buildInitialState 缺省 / handleLoadGame 兜底 / resolveCombat 回写。
+ */
+export const SAVE_VERSION = 3;
 
 export const SAVE_STORAGE_KEY = 'WT_SAVES_V2';
 export const SAVE_FILE_KIND = 'WT_SAVE';
@@ -205,13 +211,15 @@ const droppedWarn = (keys: string[]): string | null =>
 //   派生的白名单会跟着「当前版本有哪些字段」走，于是「删字段」和「白名单」互相掩盖 ——
 //   删掉一个字段后，白名单也跟着少一个，老存档里那份数据被静默丢掉且无人知晓。
 //   写死之后，删字段的人必须显式改这里，改的时候就会想一遍「老档里的值要不要留」。
-// 白名单必须与 GameState 顶层键一一对应（当前 19 个），漏一个就会静默丢玩家数据。
+// 白名单必须与 GameState 顶层键一一对应（当前 20 个），漏一个就会静默丢玩家数据。
+// v3 新增 'combatDaily'：战斗的当日额度必须跨存档持久，否则刷新页面就能刷额度。
 // ---------------------------------------------------------------
 export const SAVE_TOP_LEVEL_KEYS = [
     'currentScreen', 'player', 'characters', 'currentHour', 'currentLocationId',
     'logHistory', 'weather', 'conversations', 'chatStates', 'activeMissionId',
     'actionCooldowns', 'hasUnreadMail', 'playerPosition', 'furniture',
     'npcInDorm', 'npcPosition', 'npcTargetFurnitureId', 'flags', 'completedEventIds',
+    'combatDaily',
 ] as const;
 
 /** 三种形态都落到这一步：确认它至少是个能用的 GameState，并按白名单剥掉未知顶层字段 */
