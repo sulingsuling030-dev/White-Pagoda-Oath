@@ -420,6 +420,23 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
         }
     }
 
+    // --- 事件选项挂载的战斗入口（EventChoice.startCombatId 的校验写入点）---
+    // startCombatId 不做「存得进去、校验得过、运行时没人读」的第三个假开关：
+    // 读取点在 engine/combatEntry.ts（能被 node 装进来，有断言），这里补编辑器侧的死链检查。
+    for (const ev of doc.events) {
+        ev.choices.forEach((c, i) => {
+            const cid = c.startCombatId;
+            if (typeof cid !== 'string' || !cid.trim()) return;
+            if (!combatIds.has(cid)) {
+                issues.push({
+                    level: 'error',
+                    text: `【${ev.title}】选项 ${i + 1} 挂载的战斗「${cid}」不存在于 combats.json —— 点了之后没有战斗可进`,
+                    eventId: ev.id,
+                });
+            }
+        });
+    }
+
     return issues;
 };
 

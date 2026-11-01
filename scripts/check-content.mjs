@@ -248,6 +248,17 @@ const ENGINE_INTERNAL_BY_FILE = {
     // tick.ts / eventEngine.ts / time.ts / unlocks.ts / calendar.ts 只需 COMMON
     // （calendar.ts 里没有引号包裹的内容 ID 字面量，别为它预留豁免 ——
     //  防豁免腐败的自检会把没出现的词报出来）
+    //
+    // 战斗族：与 engine/combat.ts、engine/combatEntry.ts 首次入库同批登记（O9）。
+    // 两个都**故意留空** —— 新公式用到的 6 个数值（empathy / shielding / sanity /
+    // craving / pollution / brutality）全在 PLAYER_STATS / CHAR_STATS 白名单里自动放行，
+    // 指令与结局（SOOTHE / GUARD / PACIFY / RETREAT / WIN / LOSE / SANITY / TIMEOUT）
+    // 是纯大写，A11 的正则根本扫不到。
+    // 留空才是正确状态：多登记一个词，就给未来同名的内容 ID 永久开一道免检口。
+    'combat.ts': new Set([]),
+    // 'string' 是 typeof 的结果（combatIdFromChoice 用它挡住手改成非字符串的 startCombatId），
+    // 不是内容 ID —— saveSchema.ts 里同一个词也是这么来的。
+    'combatEntry.ts': new Set(['string']),
 };
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
 // F9 / 附录 A 定案的完整 8 个 —— 其中任何一个在 locations.json 里被改名或删除，
