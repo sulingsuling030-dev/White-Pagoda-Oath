@@ -17,7 +17,11 @@
 // 从存档里查不到「正在战斗中」这件事）。
 // ============================================================
 
-import type { GameState, GameEvent, EventChoice } from '../types.ts';
+import type {
+    GameState, GameEvent, EventChoice,
+    CombatEncounter, CombatGlobalConfig, CombatTier,
+} from '../types.ts';
+import type { CombatSetup, CombatContext } from './combat.ts';
 import { readCombatQuota, canStartCombat } from './combat.ts';
 
 /**
@@ -69,4 +73,98 @@ export const canStartCombatFromEvent = (input: {
         entry: input.entry,
         dailyLimit: input.dailyLimit,
     });
+};
+
+// ---------------------------------------------------------------
+// 开战准备：把「实时档案 → 战斗快照」的映射也收在这里
+//
+// UI 侧一律调这两个函数来开场，好处是：
+//   ① UI 不需要知道「哪个角色字段喂给战斗的哪个槽位」，改映射只改一处
+//   ② UI 不需要自己再判一遍门槛（once 的 canStartCombat 就是唯一口径）
+//   ③ 这两个函数是纯的、只 import type，node 装得进来 → 断言跑得到
+// ---------------------------------------------------------------
+
+/** 开战快照：敌人数值 100% 来自**当前**角色档案，战斗不持有自己的副本 */
+export const buildCombatSetup = (input: {
+    encounter: CombatEncounter;
+    /** 角色当前侵蚀度 */
+    pollution: number;
+    /** 角色当前心防（战斗中会被安抚剥，但档案里的原值不被改写） */
+    shielding: number;
+    /** 玩家当前理智（A′：进战斗时快照一份，出去时一次性写回） */
+    sanity: number;
+}): CombatSetup => ({
+    encounterId: input.encounter.id,
+    characterId: input.encounter.characterId,
+    pollution: input.pollution,
+    shielding: input.shielding,
+    sanity: input.sanity,
+});
+
+/** 一场战斗里不变的输入（角色戾气/好感与玩家疏导力/屏障全程不变，只有心防会被安抚剥） */
+export const buildCombatContext = (input: {
+    g: CombatGlobalConfig;
+    tiers: CombatTier[];
+    brutality: number;
+    craving: number;
+    empathy: number;
+    /** 玩家屏障（减伤，不是角色心防） */
+    playerShielding: number;
+}): CombatContext => ({
+    g: input.g,
+    tiers: input.tiers,
+    brutality: input.brutality,
+    craving: input.craving,
+    empathy: input.empathy,
+    playerShielding: input.playerShielding,
+});
+
+/** 开不了战的四种原因。UI 直接用它挑提示文案，不重新判断一遍门槛 */
+export type CombatGateReason =
+    | 'UNKNOWN_ENCOUNTER'   // startCombatId 在 combats.json 里查不到（数据死链）
+    | 'LOW_POLLUTION'       // T2：角色侵蚀度还没到入场线
+    | 'LOW_SANITY'          // T3：玩家理智不够撑
+    | 'NO_QUOTA';           // T4：当日额度用完了
+
+export interface CombatGateResult {
+    ok: boolean;
+    reason: CombatGateReason | null;
+    /** ok 时必定非 null，UI 直接拿它开场 */
+    encounter: CombatEncounter | null;
+}
+
+/**
+ * 点了一个挂了战斗的选项之后，到底开不开得起来。
+ *
+ * 门槛判定**复用** canStartCombat（不在这里另写一遍不等式）——
+ * 返回 reason 只是为了让 UI 能说出「为什么打不了」，不是第二套规则。
+ */
+export const gateCombatFromChoice = (input: {
+    /** 由调用方按 startCombatId 查出来；null = 遭遇不存在 */
+    encounter: CombatEncounter | null;
+    charPollution: number;
+    playerSanity: number;
+    used: number;
+    dailyLimit: number;
+}): CombatGateResult => {
+    const enc = input.encounter;
+    if (!enc) return { ok: false, reason: 'UNKNOWN_ENCOUNTER', encounter: null };
+
+    const pass = canStartCombat({
+        pollution: input.charPollution,
+        sanity: input.playerSanity,
+        used: input.used,
+        entry: enc.entry,
+        dailyLimit: input.dailyLimit,
+    });
+    if (pass) return { ok: true, reason: null, encounter: enc };
+
+    // 逐个复核，只为给出原因（顺序 = T2 → T3 → T4）
+    if (input.charPollution < enc.entry.minPollution) {
+        return { ok: false, reason: 'LOW_POLLUTION', encounter: enc };
+    }
+    if (input.playerSanity < enc.entry.minSanity) {
+        return { ok: false, reason: 'LOW_SANITY', encounter: enc };
+    }
+    return { ok: false, reason: 'NO_QUOTA', encounter: enc };
 };
