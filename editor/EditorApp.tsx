@@ -19,6 +19,7 @@ import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
 import { CHARACTER_UNLOCKS, LOCATION_UNLOCKS } from '../content/progress';
 import { CALENDAR } from '../content/calendar';
+import { COMBATS } from '../content/combats';
 import {
     EditorDoc, emptyEvent, emptyCharacter, generateEventId, generateCharacterId,
     docToDataFiles,
@@ -77,6 +78,7 @@ const projectDoc = (): EditorDoc => ({
     characters: CHARACTER_ROSTER,
     locations: LOCATIONS,
     calendar: CALENDAR,
+    combats: COMBATS,
 });
 
 export const EditorApp: React.FC = () => {
