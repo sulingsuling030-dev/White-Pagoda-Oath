@@ -48,50 +48,13 @@ export const appendLog = (state: GameState, text: string, type: LogEntry['type']
     }],
 });
 
-// 玩家数值（体力/理智/…）的合法区间。
-// 取值依据：constants.ts 的 INITIAL_PLAYER 把 stamina/sanity 都初始化为 100，
-// 且本项目此前唯一的截断实现（本文件 applyStatChanges 里的 clamp）也是 0-100。
-// 现在把它提成显式常量 —— travel.ts 之前直接 `stamina - cost` 不截断，会算出负值。
-export const PLAYER_STAT_MIN = 0;
-export const PLAYER_STAT_MAX = 100;
-/** 夹紧到 [PLAYER_STAT_MIN, PLAYER_STAT_MAX] */
-export const clampStat = (v: number): number =>
-    Math.min(PLAYER_STAT_MAX, Math.max(PLAYER_STAT_MIN, v));
-
-/** 应用一组数值变化（纯函数，0-100 截断） */
-export const applyStatChanges = (state: GameState, changes: StatChange[]): GameState => {
-    if (!changes || changes.length === 0) return state;
-
-    const newPlayer = { ...state.player };
-    const newChars = { ...state.characters };
-
-    const clamp = clampStat;
-
-    changes.forEach(change => {
-        if (change.target === 'PLAYER') {
-            const key = change.stat as string;
-            const cur = (newPlayer as unknown as Record<string, unknown>)[key];
-            if (typeof cur === 'number') {
-                (newPlayer as unknown as Record<string, unknown>)[key] = clamp(cur + change.value);
-            }
-        } else {
-            const charId = change.target as CharacterId;
-            const char = newChars[charId];
-            if (!char) return;
-            const key = change.stat as string;
-
-            const cur = (char as unknown as Record<string, unknown>)[key];
-            if (typeof cur === 'number') {
-                newChars[charId] = {
-                    ...char,
-                    [key]: clamp(cur + change.value),
-                } as Character;
-            }
-        }
-    });
-
-    return { ...state, player: newPlayer, characters: newChars };
-};
+// --- 数值变动 ---
+// 原实现在本文件，为给 engine/combat.ts 一个「能被裸装实跑的纯模块」依赖（O10）
+// 原样搬到了 engine/statChanges.ts。这里 re-export，既有调用方零改动。
+import {
+    PLAYER_STAT_MIN, PLAYER_STAT_MAX, clampStat, applyStatChanges,
+} from './statChanges';
+export { PLAYER_STAT_MIN, PLAYER_STAT_MAX, clampStat, applyStatChanges };
 
 export interface ActionResult {
     state: GameState;
