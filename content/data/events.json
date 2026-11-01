@@ -11,11 +11,11 @@
     "choices": [
       {
         "text": "“你的精神体也很美。”",
-        "effectDescription": "尝试共情，拉近距离。",
+        "effectDescription": "尝试疏导，拉近距离。",
         "effects": [
           {
             "target": "JULIAN",
-            "stat": "resonance",
+            "stat": "craving",
             "value": 10
           },
           {
@@ -25,11 +25,11 @@
           },
           {
             "target": "JULIAN",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 5
           }
         ],
-        "resultText": "尤利安的眼睛亮了起来，藤蔓鹿的枝叶轻轻摇曳。【共鸣 +10 / 契合 +5 / 渴求 +5】"
+        "resultText": "尤利安的眼睛亮了起来，藤蔓鹿的枝叶轻轻摇曳。【好感 +20】"
       },
       {
         "text": "“你似乎对植物很了解。”",
@@ -37,16 +37,16 @@
         "effects": [
           {
             "target": "JULIAN",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 3
           },
           {
             "target": "PLAYER",
-            "stat": "authority",
+            "stat": "merit",
             "value": 2
           }
         ],
-        "resultText": "他微笑着为你介绍起温室的植物，谈吐间透着学识。【契合 +3 / 支配力 +2】"
+        "resultText": "他微笑着为你介绍起温室的植物，谈吐间透着学识。【好感 +3 / 名望 +2】"
       },
       {
         "text": "(默默点头，保持距离)",
@@ -73,7 +73,7 @@
       "type": "ACTION",
       "actionId": "chat_alex"
     },
-    "narrative": "训练场的角落里，亚历克斯正把一具训练假人拆成一地零件。金属碰撞声在空旷的场地里回荡，Fenrir 蹲在他脚边，灰色的眼睛警惕地盯着你。\n\n“看够了没有？”他头也不回，声音沙哑，“新来的首席向导，跑这儿来是视察工作，还是来闻我的污染度？”\n\n他终于转过身。汗水顺着他的下颌线滑落，眼神里是毫不掩饰的烦躁——但那烦躁底下，似乎藏着一点别的东西。",
+    "narrative": "训练场的角落里，亚历克斯正把一具训练假人拆成一地零件。金属碰撞声在空旷的场地里回荡，Fenrir 蹲在他脚边，灰色的眼睛警惕地盯着你。\n\n“看够了没有？”他头也不回，声音沙哑，“新来的首席向导，跑这儿来是视察工作，还是来闻我的侵蚀度？”\n\n他终于转过身。汗水顺着他的下颌线滑落，眼神里是毫不掩饰的烦躁——但那烦躁底下，似乎藏着一点别的东西。",
     "choices": [
       {
         "text": "“我只是想认识你。”",
@@ -81,7 +81,7 @@
         "effects": [
           {
             "target": "ALEX",
-            "stat": "resonance",
+            "stat": "craving",
             "value": 8
           },
           {
@@ -90,10 +90,10 @@
             "value": -5
           }
         ],
-        "resultText": "他愣了一下，嗤笑一声。“……认识我？行啊，那你可别后悔。”【共鸣 +8 / 暴戾 -5】"
+        "resultText": "他愣了一下，嗤笑一声。“……认识我？行啊，那你可别后悔。”【好感 +8 / 戾气 -5】"
       },
       {
-        "text": "“你的污染度有点高，需要疏导吗？”",
+        "text": "“你的侵蚀度有点高，需要疏导吗？”",
         "effectDescription": "职业口吻，公事公办。",
         "effects": [
           {
@@ -115,11 +115,11 @@
         "effects": [
           {
             "target": "ALEX",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 5
           }
         ],
-        "resultText": "沉默持续了很久。最后他烦躁地抓了把头发：“……随便你待多久。别碍事就行。”【契合 +5】"
+        "resultText": "沉默持续了很久。最后他烦躁地抓了把头发：“……随便你待多久。别碍事就行。”【好感 +5】"
       }
     ],
     "once": false,
@@ -133,7 +133,7 @@
       "type": "ACTION",
       "actionId": "seek_resonance"
     },
-    "narrative": "你缓缓释放出自己的精神触梢，像雾气般在共鸣连廊的人群中弥漫开来，试探着寻找一丝回应。\n\n突然，你的精神力仿佛撞上了一堵无形的冰墙——冷静、光滑、且坚不可摧。一股强大的、带着审视意味的精神压力反向袭来，精准地锁定了你的位置。你看到不远处的塞缪尔指挥官缓缓回过头，他那双冰蓝色的眼睛毫无波澜地看着你。\n\n“有趣的尝试，”他的声音通过精神链接直接在你脑海中响起，清晰而冷漠，“精神量级不错，但控制力像个刚学步的孩童。告诉我，你这番不合规矩的试探，是想做什么？”",
+    "narrative": "你缓缓释放出自己的精神触梢，像雾气般在共鸣连廊的人群中弥漫开来，试探着寻找一丝回应。\n\n突然，你的精神力仿佛撞上了一堵无形的冰墙——冷静、光滑、且坚不可摧。一股强大的、带着审视意味的精神压力反向袭来，精准地锁定了你的位置。你看到不远处的塞缪尔指挥官缓缓回过头，他那双冰蓝色的眼睛毫无波澜地看着你。\n\n“有趣的尝试，”他的声音通过精神链接直接在你脑海中响起，清晰而冷漠，“疏导力不错，但控制力像个刚学步的孩童。告诉我，你这番不合规矩的试探，是想做什么？”",
     "choices": [
       {
         "text": "“非常抱歉，指挥官。”",
@@ -141,7 +141,7 @@
         "effects": [
           {
             "target": "SAMUEL",
-            "stat": "obedience",
+            "stat": "craving",
             "value": 5
           },
           {
@@ -150,7 +150,7 @@
             "value": 2
           }
         ],
-        "resultText": "他微微颔首，收敛了精神压力。【臣服 +5 / 名望 +2】"
+        "resultText": "他微微颔首，收敛了精神压力。【好感 +5 / 名望 +2】"
       },
       {
         "text": "“我只是想看看谁在这里。”",
@@ -158,16 +158,16 @@
         "effects": [
           {
             "target": "SAMUEL",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 8
           },
           {
             "target": "SAMUEL",
-            "stat": "resonance",
+            "stat": "craving",
             "value": 3
           }
         ],
-        "resultText": "他眼中闪过一丝意外。“……坦率。这在白塔是稀缺品质。”【契合 +8 / 共鸣 +3】"
+        "resultText": "他眼中闪过一丝意外。“……坦率。这在白塔是稀缺品质。”【好感 +11】"
       },
       {
         "text": "(收回精神触梢，保持沉默)",
@@ -206,11 +206,11 @@
           },
           {
             "target": "ZERO",
-            "stat": "resonance",
+            "stat": "craving",
             "value": 5
           }
         ],
-        "resultText": "阴影中的存在沉默了片刻。“……直接。我喜欢直接的人。”【偏执 -5 / 共鸣 +5】"
+        "resultText": "阴影中的存在沉默了片刻。“……直接。我喜欢直接的人。”【偏执 -5 / 好感 +5】"
       },
       {
         "text": "“我只是想知道这里有什么。”",
@@ -224,7 +224,7 @@
         "effects": [
           {
             "target": "ZERO",
-            "stat": "resonance",
+            "stat": "craving",
             "value": 10
           },
           {
@@ -233,7 +233,7 @@
             "value": -5
           }
         ],
-        "resultText": "乌鸦的影子在你脚边盘旋。“你能‘听见’？……有趣。”【共鸣 +10 / 理智 -5】"
+        "resultText": "乌鸦的影子在你脚边盘旋。“你能‘听见’？……有趣。”【好感 +10 / 理智 -5】"
       }
     ],
     "stage": "初识"
@@ -268,19 +268,19 @@
           },
           {
             "target": "JULIAN",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 8
           },
           {
             "target": "JULIAN",
-            "stat": "obedience",
+            "stat": "craving",
             "value": 5
           }
         ],
         "setFlags": {
           "julian_date_unlocked": true
         },
-        "resultText": "终端几乎是立刻显示“已读”。【渴求 +10 / 契合 +8 / 臣服 +5】"
+        "resultText": "终端几乎是立刻显示“已读”。【好感 +23】"
       },
       {
         "text": "“最近太忙了，改天吧。”",
@@ -297,7 +297,7 @@
             "value": -10
           }
         ],
-        "resultText": "“……好的，没关系。”那株薄荷的照片在他手里被攥出了褶皱。【偏执 +8 / 渴求 -10】",
+        "resultText": "“……好的，没关系。”那株薄荷的照片在他手里被攥出了褶皱。【偏执 +8 / 好感 -10】",
         "nextEventId": "JULIAN_01"
       }
     ],
@@ -320,11 +320,11 @@
         }
       ]
     },
-    "narrative": "刺耳的警报响彻训练场。亚历克斯的量子兽 Fenrir 双目赤红，灰色的毛发根根倒竖，训练假人被撕成了碎片。\n\n而他本人半跪在场中央，双手抱头，指缝间渗出鲜血——精神污染已经超过了临界值，狂化就在眼前。\n\n周围的哨兵都在后退。作为向导，你是少数能靠近他的人。",
+    "narrative": "刺耳的警报响彻训练场。亚历克斯的量子兽 Fenrir 双目赤红，灰色的毛发根根倒竖，训练假人被撕成了碎片。\n\n而他本人半跪在场中央，双手抱头，指缝间渗出鲜血——精神侵蚀已经超过了临界值，狂化就在眼前。\n\n周围的哨兵都在后退。作为向导，你是少数能靠近他的人。",
     "choices": [
       {
         "text": "冲上去进行紧急疏导",
-        "effectDescription": "消耗大量体力，强行压制污染。",
+        "effectDescription": "消耗大量体力，强行压制侵蚀。",
         "effects": [
           {
             "target": "PLAYER",
@@ -338,16 +338,16 @@
           },
           {
             "target": "ALEX",
-            "stat": "obedience",
+            "stat": "craving",
             "value": 10
           },
           {
             "target": "ALEX",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 10
           }
         ],
-        "resultText": "你的精神触梢刺入狂暴的精神漩涡。他抓住你的手腕，力气大得生疼——但眼神逐渐清明。【污染 -40 / 臣服 +10 / 契合 +10 / 体力 -30】"
+        "resultText": "你的精神触梢刺入狂暴的精神漩涡。他抓住你的手腕，力气大得生疼——但眼神逐渐清明。【侵蚀 -40 / 好感 +20 / 体力 -30】"
       },
       {
         "text": "呼叫医疗中心处理",
@@ -365,11 +365,11 @@
           },
           {
             "target": "ALEX",
-            "stat": "obedience",
+            "stat": "craving",
             "value": -10
           }
         ],
-        "resultText": "医疗队给他注射了三倍剂量的抑制剂。他被拖走时看了你一眼，那眼神说不上是恨还是别的什么。【污染 -20 / 臣服 -10 / 名望 +5】"
+        "resultText": "医疗队给他注射了三倍剂量的抑制剂。他被拖走时看了你一眼，那眼神说不上是恨还是别的什么。【侵蚀 -20 / 好感 -10 / 名望 +5】"
       }
     ],
     "stage": "羁绊"
@@ -385,7 +385,7 @@
       "stats": [
         {
           "target": "SAMUEL",
-          "stat": "compatibility",
+          "stat": "craving",
           "comparison": "gte",
           "value": 30
         }
@@ -399,7 +399,7 @@
         "effects": [
           {
             "target": "SAMUEL",
-            "stat": "resonance",
+            "stat": "craving",
             "value": 10
           },
           {
@@ -408,10 +408,10 @@
             "value": 10
           }
         ],
-        "resultText": "他沉默了很久。“……我知道了。”转身时，你似乎看到他的耳尖红了。【共鸣 +10 / 渴求 +10】"
+        "resultText": "他沉默了很久。“……我知道了。”转身时，你似乎看到他的耳尖红了。【好感 +20】"
       },
       {
-        "text": "“这只是工作层面的共鸣。”",
+        "text": "“这只是工作层面的好感。”",
         "effectDescription": "官方口径，退回安全距离。",
         "effects": [
           {
@@ -421,11 +421,11 @@
           },
           {
             "target": "SAMUEL",
-            "stat": "obedience",
+            "stat": "craving",
             "value": 3
           }
         ],
-        "resultText": "“很好。”他恢复了平日的声调，但屏障的裂痕并没有合上。【屏障 +5 / 臣服 +3】"
+        "resultText": "“很好。”他恢复了平日的声调，但屏障的裂痕并没有合上。【屏障 +5 / 好感 +3】"
       }
     ],
     "stage": "羁绊"
@@ -441,7 +441,7 @@
       "stats": [
         {
           "target": "ZERO",
-          "stat": "resonance",
+          "stat": "craving",
           "comparison": "gte",
           "value": 70
         }
@@ -460,19 +460,19 @@
           },
           {
             "target": "ZERO",
-            "stat": "compatibility",
+            "stat": "craving",
             "value": 15
           },
           {
             "target": "ZERO",
-            "stat": "obedience",
+            "stat": "craving",
             "value": 10
           }
         ],
         "setFlags": {
           "zero_deep_link_available": true
         },
-        "resultText": "你坠入一片星空般的黑暗。无数记忆碎片掠过——实验室、编号、还有一场大火。【契合 +15 / 臣服 +10 / 理智 -15】"
+        "resultText": "你坠入一片星空般的黑暗。无数记忆碎片掠过——实验室、编号、还有一场大火。【好感 +25 / 理智 -15】"
       },
       {
         "text": "“还不是时候。”",

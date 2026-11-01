@@ -92,7 +92,7 @@
         "changes": [
           {
             "target": "SAMUEL",
-            "stat": "obedience",
+            "stat": "craving",
             "value": 1
           }
         ],
@@ -130,7 +130,7 @@
         "changes": [
           {
             "target": "PLAYER",
-            "stat": "authority",
+            "stat": "merit",
             "value": 2
           }
         ],
@@ -150,7 +150,7 @@
           },
           {
             "target": "PLAYER",
-            "stat": "volume",
+            "stat": "empathy",
             "value": 1
           }
         ],

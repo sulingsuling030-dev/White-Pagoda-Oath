@@ -20,11 +20,6 @@
       "background": "白塔现役最强的S级哨兵之一。精神污染长期处于高位，靠抑制剂和高强度训练维持清醒。",
       "secret": "（未解锁）"
     },
-    "stability": 60,
-    "compatibility": {
-      "initial": 40,
-      "current": 40
-    },
     "shielding": 50,
     "pollution": 20,
     "quantumBeast": {
@@ -33,17 +28,14 @@
       "status": "活跃",
       "description": "巨大的灰狼"
     },
-    "resonance": 10,
-    "obedience": 20,
     "paranoia": 30,
     "brutality": 60,
-    "craving": 10,
+    "craving": 40,
     "bindingStatus": "未结合",
     "memories": [],
     "clearanceLevel": 5,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
-    "sanity": 100,
     "currentLocationId": "TRAINING_GROUND"
   },
   {
@@ -67,11 +59,6 @@
       "background": "白塔中央指挥部的执行官，精神屏障强度常年维持在95以上，被视为不可撼动的标杆。",
       "secret": "（未解锁）"
     },
-    "stability": 90,
-    "compatibility": {
-      "initial": 10,
-      "current": 10
-    },
     "shielding": 95,
     "pollution": 5,
     "quantumBeast": {
@@ -80,17 +67,14 @@
       "status": "静默",
       "description": "优雅的雪豹"
     },
-    "resonance": 5,
-    "obedience": 10,
     "paranoia": 10,
     "brutality": 20,
-    "craving": 5,
+    "craving": 10,
     "bindingStatus": "未结合",
     "memories": [],
     "clearanceLevel": 9,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
-    "sanity": 100,
     "currentLocationId": "CENTRAL_COMMAND"
   },
   {
@@ -114,11 +98,6 @@
       "background": "恒温花园的常驻治疗师，擅长精神疏导。表面温柔体贴，内心却有着极强的占有欲。",
       "secret": "（未解锁）"
     },
-    "stability": 75,
-    "compatibility": {
-      "initial": 60,
-      "current": 60
-    },
     "shielding": 60,
     "pollution": 15,
     "quantumBeast": {
@@ -127,17 +106,14 @@
       "status": "平静",
       "description": "长着枝叶角的鹿"
     },
-    "resonance": 30,
-    "obedience": 40,
     "paranoia": 20,
     "brutality": 10,
-    "craving": 30,
+    "craving": 60,
     "bindingStatus": "未结合",
     "memories": [],
     "clearanceLevel": 6,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
-    "sanity": 100,
     "currentLocationId": "GARDEN"
   },
   {
@@ -161,11 +137,6 @@
       "background": "游走在白塔底层暗域的暗网行者，精神体是一只融入阴影的乌鸦。偏执度极高。",
       "secret": "（未解锁）"
     },
-    "stability": 40,
-    "compatibility": {
-      "initial": 5,
-      "current": 5
-    },
     "shielding": 80,
     "pollution": 40,
     "quantumBeast": {
@@ -174,17 +145,14 @@
       "status": "隐匿",
       "description": "融入阴影的乌鸦"
     },
-    "resonance": 50,
-    "obedience": 5,
     "paranoia": 80,
     "brutality": 50,
-    "craving": 20,
+    "craving": 5,
     "bindingStatus": "未结合",
     "memories": [],
     "clearanceLevel": 0,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
-    "sanity": 100,
     "currentLocationId": "BLACK_MARKET"
   }
 ]

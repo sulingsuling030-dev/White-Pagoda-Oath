@@ -22,8 +22,8 @@ const chatTrees: Record<CharacterId, ChatTree> = {
         'initial': {
             prompt: '有事？',
             options: [
-                { text: '没什么，就是想和你说说话。', response: '……无聊。', nextState: 'initial', changes: [{ target: CharacterId.ALEX, stat: 'obedience', value: 2 }] },
-                { text: '听说你最近在训练场很烦躁。', response: '和你无关。别多管闲事。', nextState: 'initial', changes: [{ target: CharacterId.ALEX, stat: 'brutality', value: 1 }, { target: CharacterId.ALEX, stat: 'obedience', value: -1 }] },
+                { text: '没什么，就是想和你说说话。', response: '……无聊。', nextState: 'initial', changes: [{ target: CharacterId.ALEX, stat: 'craving', value: 2 }] },
+                { text: '听说你最近在训练场很烦躁。', response: '和你无关。别多管闲事。', nextState: 'initial', changes: [{ target: CharacterId.ALEX, stat: 'brutality', value: 1 }, { target: CharacterId.ALEX, stat: 'craving', value: -1 }] },
             ]
         }
     },
@@ -31,9 +31,9 @@ const chatTrees: Record<CharacterId, ChatTree> = {
         'initial': {
             prompt: '有何贵干？',
             options: [
-                { text: '向您问好，指挥官。', response: '收到了。白塔的秩序需要每个人恪尽职守。', nextState: 'initial', changes: [{ target: CharacterId.SAMUEL, stat: 'obedience', value: 2 }, { target: 'PLAYER', stat: 'merit', value: 1 }] },
+                { text: '向您问好，指挥官。', response: '收到了。白塔的秩序需要每个人恪尽职守。', nextState: 'initial', changes: [{ target: CharacterId.SAMUEL, stat: 'craving', value: 2 }, { target: 'PLAYER', stat: 'merit', value: 1 }] },
                 { text: '你似乎总是在忙。', response: '维持这座塔的运转需要付出代价。', nextState: 'initial' },
-                { text: '你的精神屏障很完美。', response: '谢谢。完美的屏障是抵御一切混乱的基础。', nextState: 'initial', changes: [{ target: CharacterId.SAMUEL, stat: 'obedience', value: 1 }, { target: CharacterId.SAMUEL, stat: 'paranoia', value: 2 }] },
+                { text: '你的精神屏障很完美。', response: '谢谢。完美的屏障是抵御一切混乱的基础。', nextState: 'initial', changes: [{ target: CharacterId.SAMUEL, stat: 'craving', value: 1 }, { target: CharacterId.SAMUEL, stat: 'paranoia', value: 2 }] },
             ]
         }
     },

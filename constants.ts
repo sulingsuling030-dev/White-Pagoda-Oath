@@ -103,11 +103,8 @@ export const INITIAL_PLAYER: PlayerStats = {
   stamina: 100,
   sanity: 100,
   rank: 'A',
-  volume: 50,
   empathy: 60,
   shielding: 40,
-  authority: 20,
-  mildness: 50,
   merit: 10,
   spirit: {
     name: 'Mochi',

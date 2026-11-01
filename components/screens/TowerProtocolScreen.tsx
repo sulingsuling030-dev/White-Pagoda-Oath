@@ -123,10 +123,10 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({ player
                   </div>
                   <div className="space-y-3">
                       <div className="flex justify-between">
-                          <span className={mutedClass}>精神量级</span>
-                          <span className={valueClass}>{player.volume}%</span>
+                          <span className={mutedClass}>疏导力</span>
+                          <span className={valueClass}>{player.empathy}%</span>
                       </div>
-                      <div className={`w-full h-2 rounded-full overflow-hidden ${isRetro ? 'bg-[#0f172a] rounded-none border border-[#334155]' : 'bg-slate-100'}`}><div className="bg-cyan-500 h-full" style={{width: `${player.volume}%`}}></div></div>
+                      <div className={`w-full h-2 rounded-full overflow-hidden ${isRetro ? 'bg-[#0f172a] rounded-none border border-[#334155]' : 'bg-slate-100'}`}><div className="bg-cyan-500 h-full" style={{width: `${player.empathy}%`}}></div></div>
                       
                       <div className="flex justify-between mt-1">
                           <span className={mutedClass}>屏障强度</span>

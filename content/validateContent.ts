@@ -112,10 +112,7 @@ export function validateCharacters(raw: unknown): DataIssue[] {
         if (!isObj(c)) { err('条目不是对象'); return; }
         if (!isStr(c.id) || !c.id.trim()) err('缺少 id');
         if (!isStr(c.name) || !c.name.trim()) err('缺少 name');
-        if (!isObj(c.compatibility) || !isNum(c.compatibility.current)) {
-            warn('compatibility 缺少数值（引擎读取 .current 时会出错，已按 0 兜底）');
-        }
-        for (const k of ['stability', 'shielding', 'pollution', 'resonance', 'obedience', 'paranoia', 'brutality', 'craving', 'sanity'] as const) {
+        for (const k of ['shielding', 'pollution', 'paranoia', 'brutality', 'craving'] as const) {
             if (c[k] !== undefined && !isNum(c[k])) warn(`${k} 不是数字`);
         }
         if (c.currentLocationId !== undefined && !isStr(c.currentLocationId)) warn('currentLocationId 不是字符串');
@@ -126,14 +123,7 @@ export function validateCharacters(raw: unknown): DataIssue[] {
 export function sanitizeCharacters(raw: unknown): unknown[] {
     if (!Array.isArray(raw)) return [];
     return raw
-        .filter((c): c is Record<string, unknown> => isObj(c) && isStr(c.id) && !!c.id.trim() && isStr(c.name))
-        .map(c => {
-            // compatibility.current 是引擎必读的字段，坏了就兜底成 0，别让游戏崩
-            if (!isObj(c.compatibility) || !isNum(c.compatibility.current)) {
-                return { ...c, compatibility: { initial: 0, current: 0 } };
-            }
-            return c;
-        });
+        .filter((c): c is Record<string, unknown> => isObj(c) && isStr(c.id) && !!c.id.trim() && isStr(c.name));
 }
 
 // ---------------------------------------------------------------

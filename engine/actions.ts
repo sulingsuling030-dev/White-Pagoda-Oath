@@ -58,7 +58,7 @@ export const PLAYER_STAT_MAX = 100;
 export const clampStat = (v: number): number =>
     Math.min(PLAYER_STAT_MAX, Math.max(PLAYER_STAT_MIN, v));
 
-/** 应用一组数值变化（纯函数，0-100 截断；compatibility 写入 current） */
+/** 应用一组数值变化（纯函数，0-100 截断） */
 export const applyStatChanges = (state: GameState, changes: StatChange[]): GameState => {
     if (!changes || changes.length === 0) return state;
 
@@ -79,14 +79,6 @@ export const applyStatChanges = (state: GameState, changes: StatChange[]): GameS
             const char = newChars[charId];
             if (!char) return;
             const key = change.stat as string;
-
-            if (key === 'compatibility') {
-                newChars[charId] = {
-                    ...char,
-                    compatibility: { ...char.compatibility, current: clamp(char.compatibility.current + change.value) }
-                };
-                return;
-            }
 
             const cur = (char as unknown as Record<string, unknown>)[key];
             if (typeof cur === 'number') {

@@ -150,16 +150,16 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({ player, currentHour, wea
              )}
              
              <div className="space-y-6 mt-2">
-                 {/* Spirit - CYAN */}
+                 {/* Soothing - CYAN */}
                  <div className="group">
                     <div className="flex justify-between text-[10px] mb-1 font-mono uppercase tracking-wider items-end">
                         <span className={`flex items-center gap-1 ${isRetro ? 'text-[#22d3ee]' : 'text-cyan-700 font-bold'}`}>
                             {isRetro && <span className="w-1 h-1 bg-current"></span>}
-                            精神量级 (MENTAL VOL)
+                            疏导力 (SOOTHING)
                         </span>
-                        <span className={isRetro ? 'text-white bg-[#0f172a] px-1' : currentTheme.colors.textMuted}>{player.volume}%</span>
+                        <span className={isRetro ? 'text-white bg-[#0f172a] px-1' : currentTheme.colors.textMuted}>{player.empathy}%</span>
                     </div>
-                    <TechBar value={player.volume} colorClass={isRetro ? "bg-[#22d3ee]" : "bg-cyan-500"} emptyClass={isRetro ? "bg-[#1e293b] border border-[#22d3ee]/20" : "bg-slate-200"} />
+                    <TechBar value={player.empathy} colorClass={isRetro ? "bg-[#22d3ee]" : "bg-cyan-500"} emptyClass={isRetro ? "bg-[#1e293b] border border-[#22d3ee]/20" : "bg-slate-200"} />
                  </div>
                  
                  {/* Sanity - ROSE/PURPLE */}
@@ -201,11 +201,10 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({ player, currentHour, wea
         </div>
 
         {/* Social Metrics Section */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
             {[
-                { label: '支配力', val: player.authority, color: isRetro ? 'text-[#F59E0B]' : 'text-amber-600', border: isRetro ? 'border-[#F59E0B]/30' : 'border-amber-200', bg: isRetro ? 'bg-[#F59E0B]/5' : 'bg-amber-50' },
-                { label: '温和度', val: player.mildness, color: isRetro ? 'text-[#22d3ee]' : 'text-teal-600', border: isRetro ? 'border-[#22d3ee]/30' : 'border-teal-200', bg: isRetro ? 'bg-[#22d3ee]/5' : 'bg-teal-50' },
-                { label: '名望', val: player.merit, color: isRetro ? 'text-[#34d399]' : 'text-indigo-600', border: isRetro ? 'border-[#34d399]/30' : 'border-indigo-200', bg: isRetro ? 'bg-[#34d399]/5' : 'bg-indigo-50' }
+                { label: '名望', val: player.merit, color: isRetro ? 'text-[#34d399]' : 'text-indigo-600', border: isRetro ? 'border-[#34d399]/30' : 'border-indigo-200', bg: isRetro ? 'bg-[#34d399]/5' : 'bg-indigo-50' },
+                { label: '清洁度', val: player.cleanliness, color: isRetro ? 'text-[#22d3ee]' : 'text-teal-600', border: isRetro ? 'border-[#22d3ee]/30' : 'border-teal-200', bg: isRetro ? 'bg-[#22d3ee]/5' : 'bg-teal-50' }
             ].map((stat, i) => (
                 <div key={i} className={`flex flex-col items-center p-2 border backdrop-blur-sm ${stat.bg} ${stat.border}`}
                      style={isRetro ? { clipPath: 'polygon(0 0, 100% 0, 100% 85%, 85% 100%, 0 100%)' } : { borderRadius: '0.125rem' }}>

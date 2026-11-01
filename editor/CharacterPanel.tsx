@@ -46,15 +46,11 @@ const sectionTitleClass = 'text-xs font-bold text-slate-400 uppercase tracking-w
 
 /** 可编辑的数值字段（左=字段名，右=显示名） */
 const EDITABLE_STATS: { key: keyof Character; label: string }[] = [
-    { key: 'stability', label: '精神阈值' },
-    { key: 'shielding', label: '屏障强度' },
-    { key: 'pollution', label: '污染度' },
-    { key: 'resonance', label: '共鸣度' },
-    { key: 'obedience', label: '臣服度' },
+    { key: 'shielding', label: '心防' },
+    { key: 'pollution', label: '侵蚀度' },
     { key: 'paranoia', label: '偏执度' },
-    { key: 'brutality', label: '暴戾值' },
-    { key: 'craving', label: '渴求度' },
-    { key: 'sanity', label: '理智' },
+    { key: 'brutality', label: '戾气' },
+    { key: 'craving', label: '好感' },
 ];
 
 /** 可编辑的档案条目 */
@@ -282,17 +278,6 @@ export const CharacterPanel: React.FC<Props> = ({
                         <div className={cardClass}>
                             <div className={sectionTitleClass}>数值初始值（开局时的养成基线）</div>
                             <div className="grid grid-cols-3 gap-3">
-                                <div>
-                                    <label className={labelClass}>契合度</label>
-                                    <input type="number" className={inputClass}
-                                        value={selected.compatibility?.initial ?? 0}
-                                        onChange={e => patch({
-                                            compatibility: {
-                                                initial: Number(e.target.value),
-                                                current: Number(e.target.value),
-                                            },
-                                        })} />
-                                </div>
                                 {EDITABLE_STATS.map(s => (
                                     <div key={String(s.key)}>
                                         <label className={labelClass}>{s.label}</label>

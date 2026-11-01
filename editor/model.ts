@@ -49,11 +49,8 @@ export interface StatMeta { key: string; label: string; }
 export const PLAYER_STATS: StatMeta[] = [
     { key: 'stamina', label: playerStatLabel('stamina') },
     { key: 'sanity', label: playerStatLabel('sanity') },
-    { key: 'volume', label: playerStatLabel('volume') },
     { key: 'empathy', label: playerStatLabel('empathy') },
     { key: 'shielding', label: playerStatLabel('shielding') },
-    { key: 'authority', label: playerStatLabel('authority') },
-    { key: 'mildness', label: playerStatLabel('mildness') },
     { key: 'merit', label: playerStatLabel('merit') },
     { key: 'cleanliness', label: playerStatLabel('cleanliness') },
     { key: 'day', label: playerStatLabel('day') },
@@ -61,16 +58,11 @@ export const PLAYER_STATS: StatMeta[] = [
 
 /** 角色数值目录（显示名来自 content/labels.ts，可在编辑器里改） */
 export const CHAR_STATS: StatMeta[] = [
-    { key: 'compatibility', label: charStatLabel('compatibility') },
-    { key: 'resonance', label: charStatLabel('resonance') },
-    { key: 'obedience', label: charStatLabel('obedience') },
     { key: 'craving', label: charStatLabel('craving') },
     { key: 'paranoia', label: charStatLabel('paranoia') },
     { key: 'brutality', label: charStatLabel('brutality') },
     { key: 'pollution', label: charStatLabel('pollution') },
-    { key: 'stability', label: charStatLabel('stability') },
     { key: 'shielding', label: charStatLabel('shielding') },
-    { key: 'sanity', label: charStatLabel('sanity') },
 ];
 
 /** 取数值显示名（玩家 / 角色 自动分流） */
@@ -177,22 +169,17 @@ export const emptyCharacter = (id: string, name: string): Character => ({
     description: '',
     tags: [],
     profile: {},
-    stability: 50,
-    compatibility: { initial: 10, current: 10 },
     shielding: 50,
     pollution: 10,
     quantumBeast: { name: '', type: '', status: '稳定', description: '' },
-    resonance: 0,
-    obedience: 0,
     paranoia: 20,
     brutality: 20,
-    craving: 0,
+    craving: 10,
     bindingStatus: BindingStatus.UNBOUND,
     memories: [],
     clearanceLevel: 3,
     condition: 'NORMAL',
     inhibitorEffect: 'NONE',
-    sanity: 100,
     currentLocationId: LocationId.TOWER_HALL,
 });
 

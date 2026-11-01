@@ -103,8 +103,8 @@ checkUnique(characters, 'characters');
 checkUnique(locations, 'locations');
 
 // ---------- A2 stat 白名单 ----------
-const PLAYER_STATS = new Set(['stamina', 'sanity', 'volume', 'empathy', 'shielding', 'authority', 'mildness', 'merit', 'cleanliness']);
-const CHAR_STATS = new Set(['stability', 'compatibility', 'shielding', 'pollution', 'resonance', 'obedience', 'paranoia', 'brutality', 'craving', 'sanity']);
+const PLAYER_STATS = new Set(['stamina', 'sanity', 'empathy', 'shielding', 'merit', 'cleanliness']);
+const CHAR_STATS = new Set(['shielding', 'pollution', 'paranoia', 'brutality', 'craving']);
 function checkStat(target, stat, at) {
     const ok = target === 'PLAYER' ? PLAYER_STATS.has(stat) : CHAR_STATS.has(stat);
     if (!ok) {

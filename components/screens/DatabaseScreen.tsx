@@ -75,7 +75,7 @@ const CharacterCard: React.FC<{ char: Character; onClick: () => void; isRetro: b
                     {char.id === CharacterId.ZERO ? 'Ø' : char.name.charAt(0)}
                 </div>
                 {/* Status Indicator */}
-                <div className={`absolute bottom-0 right-0 w-4 h-4 border-2 ${isRetro ? 'border-[#1e293b] rounded-none rotate-45' : 'border-white rounded-full'} ${char.stability > 50 ? 'bg-green-500' : 'bg-red-500'}`} />
+                <div className={`absolute bottom-0 right-0 w-4 h-4 border-2 ${isRetro ? 'border-[#1e293b] rounded-none rotate-45' : 'border-white rounded-full'} ${char.pollution < 50 ? 'bg-green-500' : 'bg-red-500'}`} />
             </div>
 
             {/* Text Info */}
@@ -85,8 +85,8 @@ const CharacterCard: React.FC<{ char: Character; onClick: () => void; isRetro: b
                     <span className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded-sm font-bold ${isRetro ? 'bg-[#0f172a] text-gray-300 border border-[#334155]' : 'bg-slate-100 text-slate-500'}`}>{char.class}</span>
                 </div>
                 <div className={`mt-4 pt-3 border-t w-full flex justify-between items-center px-2 ${isRetro ? 'border-[#334155]' : 'border-slate-100'}`}>
-                    <span className={`text-[10px] font-mono font-bold ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>SYNC</span>
-                    <span className={`text-sm font-mono font-bold ${isRetro ? 'text-[#22d3ee]' : 'text-amber-600'}`}>{char.compatibility.current}%</span>
+                    <span className={`text-[10px] font-mono font-bold ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>AFFECTION</span>
+                    <span className={`text-sm font-mono font-bold ${isRetro ? 'text-[#22d3ee]' : 'text-amber-600'}`}>{char.craving}%</span>
                 </div>
             </div>
         </button>
@@ -162,8 +162,8 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                             <p className={`mt-3 text-sm italic ${textSub}`}>"{char.description}"</p>
                         </div>
                         <div className={`${cardBg} p-4 rounded-lg min-w-[140px] text-center`}>
-                            <p className={`text-[10px] font-mono uppercase mb-1 font-bold tracking-wider ${isRetro ? 'text-[#F59E0B]' : 'text-amber-600'}`}>契合度 (Compatibility)</p>
-                            <p className={`text-3xl font-mono font-bold tracking-tighter ${textMain}`}>{char.compatibility.current}<span className="text-sm opacity-50 ml-1">%</span></p>
+                            <p className={`text-[10px] font-mono uppercase mb-1 font-bold tracking-wider ${isRetro ? 'text-[#F59E0B]' : 'text-amber-600'}`}>好感 (Affection)</p>
+                            <p className={`text-3xl font-mono font-bold tracking-tighter ${textMain}`}>{char.craving}<span className="text-sm opacity-50 ml-1">%</span></p>
                         </div>
                     </div>
 
@@ -175,11 +175,8 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                                 {isRetro ? 'CORE_METRICS' : '核心数据 (Core Metrics)'}
                             </h4>
                             <div className="space-y-5">
-                                <StatBar label="精神阈值" value={char.stability} color={getStatColor(char.stability)} isRetro={isRetro} />
-                                <StatBar label="屏障强度" value={char.shielding} color="bg-sky-500" isRetro={isRetro} />
-                                {char.class === CharacterClass.SENTINEL && (
-                                    <StatBar label="污染度" value={char.pollution} color="bg-purple-500" isRetro={isRetro} />
-                                )}
+                                <StatBar label="侵蚀度" value={char.pollution} color={getStatColor(char.pollution)} isRetro={isRetro} />
+                                <StatBar label="心防" value={char.shielding} color="bg-sky-500" isRetro={isRetro} />
                             </div>
                         </div>
 
@@ -190,10 +187,9 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                                 {isRetro ? 'PSYCHE_MODEL' : '心理模型 (Psyche)'}
                             </h4>
                             <div className="grid grid-cols-2 gap-x-8 gap-y-5">
-                                <StatBar label="臣服度" value={char.obedience} color="bg-amber-400" isRetro={isRetro} />
                                 <StatBar label="偏执度" value={char.paranoia} color="bg-indigo-500" isRetro={isRetro} />
-                                <StatBar label="暴戾值" value={char.brutality} color="bg-red-500" isRetro={isRetro} />
-                                <StatBar label="渴求度" value={char.craving} color="bg-pink-500" isRetro={isRetro} />
+                                <StatBar label="戾气" value={char.brutality} color="bg-red-500" isRetro={isRetro} />
+                                <StatBar label="好感" value={char.craving} color="bg-pink-500" isRetro={isRetro} />
                             </div>
                         </div>
                     </div>

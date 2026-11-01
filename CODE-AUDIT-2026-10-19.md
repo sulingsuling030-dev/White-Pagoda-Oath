@@ -448,5 +448,64 @@ F9 的升级信号第三条「用户开始在编辑器里自己改 actions」已
 
 ---
 
+## 17. 角色行动逻辑（作息表）+ 时间系统 + 第 5 个数据文件（2026-10-21 ~ 10-30 补记）
+
+### 17.1 玩法口径（用户已确认的 5 行）
+```
+1. 这是「角色作息表」——规定每个角色在什么时间、在哪个地点、以及剧情推进到哪一步之后才出现。
+2. 角色档案页底部新增「行动逻辑」卡片，一条规则 =「满足这些条件时，他在○○」；想写"他不在"，就勾「不在场」。
+3. 多条同时命中时，条件写得越具体越优先；一样具体则列表靠后的赢——所以「剧情推进后」的规则放最下面。
+4. 一条都没配时，他仍在档案里那个默认位置，和你今天看到的完全一样，不会因为升级就消失。
+5. 以后要改"他周二下午不在指挥部"，只需在卡片上拖一条规则，不用碰代码。
+```
+**本轮范围：只做数据模型 + 编辑器配置，游戏内暂不生效。** 编辑器入口 = 角色档案页。
+
+### 17.2 关键架构裁决（推翻了设计稿一条）
+**作息数据不能挂 `Character`，必须放 `calendar.json` 的 `schedules` 键。**
+- `SAVE_TOP_LEVEL_KEYS`（`engine/saveSchema.ts:210-215`）第 211 行含 `'characters'` → 角色数据整份进存档
+- `reconcileCharacters`（`saveSchema.ts:362`）在 `:378` 做 `deepMergePlain(baseChar, savedChar)` → **存档压过内容**
+- 若挂 `Character` 上：编辑器改了作息 → 读老档仍是旧的 → **静默失效、零报错**。本轮功能在真实存档里不生效
+
+**时间系统一律「由 `day` 派生」，不进 GameState**（→ 不进白名单 → 老存档零影响）：
+`weekdayOf(day) = ((day-1)%7+7)%7`（**必须防负数**）；`seasonOf(day) = floor((day-1)/30)%4`；月长固定 30 天。
+**节日用「月+日」定位，不用「第 N 天」** —— 按第 N 天的节日一辈子只发生一次，生日/纪念日必须每年循环。
+
+### 17.3 执行记录
+| commit | 内容 |
+|---|---|
+| `5d6d3a3` | 数据模型 + 时间系统 + 第 5 个数据文件全链路登记（15 files, +1081/-29） |
+| `1072032` | 角色档案页「行动逻辑」卡片 + 沙盒时刻滑块（8 files, +928/-10） |
+| `047e808` | 补 5 处护栏（P4-1 节日 durationDays 下界 / P4-2 沙盒时刻链路 / N2 双清单绑定 / N3 未生效提示 / N5 memory 去跟踪） |
+| `cdae439` | 删 `isConfined` 假开关 + 删 0 字节 `components/NPCAtlas.tsx` |
+| `58570ca` | `cooldownHours` 完整接线（新建 `engine/cooldown.ts` + engine 读数 + 编辑器输入框 + 16 条断言） |
+| `6a40085` | N2 双清单断言放宽引号匹配（消除假红） |
+
+`npm test` 最终 **347 条**（saves 73 / backup 78 / locationform 39 / appearance 141 / cooldown 16）+ check-content；`tsc --noEmit` 0 错；strict 构建 exit=0。
+**P4 验收：初验不通过（fail 2）→ 补件 → 复验通过（blocked 0 + fail 0 = 0）。**
+
+### 17.4 ⚠️ 事故：`components/` 15 个文件曾整体消失（第三次同类）
+执行 `git rm components/NPCAtlas.tsx` 后，`components/` **整个目录（含 screens/）从工作区消失**，15 个文件全为 ` D`（工作区删除、未暂存）。
+**恢复方式（未用 checkout/reset/stash）**：`git ls-files -z` 取清单 → `git status --porcelain -z` 筛 `^ D` → `git cat-file blob HEAD:"<path>"` 取原始字节 → `writeFileSync` 写回 → tsc 回 0 错、测试全绿。
+**根因未证实**：假设 ① 同一时段另一 agent 在同一工作区跑 git 写操作（并发踩踏）；② 本机 shell shim 不稳定（每次报 `dirname: command not found` 但命令仍执行）。
+**新增纪律**：同一工作区**同一时刻只允许一个 agent 执行 git 写操作**（前两次同类事故：第 2 批 11 个 editor 文件 → 本次 15 个 components 文件）。
+
+### 17.5 新发现的债（不在 §15.3 清单里）
+1. **engine 半数模块无法被 node 导入** —— `actions/travel/unlocks/eventEngine/conditions/initialState` 写的是 `from '../types'`（**无 `.ts` 扩展名**），node ESM 不补齐 → **永远进不了断言网**。这是「6 个 engine 文件零行为断言」的根因。新模块一律显式 `.ts`。
+2. **engine → content 数据依赖**（`travel`/`unlocks` → `content/progress`；`eventEngine` → `content/eventRegistry`）→ 永远装不进 node。新系统照 `appearance.ts`：**数据由参数传入**。
+3. **假开关 2 个**（首次出现在数据契约层）：`cooldownHours` 声明+校验通过但 engine 从不读（已接线）；`isConfined` 全项目 0 引用（已删）。
+4. **N2：两份数据文件清单无断言绑定** —— `backupStore.DATA_FILES` 与 `check-content.mjs` 的 `readJson` 互相无绑定，加第 6 个文件漏登记是**静默**的（已加双向登记断言）。
+
+### 17.6 加新系统的「标准接入点」清单（17 条，13 条机械照抄）
+见 `.workbuddy/memory/2026-10-30.md`。**每次需重新判断的只有 4 件事**：① 数据形状 array 还是 object ② 要不要新增编辑器 TAB ③ warn/error 分档 ④ 沙盒要不要加预览维度。
+**一条硬顺序**：建数据文件必须早于改 `check-content.mjs`（`readJson` 遇文件不存在会抛异常直接退出）。
+**最容易漏**：`check-content.mjs` 的 `ENGINE_INTERNAL_BY_FILE` 要给新 engine 文件登记豁免词，否则 A11 会把新文件里的字符串字面量判成「疑似硬编码内容 ID」→ **构建直接红**。
+
+### 17.7 types.ts 准入规则（柯桥良裁决：不拆分，改立闸门）
+`types.ts` 现 489 行**不拆**。新增**可选字段**必须同时具备：① engine 有读取点 ② 编辑器 UI 或 validate/sanitize 有写入/校验点 ③ 至少一条断言。**三者缺一不得进 `types.ts`**。
+
+---
+
 审查人：柯桥良（架构，两轮）· 寇豆码（程序）· 严过关（QA，两轮）
 汇编：范可控（制作人）
+
+_§17 补记于 2026-10-30：角色行动逻辑 + 时间系统 + 第 5 个数据文件 + 假开关修复 + components 事故。审查人：游有方（设计）· 柯桥良（架构）· 寇豆码（程序）· 严过关（QA）。_

@@ -135,14 +135,9 @@ export interface Character {
   profile?: CharacterProfile; // 可编辑档案条目
   
   // --- Section 2: Core Mechanics ---
-  stability: number; // 精神阈值 (0-100)
-  compatibility: {
-    initial: number; // 初始匹配 (0-100)
-    current: number; // 当前契合 (0-100)
-  };
-  shielding: number; // 精神屏障强度 (0-100)
-  pollution: number; // 污染度/狂化值 (0-100, Sentinel only)
-  
+  shielding: number; // 心防 (0-100) —— 战斗中降低玩家疏导效率的抗性，不是护盾
+  pollution: number; // 侵蚀度 (0-100, Sentinel only) —— 触发疏导战的条件之一
+
   // --- Section 3: Mental Entity System ---
   quantumBeast: {
     name: string;
@@ -150,13 +145,11 @@ export interface Character {
     status: string; // 精神体状态
     description: string;
   };
-  resonance: number;  // 感官共鸣度 (0-100)
 
   // --- Section 4: Relationship Dynamics ---
-  obedience: number;      // 臣服度 (0-100)
-  paranoia: number;       // 偏执度 (0-100)
-  brutality: number;      // 暴戾值 (0-100)
-  craving: number;        // 渴求度 (0-100)
+  paranoia: number;       // 偏执度 (0-100) —— 剧情走向分叉
+  brutality: number;      // 戾气 (0-100) —— 战斗中的攻击力
+  craving: number;        // 好感 (0-100) —— 养成主数值 / 剧情门槛
   bindingStatus: BindingStatus;
   
   // --- Other ---
@@ -164,7 +157,6 @@ export interface Character {
   clearanceLevel: number; 
   condition: string; 
   inhibitorEffect: 'NONE' | 'ACTIVE' | 'WITHDRAWAL';
-  sanity: number; // Retained for specific story checks, stability is the main mechanic now.
   notes?: string;
   currentLocationId: LocationId;
 }
@@ -186,13 +178,10 @@ export interface PlayerStats {
   
   // 1. 核心基础 (Base)
   rank: 'S' | 'A' | 'B' | 'C' | 'D'; // 精神职阶
-  volume: number; // 精神量级 (0-100)
-  empathy: number; // 共情阈值 (0-100)
-  shielding: number; // 屏障强度 (0-100)
+  empathy: number; // 疏导力 (0-100) —— 战斗中的输出
+  shielding: number; // 屏障 (0-100) —— 战斗中的减伤
   
   // 2. 养成社交 (Social)
-  authority: number; // 支配力 (0-100)
-  mildness: number; // 温和度 (0-100)
   merit: number; // 白塔名望 (0-100)
   
   // 3. 核心机制 (Sense)
@@ -205,13 +194,11 @@ export interface PlayerStats {
 
 /** 玩家可变更数值字段 */
 export type PlayerStatKey =
-    | 'stamina' | 'sanity' | 'volume' | 'empathy' | 'shielding'
-    | 'authority' | 'mildness' | 'merit' | 'cleanliness';
+    | 'stamina' | 'sanity' | 'empathy' | 'shielding' | 'merit' | 'cleanliness';
 
 /** 角色可变更数值字段 */
 export type CharacterStatKey =
-    | 'stability' | 'compatibility' | 'shielding' | 'pollution'
-    | 'resonance' | 'obedience' | 'paranoia' | 'brutality' | 'craving' | 'sanity';
+    | 'shielding' | 'pollution' | 'paranoia' | 'brutality' | 'craving';
 
 export interface StatChange {
   target: 'PLAYER' | CharacterId;

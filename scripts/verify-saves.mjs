@@ -36,7 +36,7 @@ const ok = (name, cond, extra = '') => {
 const mkState = (charExtra = {}) => ({
     currentScreen: 'MAP',
     player: { name: '向导A', day: 3, stamina: 80, role: '向导' },
-    characters: { ALEX: { id: 'ALEX', name: '亚力克斯', resonance: 42, stability: 50 }, ...charExtra },
+    characters: { ALEX: { id: 'ALEX', name: '亚力克斯', craving: 42, paranoia: 50 }, ...charExtra },
     currentHour: 8,
     currentLocationId: null,
     logHistory: [{ id: 'l1', day: 1, timeStr: '08:00', text: 'x', type: 'system' }],
@@ -112,23 +112,23 @@ ok('缺 logHistory → 自动补 []', rNoLog.ok === true && Array.isArray(rNoLog
 
 console.log('\n--- 3. 角色合并（Record 按 key，不是数组）---');
 const INITIAL = {
-    ALEX: { id: 'ALEX', name: '亚力克斯', resonance: 0, stability: 50, shielding: 10 },
-    SAMUEL: { id: 'SAMUEL', name: '塞缪尔', resonance: 0, stability: 50, shielding: 10 },
-    ZERO: { id: 'ZERO', name: '零', resonance: 0, stability: 50, shielding: 10 },
-    NEWONE: { id: 'NEWONE', name: '新角色', resonance: 0, stability: 50, shielding: 10 },
+    ALEX: { id: 'ALEX', name: '亚力克斯', craving: 0, paranoia: 50, shielding: 10 },
+    SAMUEL: { id: 'SAMUEL', name: '塞缪尔', craving: 0, paranoia: 50, shielding: 10 },
+    ZERO: { id: 'ZERO', name: '零', craving: 0, paranoia: 50, shielding: 10 },
+    NEWONE: { id: 'NEWONE', name: '新角色', craving: 0, paranoia: 50, shielding: 10 },
 };
 const oldSave = {
-    ALEX: { id: 'ALEX', name: '亚力克斯', resonance: 77, stability: 20 },   // 改过的值要保留
-    RETIRED: { id: 'RETIRED', name: '已下线角色', resonance: 5 },            // 基准里没有 → 保留
+    ALEX: { id: 'ALEX', name: '亚力克斯', craving: 77, paranoia: 20 },   // 改过的值要保留
+    RETIRED: { id: 'RETIRED', name: '已下线角色', craving: 5 },            // 基准里没有 → 保留
 };
 const rec = reconcileCharacters(INITIAL, oldSave);
 const keys = Object.keys(rec.merged);
 ok('key 集合 ⊇ INITIAL 全部 key', Object.keys(INITIAL).every(k => keys.includes(k)), keys.join(','));
-ok('旧档已有的值被保留（ALEX.resonance=77）', rec.merged.ALEX.resonance === 77 && rec.merged.ALEX.stability === 20);
+ok('旧档已有的值被保留（ALEX.craving=77）', rec.merged.ALEX.craving === 77 && rec.merged.ALEX.paranoia === 20);
 ok('新增字段走缺省（ALEX.shielding=10）', rec.merged.ALEX.shielding === 10);
 ok('缺失的角色被补齐（addedIds 含 SAMUEL/ZERO/NEWONE）',
     ['SAMUEL', 'ZERO', 'NEWONE'].every(k => rec.addedIds.includes(k)), rec.addedIds.join(','));
-ok('已下线角色保留不删', rec.merged.RETIRED && rec.merged.RETIRED.resonance === 5 && rec.extraIds.includes('RETIRED'));
+ok('已下线角色保留不删', rec.merged.RETIRED && rec.merged.RETIRED.craving === 5 && rec.extraIds.includes('RETIRED'));
 ok('合并结果不是数组', !Array.isArray(rec.merged));
 const recNull = reconcileCharacters(INITIAL, null);
 ok('saved 为 null → 全部走基准', Object.keys(recNull.merged).length === Object.keys(INITIAL).length);

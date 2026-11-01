@@ -41,27 +41,19 @@ export const SANDBOX_DEFAULT_HOUR = 8;
 /** 角色默认数值表（来自编辑器文档里的角色档案） */
 const defaultCharStats = (characters: Character[]): Record<string, Record<string, number>> =>
     Object.fromEntries(characters.map(c => [c.id, {
-        compatibility: c.compatibility.current,
-        resonance: c.resonance,
-        obedience: c.obedience,
         craving: c.craving,
         paranoia: c.paranoia,
         brutality: c.brutality,
         pollution: c.pollution,
-        stability: c.stability,
         shielding: c.shielding,
-        sanity: c.sanity,
     }]));
 
 /** 玩家默认数值表 */
 const defaultPlayerStats = (): Record<string, number> => ({
     stamina: INITIAL_PLAYER.stamina,
     sanity: INITIAL_PLAYER.sanity,
-    volume: INITIAL_PLAYER.volume,
     empathy: INITIAL_PLAYER.empathy,
     shielding: INITIAL_PLAYER.shielding,
-    authority: INITIAL_PLAYER.authority,
-    mildness: INITIAL_PLAYER.mildness,
     merit: INITIAL_PLAYER.merit,
     cleanliness: INITIAL_PLAYER.cleanliness,
 });
@@ -95,11 +87,7 @@ export const buildGameState = (
         const base = roster[charId as CharacterId];
         if (!base) continue; // 角色已删除 → 忽略残留数值
         for (const [key, value] of Object.entries(stats)) {
-            if (key === 'compatibility') {
-                base.compatibility = { ...base.compatibility, current: value };
-            } else {
-                (base as unknown as Record<string, unknown>)[key] = value;
-            }
+            (base as unknown as Record<string, unknown>)[key] = value;
         }
     }
 

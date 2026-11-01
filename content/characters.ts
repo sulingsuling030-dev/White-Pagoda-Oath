@@ -29,13 +29,9 @@ export const NONE_CHARACTER: Character = {
     themeColor: 'bg-gray-500',
     description: '',
     tags: [],
-    stability: 0,
-    compatibility: { initial: 0, current: 0 },
     shielding: 0,
     pollution: 0,
     quantumBeast: { name: '', type: '', status: '', description: '' },
-    resonance: 0,
-    obedience: 0,
     paranoia: 0,
     brutality: 0,
     craving: 0,
@@ -44,7 +40,6 @@ export const NONE_CHARACTER: Character = {
     clearanceLevel: 0,
     condition: '',
     inhibitorEffect: 'NONE',
-    sanity: 0,
     currentLocationId: LocationId.DORM,
 };
 

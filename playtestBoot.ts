@@ -119,11 +119,7 @@ export const applyPlaytestPatch = (base: GameState, p: PlaytestPayload): GameSta
             if (!cur) continue;
             const updated = { ...cur } as unknown as Record<string, unknown>;
             for (const [k, v] of Object.entries(stats)) {
-                if (k === 'compatibility' && cur.compatibility) {
-                    updated.compatibility = { ...cur.compatibility, current: v };
-                } else {
-                    updated[k] = v;
-                }
+                updated[k] = v;
             }
             chars[cid] = updated as unknown as Character;
         }
