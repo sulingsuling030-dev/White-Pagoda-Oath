@@ -210,7 +210,9 @@ const ENGINE_INTERNAL_COMMON = new Set([
 ]);
 const ENGINE_INTERNAL_BY_FILE = {
     // 字段名（字符串访问用）与运算符，均非内容 ID
-    'actions.ts': new Set(['action', 'compatibility', 'type', 'zone']),
+    // 'compatibility' 曾在这里 —— 阶段 0 删掉这个数值后它就过期了，留着等于给
+    // 将来的同名硬编码 ID 永久开一道免检口。删它之前脚本一直在 warn（守卫的守卫生效）。
+    'actions.ts': new Set(['action', 'type', 'zone']),
     'conditions.ts': new Set(['current', 'gte', 'lte']),
     'travel.ts': new Set(['narrative']),
     // 存档信封的字段名与形态标记（第 2 批新增）—— 它们是 JSON 属性访问用的键名，

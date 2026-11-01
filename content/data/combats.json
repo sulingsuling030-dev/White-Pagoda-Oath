@@ -1,0 +1,142 @@
+{
+  "version": 1,
+
+  "globals": {
+    "roundLimit": 12,
+    "successLine": 40,
+
+    "sootheBase": 2,
+    "empathyDiv": 25,
+    "cravingDiv": 15,
+    "shieldDiv": 20,
+    "sootheMin": 1,
+
+    "pacifyShieldCut": 25,
+    "pacifyBase": 1,
+    "pacifyCravingDiv": 30,
+
+    "guardReduce": 0.35,
+    "guardRecoverBase": 2,
+    "guardRecoverShieldDiv": 25,
+
+    "damageBase": 8,
+    "brutalityDiv": 10,
+    "shieldingDamageScale": 200,
+
+    "dailyCombatLimit": 2
+  },
+
+  "tiers": [
+    { "maxPollution": 40, "regen": 0, "label": "冷静" },
+    { "maxPollution": 60, "regen": 1, "label": "躁动" },
+    { "maxPollution": 80, "regen": 2, "label": "狂化" },
+    { "maxPollution": 100, "regen": 3, "label": "暴走" }
+  ],
+
+  "encounters": [
+    {
+      "id": "combat_alex_01",
+      "title": "失控边缘：亚历克斯",
+      "characterId": "ALEX",
+      "startNarrative": "训练场的金属撞击声停了。他背对着你站着，肩膀在抖。精神域像一层烧红的铁皮，把整个房间烤得扭曲。你把手贴上他的后背——然后你就已经在他里面了。",
+      "entry": {
+        "locationId": "TRAINING_GROUND",
+        "minPollution": 55,
+        "minSanity": 35
+      },
+      "rewards": {
+        "onWin": {
+          "pollutionDelta": 0, "craving": 3, "paranoia": 0, "brutality": -2,
+          "playerEmpathy": 2, "playerShielding": 1, "playerMerit": 1,
+          "setFlags": { "combat_won_alex_01": true },
+          "nextEventId": null, "timeCost": 2
+        },
+        "onLoseSanity": {
+          "pollutionDelta": 8, "craving": 0, "paranoia": 2, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "pollutionDelta": 4, "craving": 0, "paranoia": 0, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 2
+        },
+        "onRetreat": {
+          "pollutionDelta": 0, "craving": 0, "paranoia": 0, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 1
+        }
+      }
+    },
+
+    {
+      "id": "combat_samuel_01",
+      "title": "秩序的裂缝：塞缪尔",
+      "characterId": "SAMUEL",
+      "startNarrative": "中央指挥部的全息数据流停在同一帧。他的心防厚得连空气都在响——完美的、无懈可击的、把你隔绝在外的墙。墙后面有人在发抖，那才是你要找的人。",
+      "entry": {
+        "locationId": "CENTRAL_COMMAND",
+        "minPollution": 55,
+        "minSanity": 25
+      },
+      "rewards": {
+        "onWin": {
+          "pollutionDelta": 0, "craving": 3, "paranoia": 0, "brutality": -2,
+          "playerEmpathy": 2, "playerShielding": 1, "playerMerit": 1,
+          "setFlags": { "combat_won_samuel_01": true },
+          "nextEventId": null, "timeCost": 2
+        },
+        "onLoseSanity": {
+          "pollutionDelta": 8, "craving": 0, "paranoia": 2, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "pollutionDelta": 4, "craving": 0, "paranoia": 0, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 2
+        },
+        "onRetreat": {
+          "pollutionDelta": 0, "craving": 0, "paranoia": 0, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 1
+        }
+      }
+    },
+
+    {
+      "id": "combat_zero_01",
+      "title": "暗域深处的眼睛：Z",
+      "characterId": "ZERO",
+      "startNarrative": "霓虹灯在他背后熄灭。他没有回头，但你已经在他的精神域里了——这里没有墙，没有地，只有一片正在观察你的黑暗。他习惯了被追捕，不习惯被人触到。",
+      "entry": {
+        "locationId": "BLACK_MARKET",
+        "minPollution": 60,
+        "minSanity": 30
+      },
+      "rewards": {
+        "onWin": {
+          "pollutionDelta": 0, "craving": 3, "paranoia": 0, "brutality": -2,
+          "playerEmpathy": 2, "playerShielding": 1, "playerMerit": 1,
+          "setFlags": { "combat_won_zero_01": true },
+          "nextEventId": null, "timeCost": 2
+        },
+        "onLoseSanity": {
+          "pollutionDelta": 8, "craving": 0, "paranoia": 2, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "pollutionDelta": 4, "craving": 0, "paranoia": 0, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 2
+        },
+        "onRetreat": {
+          "pollutionDelta": 0, "craving": 0, "paranoia": 0, "brutality": 0,
+          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
+          "setFlags": {}, "nextEventId": null, "timeCost": 1
+        }
+      }
+    }
+  ]
+}
