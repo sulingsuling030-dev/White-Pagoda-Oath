@@ -26,7 +26,10 @@ import {
     createCombat, stepCombat, readCombatQuota, canStartCombat,
     resolveCombat, applyCombatResult, rewardsFor,
 } from '../engine/combat.ts';
-import { combatIdFromChoice, shouldEnterCombat, canStartCombatFromEvent } from '../engine/combatEntry.ts';
+import {
+    combatIdFromChoice, shouldEnterCombat, canStartCombatFromEvent,
+    gateCombatFromChoice, buildCombatSetup, buildCombatContext,
+} from '../engine/combatEntry.ts';
 import { SAVE_TOP_LEVEL_KEYS } from '../engine/saveSchema.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -417,6 +420,81 @@ console.log('\n=== 11. 数据锚定：combats.json / characters.json 必须等�
             !!c && c.shielding === e.shielding && c.brutality === e.brutality && c.craving === e.craving,
             c ? `实际 = ${c.shielding}/${c.brutality}/${c.craving}` : '角色不存在');
     }
+}
+
+// ===============================================================
+console.log('\n=== 12. 开战门槛与快照构建（UI 侧唯一入口，不许另判一遍）===');
+// ===============================================================
+{
+    const enc = mkEncounter('combat_alex_01', 'ALEX');
+    const base = { encounter: enc, charPollution: 55, playerSanity: 100, used: 0, dailyLimit: 2 };
+
+    const dead = gateCombatFromChoice({ ...base, encounter: null });
+    ok('startCombatId 死链（查不到遭遇）→ UNKNOWN_ENCOUNTER，且不带回遭遇',
+        dead.ok === false && dead.reason === 'UNKNOWN_ENCOUNTER' && dead.encounter === null);
+    ok('T2 侵蚀度不足 → LOW_POLLUTION', gateCombatFromChoice({ ...base, charPollution: 54 }).reason === 'LOW_POLLUTION');
+    ok('T3 理智不足 → LOW_SANITY', gateCombatFromChoice({ ...base, playerSanity: 34 }).reason === 'LOW_SANITY');
+    ok('T4 当日额度用满 → NO_QUOTA', gateCombatFromChoice({ ...base, used: 2 }).reason === 'NO_QUOTA');
+    // 原因的优先级固定（T2 → T3 → T4），UI 的文案才不会随机跳
+    ok('T2/T3 同时不满足 → 先报 T2（顺序固定）',
+        gateCombatFromChoice({ ...base, charPollution: 1, playerSanity: 1 }).reason === 'LOW_POLLUTION');
+    const passGate = gateCombatFromChoice(base);
+    ok('四门全过 → ok，且把遭遇带回给 UI 开场',
+        passGate.ok === true && passGate.reason === null && passGate.encounter === enc);
+
+    const setup = buildCombatSetup({ encounter: enc, pollution: 80, shielding: 50, sanity: 100 });
+    ok('buildCombatSetup：id 取自遭遇、数值取自实时档案（敌人强度 100% 读档案）',
+        setup.encounterId === 'combat_alex_01' && setup.characterId === 'ALEX'
+        && setup.pollution === 80 && setup.shielding === 50 && setup.sanity === 100,
+        JSON.stringify(setup));
+
+    const ctx = buildCombatContext({ g: G, tiers: TIERS, brutality: 60, craving: 40, empathy: 60, playerShielding: 40 });
+    ok('buildCombatContext：戾气/好感/疏导力/屏障按位落槽（玩家屏障 ≠ 角色心防）',
+        ctx.brutality === 60 && ctx.craving === 40 && ctx.empathy === 60 && ctx.playerShielding === 40
+        && ctx.g === G && ctx.tiers === TIERS);
+
+    // 全链路：builders → createCombat → stepCombat，第一回合必须等于 §8.2 的手算值
+    const cs0 = createCombat(buildCombatSetup({ encounter: enc, pollution: 55, shielding: 50, sanity: 100 }));
+    const r1 = stepCombat(cs0, ctx, 'SOOTHE');
+    ok('builders → createCombat → stepCombat 第 1 回合 = 侵蚀 52 / 理智 89（§8.2）',
+        r1.pollution === 52 && r1.sanity === 89, `实际 = ${r1.pollution} / ${r1.sanity}`);
+}
+
+// ===============================================================
+console.log('\n=== 13. UI 接线：startCombatId 的消费者真的存在 ===');
+// 三件套缺一就是假开关 —— 这里是「消费者」那一半（另两半在第 9 组和第 12 组）。
+// 静态断言：UI 与 React 生命周期绑死，装不进 node，只能查源码里有没有这条线。
+// ===============================================================
+{
+    const app = readFileSync(join(ROOT, 'App.tsx'), 'utf8');
+    const actions = readFileSync(join(ROOT, 'engine', 'actions.ts'), 'utf8');
+    const overlay = readFileSync(join(ROOT, 'components', 'CombatOverlay.tsx'), 'utf8');
+
+    ok('engine 侧读取点：applyEventChoice 把 startCombatId 回传给调用方',
+        /startCombatId:\s*combatIdFromChoice\(/.test(actions));
+    ok('UI 侧消费者：App 读 result.startCombatId 并拿它去过门槛',
+        /result\.startCombatId/.test(app) && /gateCombatFromChoice\(/.test(app));
+    ok('UI 侧消费者：App 真的渲染了战斗覆盖层与结算面板',
+        /<CombatOverlay/.test(app) && /<CombatResultModal/.test(app));
+    ok('A′ 落账：战斗结束走 applyCombatResult 一次性写回（战斗中不碰 GameState）',
+        /applyCombatResult\(/.test(app) && /resolveCombat\(/.test(app));
+    ok('覆盖层一律调 stepCombat，没在 UI 里另抄一份公式（无 floor/round）',
+        /stepCombat\(/.test(overlay) && !/Math\.(floor|round)\(/.test(overlay));
+    ok('术语纪律：角色侧走 charStatLabel(心防)、玩家侧走 playerStatLabel(屏障)',
+        /charStatLabel\('shielding'\)/.test(overlay) && /playerStatLabel\('shielding'\)/.test(overlay));
+    // 界面上禁止出现裸字段名（玩家看得到的地方不能写 shielding）
+    ok('术语纪律：界面文本里没有裸写 shielding',
+        !/>\s*shielding\s*</.test(overlay) && !/>\s*pollution\s*</.test(overlay));
+
+    // 内容侧：至少有一个事件真的挂了战斗，且指向 combats.json 里存在的遭遇
+    const events = JSON.parse(readFileSync(join(ROOT, 'content', 'data', 'events.json'), 'utf8'));
+    const combats = JSON.parse(readFileSync(join(ROOT, 'content', 'data', 'combats.json'), 'utf8'));
+    const combatIds = new Set(combats.encounters.map(e => e.id));
+    const mounted = events.flatMap(e => (e.choices ?? []).map(c => c.startCombatId).filter(Boolean));
+    ok('events.json 至少挂了一个战斗入口（否则战斗永远不可达）',
+        mounted.length > 0, mounted.join('、') || '一个都没挂');
+    ok('挂上去的战斗全部指向 combats.json 里存在的遭遇',
+        mounted.length > 0 && mounted.every(id => combatIds.has(id)), mounted.join('、'));
 }
 
 console.log(`\n===== verify-combat 结果：${pass} 通过 / ${fail} 失败 =====`);
