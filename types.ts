@@ -334,6 +334,116 @@ export interface CalendarData {
   schedules: Record<string, AppearanceRule[]>;
 }
 
+// ============================================================
+// 战斗数据契约（第 6 个数据文件 content/data/combats.json）
+//
+// 形状：顶层 object（version + globals + tiers + encounters）。
+// 硬顺序（P1）：必须先有 combats.json 才能改 scripts/check-content.mjs ——
+// 那边 readJson 的 readFileSync 在 try 之外，缺文件会直接抛 ENOENT 退出，
+// 连「漏登记」都报不出来。
+//
+// 术语陷阱：shielding 在玩家侧是「屏障」（减伤），在角色侧是「心防」（抗性）。
+// 战斗里只有这一个对象（CombatGlobalConfig）同时带 shieldDiv（心防）与
+// shieldingDamageScale（屏障），读代码时务必看清除的是哪一个。
+// ============================================================
+
+/** 入场门槛：四条触发条件里的 T2 / T3 由这里给出（T1 走事件选项、T4 走 dailyCombatLimit） */
+export interface CombatEntry {
+  locationId: LocationId;
+  /** 必须严格 > globals.successLine —— 否则会出现「进场即胜利」的零回合战斗 */
+  minPollution: number;
+  minSanity: number;
+}
+
+/**
+ * 一个结算块的十个字段。四个块（胜 / 败·理智 / 败·回合 / 撤退）字段完全一致、
+ * 全部必填 —— 不做「缺了就不改」的缺省兜底，否则编辑器里看到的和实际生效的
+ * 不是一件事，而 0 和「没填」在界面上长得一模一样。
+ */
+export interface CombatRewards {
+  /** 叠加在「本场战斗终值」上；撤退块不生效（填 0） */
+  pollutionDelta: number;
+  /** 角色好感 */
+  craving: number;
+  /** 角色偏执（不进任何战斗公式，纯剧情分叉） */
+  paranoia: number;
+  /** 角色戾气 */
+  brutality: number;
+  /** 玩家疏导力 */
+  playerEmpathy: number;
+  /** 玩家屏障 */
+  playerShielding: number;
+  /** 玩家名望 */
+  playerMerit: number;
+  /** 键为 flag 名，由数据直接给出；engine 原样合并，绝不拼接 */
+  setFlags: Record<string, boolean>;
+  /** 非 null 时必须能在 events.json 里找到 */
+  nextEventId: string | null;
+  /** 小时。胜/败 2，撤退 1 */
+  timeCost: number;
+}
+
+/** 一场遭遇。战斗不得持有任何自己的角色数值副本 —— 敌人数值 100% 读实时档案 */
+export interface CombatEncounter {
+  /** 全局唯一，小写 snake_case；一律不在 engine/ 里硬编码 */
+  id: string;
+  title: string;
+  characterId: CharacterId;
+  startNarrative: string;
+  entry: CombatEntry;
+  rewards: {
+    onWin: CombatRewards;
+    onLoseSanity: CombatRewards;
+    onLoseTimeout: CombatRewards;
+    onRetreat: CombatRewards;
+  };
+}
+
+/** 侵蚀度分档。唯一作用是决定每回合回涨（一个控件只做一件事，抗性已由角色心防承担） */
+export interface CombatTier {
+  /** 本档闭区间上界：40 / 60 / 80 / 100 */
+  maxPollution: number;
+  regen: number;
+  label: string;
+}
+
+/** 全局系数 17 项，全部必填、无缺省回退 */
+export interface CombatGlobalConfig {
+  roundLimit: number;
+  /** 恒等于 tiers[0].maxPollution（语义＝「压回冷静档」） */
+  successLine: number;
+  sootheBase: number;
+  empathyDiv: number;
+  cravingDiv: number;
+  /** 角色心防除数（不是玩家屏障） */
+  shieldDiv: number;
+  sootheMin: number;
+  pacifyShieldCut: number;
+  pacifyBase: number;
+  pacifyCravingDiv: number;
+  guardReduce: number;
+  guardRecoverBase: number;
+  guardRecoverShieldDiv: number;
+  damageBase: number;
+  brutalityDiv: number;
+  /** 玩家屏障除数（不是角色心防） */
+  shieldingDamageScale: number;
+  dailyCombatLimit: number;
+}
+
+export interface CombatData {
+  version: number;
+  globals: CombatGlobalConfig;
+  tiers: CombatTier[];
+  encounters: CombatEncounter[];
+}
+
+/** 当日战斗额度。胜 / 败 / 撤退一视同仁占用，换日清零 */
+export interface CombatDaily {
+  day: number;
+  used: number;
+}
+
 export interface LogEntry {
   id: string;
   day: number;
@@ -377,6 +487,12 @@ export interface GameState {
   npcTargetFurnitureId: string | null;
   flags: Record<string, boolean>; // General purpose flags
   completedEventIds: string[]; // 已完成（已触发并作出选择）的剧情事件 ID，用于 once 事件防重复
+  /**
+   * 当日战斗额度。必填（不加 ?）：写成可选的话，运行时 undefined 会静默变成
+   * 「永不可战斗」或「无限刷」，比直接崩难查得多。v2 老档的兜底在
+   * buildInitialState（共享默认值）与 App.handleLoadGame（读档合并）两处。
+   */
+  combatDaily: CombatDaily;
 }
 
 export type TimeOfDay = string;
