@@ -15,7 +15,7 @@
 // 因为它需要跨文件引用表，且要给 UI 跳转信息。
 // ============================================================
 
-import type { GameEvent, Character, GameLocation, EventConditions, CalendarData } from '../types';
+import type { GameEvent, Character, GameLocation, EventConditions, CalendarData, CombatData } from '../types';
 import { ACTION_SPECIALS } from '../types';
 import type { ActionSpecial } from '../types';
 import type { UnlockRule } from './progress';
@@ -372,6 +372,163 @@ export function sanitizeCalendar(raw: unknown): unknown {
 }
 
 // ---------------------------------------------------------------
+// 战斗（combats.json —— 第 6 个数据文件）
+//
+// 分工（别写错地方）：本文件只查「结构对不对」（字段缺失 / 类型不对 / 长度契约破坏 / 越界）。
+//   ・跨文件引用（characterId → characters、locationId → locations、nextEventId → events、
+//     flag ↔ events）由 editor/model.ts 的 validateDoc 查（它要给 UI 跳转信息）；
+//   ・构建门禁（E 族：E6 胜利线 == tiers[0]、E8 触发线 > 胜利线…）由 scripts/check-content.mjs 查。
+// ---------------------------------------------------------------
+
+/** globals 的 17 个键 —— 全部必填，缺一项直接报错，不做「缺了就用默认值」的静默兜底 */
+const COMBAT_GLOBAL_KEYS = [
+    'roundLimit', 'successLine',
+    'sootheBase', 'empathyDiv', 'cravingDiv', 'shieldDiv', 'sootheMin',
+    'pacifyShieldCut', 'pacifyBase', 'pacifyCravingDiv',
+    'guardReduce', 'guardRecoverBase', 'guardRecoverShieldDiv',
+    'damageBase', 'brutalityDiv', 'shieldingDamageScale',
+    'dailyCombatLimit',
+] as const;
+
+/** 允许小数的系数（倍率）；其余必须是整数 */
+const COMBAT_GLOBAL_FLOATS = new Set(['guardReduce']);
+
+/** 长度契约写死字面量：改了会让所有已配数值一起漂移 */
+const COMBAT_TIER_COUNT = 4;
+const COMBAT_TIER_MAX_TOP = 100;
+
+/** 一个结算块的十个必填字段；四个块的字段完全一致 */
+const COMBAT_REWARD_KEYS = [
+    'pollutionDelta', 'craving', 'paranoia', 'brutality',
+    'playerEmpathy', 'playerShielding', 'playerMerit',
+    'setFlags', 'nextEventId', 'timeCost',
+] as const;
+
+const COMBAT_REWARD_BLOCKS = ['onWin', 'onLoseSanity', 'onLoseTimeout', 'onRetreat'] as const;
+
+export function validateCombats(raw: unknown): DataIssue[] {
+    if (!isObj(raw)) return [{ level: 'error', at: 'combats', text: '整体不是对象' }];
+    const issues: DataIssue[] = [];
+    const err = (at: string, text: string) => issues.push({ level: 'error', at, text });
+
+    // --- version ---
+    if (!isNum(raw['version'])) err('combats.version', 'version 不是数字（应为 1）');
+
+    // --- globals（17 项，全部必填）---
+    const globals = raw['globals'];
+    if (!isObj(globals)) {
+        err('combats.globals', 'globals 不是对象（17 个系数全部必填，没有缺省回退）');
+    } else {
+        for (const key of COMBAT_GLOBAL_KEYS) {
+            const v = globals[key];
+            const at = `combats.globals.${key}`;
+            if (!isNum(v)) { err(at, `${key} 缺失或不是数字（17 个系数全部必填，缺了不用默认值兜底）`); continue; }
+            if (!COMBAT_GLOBAL_FLOATS.has(key) && !Number.isInteger(v)) {
+                err(at, `${key}「${String(v)}」必须是整数`);
+            }
+        }
+    }
+
+    // --- tiers（长度契约 = 4，末项上界 = 100）---
+    const tiers = raw['tiers'];
+    if (!Array.isArray(tiers)) {
+        err('combats.tiers', 'tiers 不是数组（分档决定每回合回涨，缺失会让战斗无法推进）');
+    } else {
+        if (tiers.length !== COMBAT_TIER_COUNT) {
+            err('combats.tiers', `tiers 长度必须是 ${COMBAT_TIER_COUNT}，现在是 ${tiers.length} —— 分档按「上界从小到大」查表，长度变了所有已配数值都会漂移`);
+        }
+        let prev = -Infinity;
+        tiers.forEach((t, i) => {
+            const at = `combats.tiers[${i}]`;
+            if (!isObj(t)) { err(at, '分档不是对象'); return; }
+            if (!isNum(t.maxPollution)) { err(at, 'maxPollution 缺失或不是数字'); return; }
+            if (!isNum(t.regen)) err(at, 'regen 缺失或不是数字');
+            if (!isStr(t.label) || !t.label.trim()) err(at, 'label 缺失或不是非空字符串');
+            if (t.maxPollution <= prev) {
+                err(at, `maxPollution「${String(t.maxPollution)}」必须严格大于上一档（${prev === -Infinity ? '无' : String(prev)}）—— 不递增的话查表会命中错误的回涨量`);
+            }
+            prev = t.maxPollution;
+        });
+        const last = tiers.filter(isObj).pop();
+        if (last && last.maxPollution !== COMBAT_TIER_MAX_TOP) {
+            err('combats.tiers', `最后一档的 maxPollution 必须是 ${COMBAT_TIER_MAX_TOP}（侵蚀度上限），现在是 ${String(last.maxPollution)}`);
+        }
+    }
+
+    // --- encounters ---
+    const encounters = raw['encounters'];
+    if (encounters !== undefined && !Array.isArray(encounters)) {
+        err('combats.encounters', 'encounters 不是数组');
+    } else if (Array.isArray(encounters)) {
+        const seen = new Set<string>();
+        encounters.forEach((e, i) => {
+            const at = `combats.encounters[${i}]${isObj(e) && isStr(e.id) ? ' ' + e.id : ''}`;
+            if (!isObj(e)) { err(at, '条目不是对象'); return; }
+            if (!isStr(e.id) || !e.id.trim()) err(at, '缺少 id（必填，事件选项引用全靠它）');
+            else if (seen.has(e.id)) err(at, `id「${e.id}」重复（运行时只有第一条会被使用，其余成为死内容）`);
+            else seen.add(e.id);
+            if (!isStr(e.characterId) || !e.characterId.trim()) err(at, '缺少 characterId');
+            if (!isStr(e.title) || !e.title.trim()) err(at, '缺少 title');
+            if (!isStr(e.startNarrative)) err(at, 'startNarrative 不是字符串');
+
+            // entry
+            const entry = e.entry;
+            if (!isObj(entry)) {
+                err(`${at}.entry`, 'entry 不是对象（缺少入场门槛，这场将永远无法被触发）');
+            } else {
+                if (!isStr(entry.locationId) || !entry.locationId.trim()) err(`${at}.entry.locationId`, '缺少 locationId');
+                if (!isNum(entry.minPollution)) err(`${at}.entry.minPollution`, 'minPollution 缺失或不是数字');
+                if (!isNum(entry.minSanity)) err(`${at}.entry.minSanity`, 'minSanity 缺失或不是数字');
+            }
+
+            // rewards：四个块 × 十个字段，缺一即错
+            const rewards = e.rewards;
+            if (!isObj(rewards)) {
+                err(`${at}.rewards`, 'rewards 不是对象（应为 onWin / onLoseSanity / onLoseTimeout / onRetreat 四块）');
+            } else {
+                for (const block of COMBAT_REWARD_BLOCKS) {
+                    const b = rewards[block];
+                    const bat = `${at}.rewards.${block}`;
+                    if (!isObj(b)) { err(bat, `结算块 ${block} 缺失或不是对象`); continue; }
+                    for (const key of COMBAT_REWARD_KEYS) {
+                        const v = b[key];
+                        if (key === 'setFlags') {
+                            if (!isObj(v)) err(`${bat}.${key}`, 'setFlags 不是对象（键为 flag 名）');
+                        } else if (key === 'nextEventId') {
+                            if (v !== null && !isStr(v)) err(`${bat}.${key}`, 'nextEventId 必须是字符串或 null');
+                        } else if (!isNum(v)) {
+                            err(`${bat}.${key}`, `${key} 缺失或不是数字（十项全填，不做「缺了就不改」的缺省兜底）`);
+                        }
+                    }
+                }
+            }
+        });
+    }
+    return issues;
+}
+
+/** 剔除会让解析崩掉的条目；引用类问题只剔除「那一个字段」，规则本身保留 */
+export function sanitizeCombats(raw: unknown): unknown {
+    if (!isObj(raw)) return { version: 1, globals: {}, tiers: [], encounters: [] };
+
+    const tiersRaw = Array.isArray(raw['tiers']) ? raw['tiers'] : [];
+    const tiers = tiersRaw.filter((t): t is Record<string, unknown> =>
+        isObj(t) && isNum(t.maxPollution) && isNum(t.regen) && isStr(t.label));
+
+    const encountersRaw = Array.isArray(raw['encounters']) ? raw['encounters'] : [];
+    const encounters = encountersRaw
+        .filter((e): e is Record<string, unknown> => isObj(e) && isStr(e.id) && !!e.id.trim())
+        .map((e) => {
+            const next: Record<string, unknown> = { ...e };
+            if (next.entry !== undefined && !isObj(next.entry)) delete next.entry;
+            if (next.rewards !== undefined && !isObj(next.rewards)) delete next.rewards;
+            return next;
+        });
+
+    return { ...raw, tiers, encounters };
+}
+
+// ---------------------------------------------------------------
 // 解锁规则
 // ---------------------------------------------------------------
 
@@ -427,6 +584,12 @@ export interface ContentDocLike {
     locations: unknown;
     unlocks: unknown;
     calendar: unknown;
+    /**
+     * 战斗（第 6 个数据文件）。必须与 editor/model.ts 的 EditorDoc.combats 同批加：
+     * 只加 EditorDoc 那边的话 tsc 不报错（传的是变量，不触发多余属性检查），
+     * 而 combats.json 会永远不进结构校验 —— 零报错的静默失效。
+     */
+    combats: unknown;
 }
 
 /**
@@ -441,6 +604,7 @@ export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarR
         ...validateLocations(doc.locations),
         ...validateUnlocks(doc.unlocks),
         ...validateCalendar(doc.calendar, calendarRefs),
+        ...validateCombats(doc.combats),
     ];
 }
 
@@ -481,6 +645,11 @@ export function loadLocations(raw: unknown): GameLocation[] {
 export function loadCalendar(raw: unknown): CalendarData {
     reportIssues('calendar.json', validateCalendar(raw));
     return sanitizeCalendar(raw) as unknown as CalendarData;
+}
+
+export function loadCombats(raw: unknown): CombatData {
+    reportIssues('combats.json', validateCombats(raw));
+    return sanitizeCombats(raw) as unknown as CombatData;
 }
 
 export interface UnlocksData {
