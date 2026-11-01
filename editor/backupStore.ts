@@ -36,7 +36,7 @@ export const BUILD_TS: number = typeof __BUILD_TS__ === 'number' ? __BUILD_TS__ 
 // 常量
 // ---------------------------------------------------------------
 
-export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar';
+export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats';
 
 export interface DataFileMeta {
     key: DataFileKey;
@@ -57,6 +57,7 @@ export const DATA_FILES: DataFileMeta[] = [
     { key: 'characters', name: 'characters.json', path: 'data/characters.json', label: '角色档案', shape: 'array' },
     { key: 'locations', name: 'locations.json', path: 'data/locations.json', label: '地点数据', shape: 'array' },
     { key: 'calendar', name: 'calendar.json', path: 'data/calendar.json', label: '历法作息', shape: 'object' },
+    { key: 'combats', name: 'combats.json', path: 'data/combats.json', label: '疏导战', shape: 'object' },
 ];
 
 /** 保存成功后写的 sidecar：记录「编辑器上次写盘的内容指纹」。
@@ -608,6 +609,11 @@ export const substitutePart = (doc: EditorDoc, key: DataFileKey, value: unknown)
         case 'locations': return { ...doc, locations: value as EditorDoc['locations'] };
         case 'unlocks': return { ...doc, unlocks: value as EditorDoc['unlocks'] };
         case 'calendar': return { ...doc, calendar: value as EditorDoc['calendar'] };
+        // ⚠️ 必须与 DATA_FILES 同批加：buildDocFromParts 遍历 DATA_FILES 后调这里，
+        // 少了这个 case 就走 default: return doc —— 磁盘上的 combats.json 被静默丢弃、
+        // 读回来的是内置快照。表现是「用户在编辑器里改的战斗配置，每次打开都没了」，
+        // 而 tsc 和 npm test 全程零报错。
+        case 'combats': return { ...doc, combats: value as EditorDoc['combats'] };
         default: return doc;
     }
 };

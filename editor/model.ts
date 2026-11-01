@@ -15,10 +15,12 @@
 import {
     GameEvent, Character, GameLocation, CharacterId, LocationId,
     EventConditions, StatChange, EventChoice, StoryStage,
-    CharacterClass, Affiliation, BindingStatus, CalendarData,
+    CharacterClass, Affiliation, BindingStatus, CalendarData, CombatData,
 } from '../types';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
+import { CALENDAR } from '../content/calendar';
+import { COMBATS } from '../content/combats';
 import { UnlockRule } from '../content/progress';
 import { playerStatLabel, charStatLabel, statLabelOf } from '../content/labels';
 
@@ -156,6 +158,12 @@ export interface EditorDoc {
      * 放这里（落盘到 calendar.json）就没有这个问题。
      */
     calendar: CalendarData;
+    /**
+     * 精神域疏导战（第 6 个数据文件）。必填，且必须与 content/validateContent.ts 的
+     * ContentDocLike.combats 同批 —— 只加这里的话 tsc 完全不报错，而 combats.json
+     * 永远不进结构校验。
+     */
+    combats: CombatData;
 }
 
 /** 新建一个角色的默认数据（可攻略角色模板） */
@@ -212,6 +220,10 @@ export interface DataFileOut {
     json: string;
 }
 
+/** 顶层 JSON 形状判定：对象（非数组、非 null） */
+const isPlainObj = (v: unknown): boolean =>
+    typeof v === 'object' && v !== null && !Array.isArray(v);
+
 const toJson = (value: unknown): string => {
     if (typeof value !== 'object' || value === null) {
         throw new TypeError('无法导出 JSON：顶层数据必须是对象或数组');
@@ -221,13 +233,17 @@ const toJson = (value: unknown): string => {
     return json + '\n';
 };
 
-/** 把编辑器文档转成要写入磁盘的 5 个数据文件（顺序 = 事务写顺序） */
+/**
+ * 把编辑器文档转成要写入磁盘的 6 个数据文件（顺序 = 事务写顺序）。
+ * 顺序必须与 editor/backupStore.ts 的 DATA_FILES 一致（回滚按逆序进行）。
+ */
 export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
     { key: 'events', path: 'data/events.json', name: 'events.json', json: toJson(doc.events) },
     { key: 'unlocks', path: 'data/unlocks.json', name: 'unlocks.json', json: toJson(doc.unlocks) },
     { key: 'characters', path: 'data/characters.json', name: 'characters.json', json: toJson(doc.characters) },
     { key: 'locations', path: 'data/locations.json', name: 'locations.json', json: toJson(doc.locations) },
     { key: 'calendar', path: 'data/calendar.json', name: 'calendar.json', json: toJson(doc.calendar) },
+    { key: 'combats', path: 'data/combats.json', name: 'combats.json', json: toJson(doc.combats) },
 ];
 
 // ---------------------------------------------------------------
@@ -292,10 +308,27 @@ export const saveDraft = (doc: EditorDoc) => {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(doc)); } catch { /* 忽略容量错误 */ }
 };
 
+/**
+ * 给「后加的顶层键」补内置快照。
+ *
+ * 老草稿 / 老历史快照 / 老备份里没有 calendar（第 5 个）和 combats（第 6 个）这两个键，
+ * 而 JSON.parse 的返回值是直接 cast 成 EditorDoc 的 —— 编译器管不到。
+ * 缺键时第一次读 doc.combats.encounters 会抛 TypeError，用户看到的就是
+ * 「打开编辑器白屏 / 保存崩」，且 npm test 全程全绿（编辑器不在断言网里）。
+ */
+const fillDoc = (doc: unknown): EditorDoc => {
+    const d = doc as Record<string, unknown> | null;
+    return {
+        ...(doc as EditorDoc),
+        calendar: (isPlainObj(d?.calendar) ? d.calendar : CALENDAR) as CalendarData,
+        combats: (isPlainObj(d?.combats) ? d.combats : COMBATS) as CombatData,
+    };
+};
+
 export const loadDraft = (): EditorDoc | null => {
     try {
         const raw = localStorage.getItem(DRAFT_KEY);
-        return raw ? JSON.parse(raw) as EditorDoc : null;
+        return raw ? fillDoc(JSON.parse(raw)) : null;
     } catch {
         return null;
     }
@@ -352,6 +385,37 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
                 (c.setFlags && Object.keys(c.setFlags).length > 0) || (c.effects && c.effects.length > 0));
             if (!changesCondition) {
                 issues.push({ level: 'warn', text: `【${ev.title}】once=false 但选项不改变任何数值/flag，可能无限弹窗`, eventId: ev.id });
+            }
+        }
+    }
+
+    // --- 战斗（跨文件引用：结构由 content/validateContent.ts 查，这里只查引用）---
+    const eventIds = new Set(doc.events.map(e => e.id));
+    const combatIds = new Set<string>();
+    for (const ec of doc.combats.encounters) {
+        const at = `【${ec.title || ec.id}】`;
+        if (!ec.id.trim()) issues.push({ level: 'error', text: `存在 ID 为空的战斗遭遇（${ec.title || '未命名'}）` });
+        if (combatIds.has(ec.id)) issues.push({ level: 'error', text: `战斗遭遇 ID 重复：${ec.id}` });
+        combatIds.add(ec.id);
+        if (!charIds.has(ec.characterId)) {
+            issues.push({ level: 'error', text: `${at} 关联的角色「${ec.characterId}」已被删除` });
+        }
+        if (!locIds.has(ec.entry.locationId)) {
+            issues.push({ level: 'warn', text: `${at} 触发地点「${ec.entry.locationId}」在当前地图数据中不存在` });
+        }
+        // E8 的编辑器侧镜像：触发线必须严格高于胜利线，否则进场即胜利
+        const successLine = doc.combats.globals.successLine;
+        if (typeof successLine === 'number' && ec.entry.minPollution <= successLine) {
+            issues.push({
+                level: 'error',
+                text: `${at} 触发侵蚀度 ${ec.entry.minPollution} 不高于胜利线 ${successLine} —— 进场那一瞬间就已满足胜利条件，会出现零回合战斗`,
+            });
+        }
+        for (const block of ['onWin', 'onLoseSanity', 'onLoseTimeout', 'onRetreat'] as const) {
+            const r = ec.rewards[block];
+            if (!r) continue;
+            if (r.nextEventId && !eventIds.has(r.nextEventId)) {
+                issues.push({ level: 'error', text: `${at} 结算块 ${block} 指向了不存在的后续事件：${r.nextEventId}` });
             }
         }
     }
@@ -476,8 +540,11 @@ export const listHistoryMeta = (current?: EditorDoc): HistoryMeta[] => {
     })).reverse();
 };
 
-export const getHistoryDoc = (ts: number): EditorDoc | null =>
-    (readJSON<HistoryEntry[]>(HISTORY_KEY) ?? []).find(h => h.ts === ts)?.doc ?? null;
+export const getHistoryDoc = (ts: number): EditorDoc | null => {
+    const doc = (readJSON<HistoryEntry[]>(HISTORY_KEY) ?? []).find(h => h.ts === ts)?.doc ?? null;
+    // 老快照里没有 calendar / combats，回滚后会立刻炸在 validateDoc 上
+    return doc ? fillDoc(doc) : null;
+};
 
 // --- 差量预览：让用户看清这次保存会改掉什么 ---
 
@@ -567,13 +634,17 @@ export const importBackup = (text: string): EditorDoc | null => {
             console.error('[剧情备份] 导入失败：缺少有效的 doc 对象。');
             return null;
         }
-        const required = ['events', 'characters', 'locations', 'unlocks'] as const;
+        const required = ['events', 'characters', 'locations', 'unlocks', 'combats'] as const;
         const missing = required.filter(key => !Object.prototype.hasOwnProperty.call(doc, key));
         if (missing.length > 0) {
             console.error(`[剧情备份] 导入失败：缺少必填字段 ${missing.join('、')}。`);
             return null;
         }
-        return doc as unknown as EditorDoc;
+        // calendar / combats 不进 required、改用内置快照兜底：
+        // 『第 5 / 第 6 个数据文件之前』导出的老备份里根本没有这两个键，
+        // 只把它们塞进 required 是没用的（老备份会直接被判「导入失败」），
+        // 而不兜底的话 docToDataFiles → toJson(undefined) 会抛 TypeError，保存当场崩。
+        return fillDoc(doc);
     } catch {
         return null;
     }
