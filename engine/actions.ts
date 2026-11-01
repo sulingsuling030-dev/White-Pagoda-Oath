@@ -19,6 +19,7 @@ import { SCENTS } from '../constants';
 import { formatTimeStr, advanceTime, getAbsoluteHour } from './time';
 import { getEventForAction } from './eventEngine';
 import { resolveCooldownHours } from './cooldown';
+import { combatIdFromChoice } from './combatEntry';
 
 // --- 冷却配置：行动 ID -> 冷却小时数 ---
 export const ACTION_COOLDOWNS: Record<string, number> = {
@@ -179,6 +180,14 @@ export const applyLocationAction = (prev: GameState, action: LocationAction): Ac
 export interface ChoiceResult {
     state: GameState;
     nextEventId?: string; // 事件链：紧接着触发的下一个事件
+    /**
+     * 这个选项挂载的战斗（战斗的唯一入口 T1）。null = 不进战斗。
+     *
+     * 三件套：字段在 types.ts、读取点在 engine/combatEntry.ts（可裸装实跑）、
+     * 消费者是 App.tsx 的战斗覆盖层。**这里只做搬运** —— 能不能真的开打由
+     * gateCombatFromChoice 判（T2/T3/T4），本函数不替它做决定。
+     */
+    startCombatId?: string | null;
 }
 
 /** 玩家对剧情事件做出选择（主入口） */
@@ -209,7 +218,11 @@ export const applyEventChoice = (prev: GameState, event: GameEvent, choiceIndex:
         : `你选择了: ${choice.text}`;
     state = appendLog(state, logText, 'action');
 
-    return { state, nextEventId: choice.nextEventId };
+    return {
+        state,
+        nextEventId: choice.nextEventId,
+        startCombatId: combatIdFromChoice(choice),
+    };
 };
 
 const isCompleted = (state: GameState, eventId: string): boolean =>
