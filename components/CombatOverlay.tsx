@@ -1,0 +1,311 @@
+// ============================================================
+// components/CombatOverlay.tsx — 精神域疏导战 · 覆盖层
+//
+// 【本文件的自我约束】
+//   1. 回合结算**一律调 engine/combat.ts 的 stepCombat**，这里一个公式都没有
+//      （架构 §4.8-h 点名过的坑：UI 里另抄一份公式 = 两份实现必然漂移）
+//   2. CombatState 只活在这个组件的 useState 里 —— 不入 GameState、不进存档。
+//      结算由 App 调 applyCombatResult 一次性落账（B2 裁定 A′）
+//   3. 门槛不在这里判：App 用 engine/combatEntry.ts 的 gateCombatFromChoice
+//      判完才把 setup/ctx 送进来，本组件只负责「已经能打了，打吧」
+//   4. ⚠️ 术语：角色 shielding = 「心防」，玩家 shielding = 「屏障」。
+//      界面上禁止裸写 shielding，也禁止用「屏障」指角色那条
+// ============================================================
+
+import React, { useRef, useState } from 'react';
+import type {
+    CombatCommand, CombatEncounter, CombatOutcome,
+    CombatLoseReason, CombatRewards, CombatState, Character,
+} from '../types';
+import type { CombatSetup, CombatContext } from '../engine/combat';
+import { useTheme } from '../contexts/ThemeContext';
+import { charStatLabel, playerStatLabel } from '../content/labels';
+import {
+    createCombat, stepCombat, sootheAmount, pacifyAmount, damageOf, guardRecoverOf,
+} from '../engine/combat';
+
+// ---------------------------------------------------------------
+// 对外：战斗结束回传
+// ---------------------------------------------------------------
+
+export interface CombatFinishPayload {
+    /** 终局快照（App 拿它去 resolveCombat + applyCombatResult） */
+    cs: CombatState;
+    /** 进场时的玩家理智 —— 用于结算文案里的「理智 X → Y」 */
+    startSanity: number;
+    /** 实际用了几回合（超时败按回合上限记） */
+    rounds: number;
+}
+
+interface CombatOverlayProps {
+    encounter: CombatEncounter;
+    character: Character;
+    setup: CombatSetup;
+    ctx: CombatContext;
+    onFinish: (payload: CombatFinishPayload) => void;
+}
+
+// ---------------------------------------------------------------
+// 四个指令
+// ---------------------------------------------------------------
+
+const COMMANDS: { cmd: CombatCommand; label: string; hint: string }[] = [
+    { cmd: 'SOOTHE', label: '疏导', hint: '压低侵蚀度（主力输出）' },
+    { cmd: 'GUARD', label: '屏障', hint: '本回合减伤并回复少量理智' },
+    { cmd: 'PACIFY', label: '安抚', hint: '剥一层心防，之后疏导更痛' },
+    { cmd: 'RETREAT', label: '撤退', hint: '进度作废，仍占当日额度' },
+];
+
+/** 指令 → 本回合的「做了什么」短语。数字一律取自 combat.ts 的导出函数 */
+const describeCommand = (cmd: CombatCommand, before: CombatState, ctx: CombatContext): string => {
+    if (cmd === 'SOOTHE') return `疏导 −${sootheAmount(ctx, before.shielding)}`;
+    if (cmd === 'PACIFY') return `安抚 心防 −${ctx.g.pacifyShieldCut}、侵蚀 −${pacifyAmount(ctx)}`;
+    if (cmd === 'GUARD') {
+        const d = damageOf(ctx, true);
+        return `屏障 承伤 ${d}、回复 ${guardRecoverOf(ctx, d)}`;
+    }
+    return '撤退';
+};
+
+export const CombatOverlay: React.FC<CombatOverlayProps> = ({
+    encounter, character, setup, ctx, onFinish,
+}) => {
+    const { currentTheme } = useTheme();
+    const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+
+    const [cs, setCs] = useState<CombatState>(() => createCombat(setup));
+    const [feed, setFeed] = useState<string[]>([]);
+    // 进场理智只取一次：战斗中它只能降，出口那次写回要拿它做对比
+    const startSanity = useRef(setup.sanity).current;
+
+    const tier = ctx.tiers.find(t => cs.pollution <= t.maxPollution) ?? ctx.tiers[ctx.tiers.length - 1];
+
+    const runCommand = (cmd: CombatCommand) => {
+        if (cs.outcome !== null) return;
+        const before = cs;
+        const next = stepCombat(cs, ctx, cmd);
+        setCs(next);
+        setFeed(prev => [...prev,
+            `第 ${before.round} 回合 · ${describeCommand(cmd, before, ctx)}`
+            + ` —— 侵蚀度 ${before.pollution} → ${next.pollution}，理智 ${before.sanity} → ${next.sanity}`]);
+        if (next.outcome !== null) {
+            onFinish({
+                cs: next,
+                startSanity,
+                rounds: Math.min(next.round, ctx.g.roundLimit),
+            });
+        }
+    };
+
+    const barClass = isRetro ? 'bg-[#1e293b] border border-[#334155]' : 'bg-slate-100 border border-slate-200';
+    const btnBase = isRetro
+        ? 'bg-[#1e293b] border border-[#334155] hover:border-[#F59E0B] hover:text-[#F59E0B] text-gray-300 font-mono rounded-none'
+        : 'bg-white border border-slate-200 hover:border-slate-800 hover:bg-slate-800 hover:text-white text-slate-800 rounded-sm';
+
+    return (
+        <div className={`fixed inset-0 z-[140] flex items-center justify-center p-4 animate-in fade-in duration-200 ${isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-900/80 backdrop-blur-sm'}`}>
+            <div className={`${isRetro ? 'bg-[#0f172a] border-2 border-[#334155] text-gray-100' : 'bg-[#f8fafc] border-2 border-slate-200 text-slate-900'} shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh] overflow-hidden relative`}
+                style={isRetro ? { clipPath: 'polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px)' } : {}}>
+
+                {/* Header */}
+                <div className={`shrink-0 p-5 ${isRetro ? 'bg-[#1e293b] border-b border-[#334155]' : 'bg-white border-b border-slate-100'}`}>
+                    <div className="flex items-center gap-2 mb-1">
+                        <span className={`px-1.5 py-0.5 text-[10px] font-mono tracking-widest uppercase rounded-sm ${isRetro ? 'bg-[#F59E0B] text-black font-bold' : 'bg-slate-800 text-white'}`}>
+                            {isRetro ? 'MENTAL_DOMAIN' : '精神域疏导战'}
+                        </span>
+                        <span className={`w-16 h-[1px] ${isRetro ? 'bg-[#334155]' : 'bg-slate-300'}`}></span>
+                        <span className={`text-[10px] font-mono ${isRetro ? 'text-[#22d3ee]' : 'text-slate-400'}`}>{encounter.id}</span>
+                    </div>
+                    <div className="flex items-end justify-between gap-3">
+                        <h2 className={`text-2xl font-bold tracking-wide ${isRetro ? 'font-mono uppercase text-white' : 'font-serif'}`}>
+                            {encounter.title}
+                        </h2>
+                        <div className={`text-sm font-mono font-bold shrink-0 ${isRetro ? 'text-[#F59E0B]' : 'text-slate-500'}`}>
+                            回合 {cs.round}/{ctx.g.roundLimit}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Body */}
+                <div className={`flex-1 overflow-y-auto px-6 py-5 custom-scrollbar ${isRetro ? 'bg-[#0f172a] text-gray-300' : 'bg-[#f8fafc] text-slate-700'}`}>
+
+                    {/* 开场白 */}
+                    {feed.length === 0 && (
+                        <p className={`mb-5 leading-7 text-sm ${isRetro ? 'font-mono text-gray-400' : 'font-serif text-slate-600'}`}>
+                            {encounter.startNarrative}
+                        </p>
+                    )}
+
+                    {/* 侵蚀度 */}
+                    <div className="mb-4">
+                        <div className="flex justify-between items-baseline mb-1">
+                            <span className="text-xs font-bold tracking-wider">
+                                {charStatLabel('pollution')}
+                                <span className={`ml-2 text-[10px] font-normal ${isRetro ? 'text-[#F59E0B]' : 'text-amber-600'}`}>
+                                    {tier ? tier.label : ''}
+                                </span>
+                            </span>
+                            <span className="text-sm font-mono font-bold">{cs.pollution} / 100</span>
+                        </div>
+                        <div className={`relative h-4 w-full overflow-hidden ${barClass}`}>
+                            <div className="h-full bg-gradient-to-r from-amber-500 to-red-600 transition-all duration-300"
+                                style={{ width: `${cs.pollution}%` }} />
+                            {/* 胜利线：把侵蚀度压到这条线左边就赢了 */}
+                            <div className="absolute top-0 bottom-0 w-[2px] bg-emerald-400"
+                                style={{ left: `${ctx.g.successLine}%` }} />
+                        </div>
+                        <div className={`mt-1 text-[10px] ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
+                            目标：压到 {ctx.g.successLine} 以下（绿线左侧）
+                        </div>
+                    </div>
+
+                    {/* 理智 */}
+                    <div className="mb-4">
+                        <div className="flex justify-between items-baseline mb-1">
+                            <span className="text-xs font-bold tracking-wider">{playerStatLabel('sanity')}</span>
+                            <span className="text-sm font-mono font-bold">{cs.sanity} / 100</span>
+                        </div>
+                        <div className={`relative h-4 w-full overflow-hidden ${barClass}`}>
+                            <div className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 transition-all duration-300"
+                                style={{ width: `${cs.sanity}%` }} />
+                        </div>
+                        <div className={`mt-1 text-[10px] ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
+                            归零即疏导失败
+                        </div>
+                    </div>
+
+                    {/* 状态条：角色心防 / 玩家数值 */}
+                    <div className={`grid grid-cols-3 gap-2 mb-4 text-center text-[11px] ${isRetro ? 'font-mono' : ''}`}>
+                        <div className={`p-2 ${barClass}`}>
+                            <div className={`${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{charStatLabel('shielding')}</div>
+                            <div className="text-base font-bold">{cs.shielding}</div>
+                        </div>
+                        <div className={`p-2 ${barClass}`}>
+                            <div className={`${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{playerStatLabel('empathy')}</div>
+                            <div className="text-base font-bold">{ctx.empathy}</div>
+                        </div>
+                        <div className={`p-2 ${barClass}`}>
+                            <div className={`${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{playerStatLabel('shielding')}</div>
+                            <div className="text-base font-bold">{ctx.playerShielding}</div>
+                        </div>
+                    </div>
+
+                    {/* 回合流水 */}
+                    {feed.length > 0 && (
+                        <div className={`p-3 text-[11px] leading-6 max-h-32 overflow-y-auto custom-scrollbar ${isRetro ? 'bg-[#1e293b] border border-[#334155] font-mono' : 'bg-white border border-slate-200 font-mono'}`}>
+                            {feed.map((line, i) => (
+                                <div key={i}>{line}</div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {/* 指令 */}
+                <div className={`px-5 py-4 border-t shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2 ${isRetro ? 'bg-[#0f172a] border-[#334155]' : 'bg-white border-slate-200'}`}>
+                    {COMMANDS.map(({ cmd, label, hint }) => (
+                        <button
+                            key={cmd}
+                            disabled={cs.outcome !== null}
+                            onClick={() => runCommand(cmd)}
+                            title={hint}
+                            className={`p-3 text-center transition-all duration-150 disabled:opacity-40 ${btnBase}`}
+                        >
+                            <div className="font-bold text-base">{label}</div>
+                            <div className={`text-[10px] mt-0.5 ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{hint}</div>
+                        </button>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// ---------------------------------------------------------------
+// 结算面板（战斗结束后弹出；数据全部来自 App 已经结算好的 CombatResolution）
+// ---------------------------------------------------------------
+
+export interface CombatOutcomeView {
+    encounter: CombatEncounter;
+    character: Character;
+    outcome: CombatOutcome;
+    loseReason: CombatLoseReason | null;
+    /** 实际用了几回合 */
+    rounds: number;
+    /** 进场侵蚀度 */
+    pollutionFrom: number;
+    /** 结算后写回角色的侵蚀度 */
+    pollutionTo: number;
+    /** 进场玩家理智 */
+    sanityFrom: number;
+    /** 一次性写回后的玩家理智 */
+    sanityTo: number;
+    rewards: CombatRewards;
+    /** 撤退时本场进度作废（侵蚀度回滚到进场值） */
+    rolledBack: boolean;
+}
+
+const outcomeLabel = (v: CombatOutcomeView): string => {
+    if (v.outcome === 'WIN') return '疏导成功';
+    if (v.outcome === 'RETREAT') return '撤退';
+    return v.loseReason === 'SANITY' ? '疏导失败 · 理智耗尽' : '疏导失败 · 回合耗尽';
+};
+
+const outcomeTone = (v: CombatOutcomeView): string => {
+    if (v.outcome === 'WIN') return 'text-emerald-600';
+    if (v.outcome === 'RETREAT') return 'text-amber-600';
+    return 'text-red-600';
+};
+
+/** 收益块里非零的项才显示（全 0 的撤退块就直接写「无收益」） */
+const rewardLines = (r: CombatRewards): string[] => {
+    const out: string[] = [];
+    if (r.craving !== 0) out.push(`${charStatLabel('craving')} ${r.craving > 0 ? '+' : ''}${r.craving}`);
+    if (r.brutality !== 0) out.push(`${charStatLabel('brutality')} ${r.brutality > 0 ? '+' : ''}${r.brutality}`);
+    if (r.paranoia !== 0) out.push(`${charStatLabel('paranoia')} ${r.paranoia > 0 ? '+' : ''}${r.paranoia}`);
+    if (r.playerEmpathy !== 0) out.push(`${playerStatLabel('empathy')} ${r.playerEmpathy > 0 ? '+' : ''}${r.playerEmpathy}`);
+    if (r.playerShielding !== 0) out.push(`${playerStatLabel('shielding')} ${r.playerShielding > 0 ? '+' : ''}${r.playerShielding}`);
+    if (r.playerMerit !== 0) out.push(`${playerStatLabel('merit')} ${r.playerMerit > 0 ? '+' : ''}${r.playerMerit}`);
+    return out;
+};
+
+export const CombatResultModal: React.FC<{ view: CombatOutcomeView; onClose: () => void }> = ({ view, onClose }) => {
+    const { currentTheme } = useTheme();
+    const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const lines = rewardLines(view.rewards);
+
+    return (
+        <div className={`fixed inset-0 z-[145] flex items-center justify-center p-4 animate-in fade-in duration-200 ${isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-900/80 backdrop-blur-sm'}`}>
+            <div className={`${isRetro ? 'bg-[#0f172a] border-2 border-[#334155] text-gray-100' : 'bg-white border-2 border-slate-200 text-slate-900'} shadow-2xl max-w-md w-full p-6 relative`}>
+                <div className={`text-[10px] font-mono tracking-widest uppercase mb-1 ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
+                    COMBAT_RESULT
+                </div>
+                <h3 className={`text-2xl font-bold mb-4 ${isRetro ? 'font-mono uppercase' : 'font-serif'} ${outcomeTone(view)}`}>
+                    {outcomeLabel(view)}
+                </h3>
+
+                <div className={`text-sm leading-7 mb-4 ${isRetro ? 'font-mono' : 'font-serif'}`}>
+                    <div>{view.character.name} · {charStatLabel('pollution')} {view.pollutionFrom} → {view.pollutionTo}
+                        {view.rolledBack && <span className="text-xs opacity-70">（撤退：本场进度作废）</span>}
+                    </div>
+                    <div>{playerStatLabel('sanity')} {view.sanityFrom} → {view.sanityTo}</div>
+                    <div>耗时 {view.rounds} 回合</div>
+                </div>
+
+                <div className={`mb-5 p-3 text-xs ${isRetro ? 'bg-[#1e293b] border border-[#334155] font-mono' : 'bg-slate-50 border border-slate-200'}`}>
+                    {lines.length === 0
+                        ? <span className="opacity-60">无收益</span>
+                        : lines.map((l, i) => <span key={i} className="mr-3 inline-block">{l}</span>)}
+                </div>
+
+                <button
+                    onClick={onClose}
+                    className={`w-full py-2.5 font-bold text-sm transition-colors ${isRetro
+                        ? 'bg-[#F59E0B] text-black hover:bg-amber-400 rounded-none font-mono'
+                        : 'bg-slate-800 text-white hover:bg-slate-700 rounded-sm'}`}
+                >
+                    返回
+                </button>
+            </div>
+        </div>
+    );
+};
