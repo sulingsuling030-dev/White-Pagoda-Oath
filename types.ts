@@ -444,6 +444,41 @@ export interface CombatDaily {
   used: number;
 }
 
+// --- 战斗运行时（B2 裁定：A′ 方案）---
+//
+// CombatState **只活在内存里**：不入 GameState、不进存档、不进 SAVE_TOP_LEVEL_KEYS。
+// 战斗全程只改这份快照，结算时一次性写回 player.sanity —— 中途关页面 = 这场没打过。
+
+/** 四个指令。字符串字面量联合，不用 enum（R2：enum 装不进 node 的 strip-only 模式） */
+export type CombatCommand = 'SOOTHE' | 'GUARD' | 'PACIFY' | 'RETREAT';
+
+/** 三种结局。理智耗尽与回合耗尽同属「败」，靠 loseReason 路由到不同的收益块 */
+export type CombatOutcome = 'WIN' | 'LOSE' | 'RETREAT';
+
+/** 「败」的两种成因，决定走 onLoseSanity 还是 onLoseTimeout 收益块 */
+export type CombatLoseReason = 'SANITY' | 'TIMEOUT';
+
+export interface CombatState {
+  encounterId: string;
+  characterId: CharacterId;
+  /** 战斗内侵蚀度副本。结算时才写回角色（打了一半不认账） */
+  pollution: number;
+  /** 进场时的侵蚀度 —— 撤退时回滚到它（进度全部作废，防碎片化刷取） */
+  startPollution: number;
+  /** 战斗内心防副本。安抚剥的是它，角色档案里的心防在战斗中不被改写 */
+  shielding: number;
+  /** 玩家理智快照。它就是这场战斗的血条（没有中间血条，v0.1 的 focus 已删） */
+  sanity: number;
+  /** 当前回合序号，从 1 开始 */
+  round: number;
+  /** 本回合是否处于屏障 */
+  guarded: boolean;
+  /** null = 战斗仍在进行 */
+  outcome: CombatOutcome | null;
+  /** 仅 outcome === 'LOSE' 时有值；另两种结局为 null */
+  loseReason: CombatLoseReason | null;
+}
+
 export interface LogEntry {
   id: string;
   day: number;
@@ -542,6 +577,13 @@ export interface EventChoice {
   setFlags?: Record<string, boolean>;  // 设置的剧情 flag
   resultText?: string;                 // 选择后写入日志的文本
   nextEventId?: string;                // 紧接着触发的后续事件（事件链）
+  /**
+   * 选了它就进入这场疏导战（战斗的唯一入口，T1）。
+   * 读取点在 engine/combatEntry.ts 的 combatIdFromChoice / shouldEnterCombat ——
+   * 刻意抽在能被 node 装进来的纯模块里，不放 eventEngine.ts（那边装不进来，断言跑不到）。
+   * 能不能真的开打（T2/T3/T4）由 canStartCombat 判，不是这个字段的事。
+   */
+  startCombatId?: string;
 }
 
 /** 一个完整的剧情事件（数据） */
