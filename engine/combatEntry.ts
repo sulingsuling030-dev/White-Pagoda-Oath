@@ -27,6 +27,9 @@ import { readCombatQuota, canStartCombat } from './combat.ts';
  * 编辑器里删掉内容、手改成空串都可能，不能让它们变成一场「id 为空的战斗」。
  */
 export const combatIdFromChoice = (choice: EventChoice): string | null => {
+    // 选项本身也可能是 undefined（下标越界 / 手改档删了选项）—— 一并挡住，
+    // 别让「读一个不存在的选项」变成 TypeError 崩在玩家脸上
+    if (choice === null || typeof choice !== 'object') return null;
     const raw = choice.startCombatId;
     if (typeof raw !== 'string') return null;
     return raw.trim() === '' ? null : raw;
