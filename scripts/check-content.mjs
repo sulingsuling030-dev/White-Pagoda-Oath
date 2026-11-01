@@ -58,6 +58,10 @@ const unlocks = readJson('unlocks.json');
 // 历法与角色作息（第 5 个数据文件）。文件不存在时 readJson 会抛，
 // 所以 content/data/calendar.json 必须先建好 —— 它是本轮新增的硬依赖。
 const calendar = readJson('calendar.json');
+// 战斗（第 6 个数据文件）。硬顺序 O1：必须先建 combats.json 才能动本文件 ——
+// readJson 的 readFileSync 在 try 之外，缺文件会直接抛 ENOENT 退出，
+// 连「漏登记」都报不出来。
+const combats = readJson('combats.json');
 
 const eventIds = new Set(Array.isArray(events) ? events.map((e) => e && e.id).filter(Boolean) : []);
 const charIds = new Set(Array.isArray(characters) ? characters.map((c) => c && c.id).filter(Boolean) : []);
@@ -66,19 +70,34 @@ const actionIds = new Set();
 if (Array.isArray(locations)) {
     for (const l of locations) if (l && Array.isArray(l.actions)) for (const a of l.actions) if (a && a.id) actionIds.add(a.id);
 }
-// 数据侧能产生的全部 flag 名（事件 setFlags / 条件 flags / unlocks 条件 flags）
+// 数据侧能产生的全部 flag 名（事件 setFlags / 条件 flags / unlocks 条件 flags / 战斗结算 setFlags）
+// 分源登记：E14 要拿它查「同一个 flag 在两个数据源里各写一遍」。
 const flagNames = new Set();
+const eventFlagNames = new Set();
+const unlockFlagNames = new Set();
 if (Array.isArray(events)) {
     for (const e of events) {
         for (const c of (e && e.choices) || []) {
-            for (const k of Object.keys((c && c.setFlags) || {})) flagNames.add(k);
+            for (const k of Object.keys((c && c.setFlags) || {})) { flagNames.add(k); eventFlagNames.add(k); }
         }
-        for (const k of Object.keys((e && e.conditions && e.conditions.flags) || {})) flagNames.add(k);
+        for (const k of Object.keys((e && e.conditions && e.conditions.flags) || {})) { flagNames.add(k); eventFlagNames.add(k); }
     }
 }
 if (unlocks && typeof unlocks === 'object') {
     for (const group of Object.values(unlocks)) {
-        for (const k of Object.keys((group && group.conditions && group.conditions.flags) || {})) flagNames.add(k);
+        for (const k of Object.keys((group && group.conditions && group.conditions.flags) || {})) { flagNames.add(k); unlockFlagNames.add(k); }
+    }
+}
+// 战斗结算的 setFlags 必须并进来：不并的话数据侧的战斗 flag 永远是「黑户」，
+// 将来 engine 里出现同一个字面量会被 A11 判成硬编码 ID（假红，而假红的结局是被人关掉）。
+const combatFlagNames = new Set();
+if (combats && typeof combats === 'object' && Array.isArray(combats.encounters)) {
+    for (const ec of combats.encounters) {
+        const rw = ec && ec.rewards;
+        if (!rw || typeof rw !== 'object') continue;
+        for (const block of Object.values(rw)) {
+            for (const k of Object.keys((block && block.setFlags) || {})) { flagNames.add(k); combatFlagNames.add(k); }
+        }
     }
 }
 
@@ -516,6 +535,259 @@ const a17Stats = [];
     }
 }
 
+// ---------- 战斗（combats.json，第 6 个数据文件）----------
+// E 族 = 设计案 §6.4 的 15 条 error 规则，W 族 = 4 条 warn。
+// 期望值（分档数 4 / 末项上界 100 / 参考屏障 40 / 触发线警戒 65 / 胜利线 40）
+// 全部写死字面量，不从被测模块 import —— 从实现派生的断言，实现改坏了它跟着变绿。
+//
+// 分工：跨文件「是否存在」在这里查（构建门禁）；结构由 content/validateContent.ts 查；
+// 编辑器侧的跳转信息由 editor/model.ts 的 validateDoc 查。三处都要有，别只写一处。
+const COMBAT_TIER_COUNT_LITERAL = 4;
+const COMBAT_TIER_TOP_LITERAL = 100;
+/** W3 的参考玩家屏障：constants.ts 的 INITIAL_PLAYER.shielding（写死字面量，不读模块） */
+const COMBAT_REF_SHIELDING_LITERAL = 40;
+const COMBAT_MIN_POLLUTION_WARN_LITERAL = 65;
+const COMBAT_GLOBAL_KEYS_LITERAL = [
+    'roundLimit', 'successLine',
+    'sootheBase', 'empathyDiv', 'cravingDiv', 'shieldDiv', 'sootheMin',
+    'pacifyShieldCut', 'pacifyBase', 'pacifyCravingDiv',
+    'guardReduce', 'guardRecoverBase', 'guardRecoverShieldDiv',
+    'damageBase', 'brutalityDiv', 'shieldingDamageScale',
+    'dailyCombatLimit',
+];
+const COMBAT_REWARD_KEYS_LITERAL = [
+    'pollutionDelta', 'craving', 'paranoia', 'brutality',
+    'playerEmpathy', 'playerShielding', 'playerMerit',
+    'setFlags', 'nextEventId', 'timeCost',
+];
+const COMBAT_REWARD_BLOCKS_LITERAL = ['onWin', 'onLoseSanity', 'onLoseTimeout', 'onRetreat'];
+const combatStats = [];
+{
+    /** 角色 id → class：E15（向导不可被疏导）与 W1（未知阵营）要用 */
+    const charClassById = new Map();
+    if (Array.isArray(characters)) {
+        for (const c of characters) if (c && c.id) charClassById.set(c.id, c.class);
+    }
+
+    // E1 存在且可解析（readJson 解析失败会把 JSON 错误登记在 errors 里并回 null）
+    if (combats === null || typeof combats !== 'object' || Array.isArray(combats)) {
+        err('E1', 'combats.json', '整体不是对象（应为 { version, globals, tiers, encounters }）');
+    } else {
+        const globals = combats.globals;
+        const tiers = combats.tiers;
+        const encounters = combats.encounters;
+
+        // ---- E13 globals 的 17 个键全部存在且类型正确 ----
+        if (!globals || typeof globals !== 'object' || Array.isArray(globals)) {
+            err('E13', 'combats.globals', 'globals 不是对象（17 个系数全部必填，无缺省回退）');
+        } else {
+            for (const key of COMBAT_GLOBAL_KEYS_LITERAL) {
+                const v = globals[key];
+                if (typeof v !== 'number' || !Number.isFinite(v)) {
+                    err('E13', `combats.globals.${key}`, `${key} 缺失或不是数字（17 个系数全部必填）`);
+                } else if (key !== 'guardReduce' && !Number.isInteger(v)) {
+                    err('E13', `combats.globals.${key}`, `${key}「${String(v)}」必须是整数（guardReduce 是唯一允许小数的系数）`);
+                }
+            }
+        }
+
+        // ---- E10 tiers 长度 = 4、严格递增、末项 = 100 ----
+        if (!Array.isArray(tiers)) {
+            err('E10', 'combats.tiers', 'tiers 不是数组（分档决定每回合回涨，缺失会让战斗无法推进）');
+        } else {
+            if (tiers.length !== COMBAT_TIER_COUNT_LITERAL) {
+                err('E10', 'combats.tiers', `tiers 长度必须是 ${COMBAT_TIER_COUNT_LITERAL}，现在是 ${tiers.length} —— 分档按上界查表，长度变了所有已配数值都会漂移`);
+            }
+            let prev = -Infinity;
+            tiers.forEach((t, i) => {
+                const at = `combats.tiers[${i}]`;
+                if (!t || typeof t !== 'object') { err('E10', at, '分档不是对象'); return; }
+                if (typeof t.maxPollution !== 'number') { err('E10', at, 'maxPollution 缺失或不是数字'); return; }
+                if (typeof t.regen !== 'number') err('E10', at, 'regen 缺失或不是数字');
+                if (typeof t.label !== 'string' || !t.label.trim()) err('E10', at, 'label 缺失或不是非空字符串');
+                if (t.maxPollution <= prev) {
+                    err('E10', at, `maxPollution「${String(t.maxPollution)}」必须严格大于上一档（${prev === -Infinity ? '无' : String(prev)}）—— 不递增的话查表会命中错误的回涨量`);
+                }
+                prev = t.maxPollution;
+            });
+            const last = tiers.filter(t => t && typeof t === 'object').pop();
+            if (last && last.maxPollution !== COMBAT_TIER_TOP_LITERAL) {
+                err('E10', 'combats.tiers', `最后一档的 maxPollution 必须是 ${COMBAT_TIER_TOP_LITERAL}（侵蚀度上限），现在是 ${String(last.maxPollution)}`);
+            }
+        }
+
+        // ---- E6 胜利线恒等于第一档上界（结构性不变量，不是推荐值）----
+        if (globals && typeof globals === 'object' && Array.isArray(tiers) && tiers.length > 0 && tiers[0]) {
+            if (globals.successLine !== tiers[0].maxPollution) {
+                err('E6', 'combats.globals.successLine',
+                    `successLine「${String(globals.successLine)}」必须恒等于 tiers[0].maxPollution「${String(tiers[0].maxPollution)}」—— 语义就是「压回冷静档」，手滑改坏会让胜利判定和分档各说各话`);
+            }
+        }
+        // ---- E7 回合上限 ----
+        if (globals && typeof globals === 'object') {
+            if (typeof globals.roundLimit !== 'number' || globals.roundLimit < 3 || globals.roundLimit > 30) {
+                err('E7', 'combats.globals.roundLimit', `roundLimit「${String(globals.roundLimit)}」必须在 3-30 之间`);
+            }
+        }
+
+        // ---- encounters ----
+        if (!Array.isArray(encounters)) {
+            err('E1', 'combats.encounters', 'encounters 不是数组');
+        } else {
+            const seen = new Set();
+            let resolveCount = 0;
+            encounters.forEach((ec, i) => {
+                const at = `combats.encounters[${i}]${ec && ec.id ? ' ' + ec.id : ''}`;
+                if (!ec || typeof ec !== 'object') { err('E1', at, '条目不是对象'); return; }
+
+                // E2 / E3 id 唯一 + 小写 snake_case
+                if (typeof ec.id !== 'string' || !ec.id) {
+                    err('E2', at, '缺少 id');
+                } else {
+                    if (seen.has(ec.id)) err('E2', at, `id「${ec.id}」重复（运行时只有第一条会被使用，其余成为死内容）`);
+                    seen.add(ec.id);
+                    if (!/^[a-z][a-z0-9_]*$/.test(ec.id)) {
+                        err('E3', at, `id「${ec.id}」不是小写 snake_case —— 与其它 5 个数据文件不一致，且 A11 的扫描正则只认小写，大写 id 会让 engine 里的同名字符串完全失明`);
+                    }
+                }
+
+                // E4 characterId ∈ characters.json
+                if (typeof ec.characterId !== 'string' || !charIds.has(ec.characterId)) {
+                    err('E4', at, `characterId「${String(ec.characterId)}」不存在于 characters.json`);
+                } else {
+                    // E15 向导不可被疏导 / W1 未知阵营提醒
+                    const cls = charClassById.get(ec.characterId);
+                    if (cls === '向导') {
+                        err('E15', at, `角色「${ec.characterId}」是向导，不可被疏导 —— 疏导战的对象只能是失控的哨兵`);
+                    } else if (cls === '未知') {
+                        warn('W1', at, `角色「${ec.characterId}」阵营/职阶未知 —— 请确认他确实可被疏导（当前按可疏导处理）`);
+                    }
+                }
+
+                const entry = ec.entry;
+                if (!entry || typeof entry !== 'object') {
+                    err('E5', `${at}.entry`, 'entry 缺失或不是对象（没有入场门槛，这场永远无法被触发）');
+                } else {
+                    // E5 locationId ∈ locations.json
+                    if (typeof entry.locationId !== 'string' || !locIds.has(entry.locationId)) {
+                        err('E5', `${at}.entry.locationId`, `locationId「${String(entry.locationId)}」不存在于 locations.json`);
+                    }
+                    // E8 触发线必须严格 > 胜利线（否则进场即胜利），且 ≤ 100
+                    const successLine = (globals && typeof globals === 'object') ? globals.successLine : undefined;
+                    if (typeof entry.minPollution !== 'number') {
+                        err('E8', `${at}.entry.minPollution`, 'minPollution 缺失或不是数字');
+                    } else {
+                        if (typeof successLine === 'number' && entry.minPollution <= successLine) {
+                            err('E8', `${at}.entry.minPollution`,
+                                `触发线 ${entry.minPollution} 不高于胜利线 ${successLine} —— 进场那一瞬间就已满足胜利条件，会出现零回合战斗（结构性不变量，不是推荐值）`);
+                        }
+                        if (entry.minPollution > COMBAT_TIER_TOP_LITERAL || entry.minPollution < 1) {
+                            err('E8', `${at}.entry.minPollution`, `触发线 ${entry.minPollution} 越界（应在 1-${COMBAT_TIER_TOP_LITERAL}）`);
+                        }
+                        // W2 超出基础练度可回收上限
+                        if (entry.minPollution > COMBAT_MIN_POLLUTION_WARN_LITERAL) {
+                            warn('W2', `${at}.entry.minPollution`,
+                                `触发线 ${entry.minPollution} 高于 ${COMBAT_MIN_POLLUTION_WARN_LITERAL}（超出基础练度可回收上限）—— 玩家必须先投资养成才够得着`);
+                        }
+                    }
+                    // E9 最低理智
+                    if (typeof entry.minSanity !== 'number' || entry.minSanity < 1 || entry.minSanity > 100) {
+                        err('E9', `${at}.entry.minSanity`, `minSanity「${String(entry.minSanity)}」必须在 1-100`);
+                    } else {
+                        // W3 至少要能撑 3 回合看清局势。参考屏障取玩家初值 40（写死）。
+                        const brutality = charClassById.has(ec.characterId)
+                            ? (Array.isArray(characters) ? (characters.find(c => c && c.id === ec.characterId) || {}).brutality : undefined)
+                            : undefined;
+                        const g = (globals && typeof globals === 'object') ? globals : {};
+                        if (typeof brutality === 'number' && typeof g.damageBase === 'number' && typeof g.brutalityDiv === 'number' && typeof g.shieldingDamageScale === 'number') {
+                            const perRound = Math.round(
+                                (g.damageBase + Math.floor(brutality / g.brutalityDiv))
+                                * (1 - COMBAT_REF_SHIELDING_LITERAL / g.shieldingDamageScale));
+                            if (entry.minSanity < Math.ceil(3 * perRound)) {
+                                warn('W3', `${at}.entry.minSanity`,
+                                    `minSanity ${entry.minSanity} 低于「至少撑 3 回合」的建议值 ${Math.ceil(3 * perRound)}（该敌人每回合约 ${perRound} 点，按参考屏障 ${COMBAT_REF_SHIELDING_LITERAL} 折算）`);
+                            }
+                        }
+                    }
+                }
+
+                // E11 / E12 结算块
+                const rw = ec.rewards;
+                if (!rw || typeof rw !== 'object') {
+                    err('E12', `${at}.rewards`, 'rewards 缺失或不是对象（应为 onWin / onLoseSanity / onLoseTimeout / onRetreat 四块）');
+                } else {
+                    for (const block of COMBAT_REWARD_BLOCKS_LITERAL) {
+                        const b = rw[block];
+                        const bat = `${at}.rewards.${block}`;
+                        if (!b || typeof b !== 'object') { err('E12', bat, `结算块 ${block} 缺失或不是对象`); continue; }
+                        resolveCount++;
+                        for (const key of COMBAT_REWARD_KEYS_LITERAL) {
+                            const has = Object.prototype.hasOwnProperty.call(b, key);
+                            if (!has) { err('E12', `${bat}.${key}`, `缺少字段 ${key} —— 十项全填，不做「缺了就不改」的缺省兜底`); continue; }
+                            const v = b[key];
+                            if (key === 'setFlags') {
+                                if (typeof v !== 'object' || v === null || Array.isArray(v)) err('E12', `${bat}.${key}`, 'setFlags 不是对象');
+                            } else if (key === 'nextEventId') {
+                                if (v !== null && typeof v !== 'string') err('E12', `${bat}.${key}`, 'nextEventId 必须是字符串或 null');
+                                // E11 非 null 时必须能在 events.json 找到
+                                else if (typeof v === 'string' && v && !eventIds.has(v)) {
+                                    err('E11', `${bat}.nextEventId`, `后续事件「${v}」不存在于 events.json —— 结算后接不上剧情`);
+                                }
+                            } else if (typeof v !== 'number' || !Number.isFinite(v)) {
+                                err('E12', `${bat}.${key}`, `${key}「${String(v)}」不是数字`);
+                            }
+                        }
+                    }
+                }
+            });
+            combatStats.push(`encounters ${encounters.length}（结算块 ${resolveCount}）/ tiers ${Array.isArray(tiers) ? tiers.length : 0}`);
+        }
+
+        // ---- E14 同一 flag 不得在两个数据源里各写一遍 ----
+        for (const k of combatFlagNames) {
+            const also = [];
+            if (eventFlagNames.has(k)) also.push('events.json');
+            if (unlockFlagNames.has(k)) also.push('unlocks.json');
+            if (also.length > 0) {
+                err('E14', `combats.json setFlags「${k}」`, `该 flag 在 ${also.join(' 与 ')} 里也登记了 —— 两个数据源各写一遍，将来改一边另一边静默失配`);
+            }
+        }
+    }
+}
+
+// ---------- W4 挂载战斗入口的 ACTION 事件，宿主行动耗时过长 ----------
+// 战斗由事件选项进入（EventChoice.startCombatId）。若宿主行动本身就要耗掉大半天，
+// 「进战斗 → 结算再 +2h」会把一整天吃掉，玩家会觉得被时间惩罚了两次。
+// 本轮 combats.json 已就位而事件侧尚未挂 startCombatId，所以这条当前恒不触发；
+// Step 9 给 EventChoice 加 startCombatId 后立刻生效，不需要再改这里。
+{
+    const COMBAT_TIME_COST_WARN_LITERAL = 2;
+    const actionTimeCost = new Map();
+    if (Array.isArray(locations)) {
+        for (const l of locations) {
+            for (const a of (l && Array.isArray(l.actions) ? l.actions : [])) {
+                if (a && a.id) actionTimeCost.set(a.id, a.timeCost);
+            }
+        }
+    }
+    if (Array.isArray(events)) {
+        for (const e of events) {
+            if (!e || typeof e !== 'object') continue;
+            const tr = e.trigger || {};
+            if (tr.type !== 'ACTION') continue;
+            for (const c of (e.choices || [])) {
+                const cid = c && c.startCombatId;
+                if (typeof cid !== 'string' || !cid) continue;
+                const tc = actionTimeCost.get(tr.actionId);
+                if (typeof tc === 'number' && tc > COMBAT_TIME_COST_WARN_LITERAL) {
+                    warn('W4', `events ${e.id || '(无id)'} 行动 ${tr.actionId}`,
+                        `宿主行动耗时 ${tc}h 超过 ${COMBAT_TIME_COST_WARN_LITERAL}h，加上结算的 timeCost 会吃掉大半天 —— 战斗入口建议挂在短行动上`);
+                }
+            }
+        }
+    }
+}
+
 // ---------- A13 家具行动可达（warn 级：沙发死链待设计终审） ----------
 try {
     const constantsSrc = readFileSync(join(ROOT, 'constants.ts'), 'utf8');
@@ -540,6 +812,7 @@ if (a14Stats.length > 0) console.log(`A14 枚举对齐：${a14Stats.join('；')}
 if (a15Stats.length > 0) console.log(`A15 初始状态装配：${a15Stats.join('；')}`);
 if (a16Stats.length > 0) console.log(`A16 行动 special：${a16Stats.join('；')}`);
 if (a17Stats.length > 0) console.log(`A17 历法作息：${a17Stats.join('；')}`);
+if (combatStats.length > 0) console.log(`战斗（combats.json）：${combatStats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);
