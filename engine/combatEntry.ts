@@ -82,12 +82,15 @@ export const buildCombatContext = (input: {
     playerShielding: input.playerShielding,
 });
 
-/** 开不了战的四种原因。UI 直接用它挑提示文案，不重新判断一遍门槛 */
+/**
+ * 开不了战的三种原因。UI 直接用它挑提示文案，不重新判断一遍门槛。
+ * v1.0：删掉 NO_QUOTA（T4 当日额度）—— 不要次数限制，
+ * 限制来自玩家付的理智/体力代价，不是计数器。
+ */
 export type CombatGateReason =
     | 'UNKNOWN_ENCOUNTER'   // startCombatId 在 combats.json 里查不到（数据死链）
     | 'LOW_POLLUTION'       // T2：角色侵蚀度还没到入场线
-    | 'LOW_SANITY'          // T3：玩家理智不够撑
-    | 'NO_QUOTA';           // T4：当日额度用完了
+    | 'LOW_SANITY';         // T3：玩家理智不够撑
 
 export interface CombatGateResult {
     ok: boolean;
@@ -107,8 +110,6 @@ export const gateCombatFromChoice = (input: {
     encounter: CombatEncounter | null;
     charPollution: number;
     playerSanity: number;
-    used: number;
-    dailyLimit: number;
 }): CombatGateResult => {
     const enc = input.encounter;
     if (!enc) return { ok: false, reason: 'UNKNOWN_ENCOUNTER', encounter: null };
@@ -116,18 +117,18 @@ export const gateCombatFromChoice = (input: {
     const pass = canStartCombat({
         pollution: input.charPollution,
         sanity: input.playerSanity,
-        used: input.used,
         entry: enc.entry,
-        dailyLimit: input.dailyLimit,
     });
     if (pass) return { ok: true, reason: null, encounter: enc };
 
-    // 逐个复核，只为给出原因（顺序 = T2 → T3 → T4）
+    // 逐个复核，只为给出原因（顺序 = T2 → T3）
     if (input.charPollution < enc.entry.minPollution) {
         return { ok: false, reason: 'LOW_POLLUTION', encounter: enc };
     }
     if (input.playerSanity < enc.entry.minSanity) {
         return { ok: false, reason: 'LOW_SANITY', encounter: enc };
     }
-    return { ok: false, reason: 'NO_QUOTA', encounter: enc };
+    // 走不到这里：canStartCombat 只有两道门槛，两个都过就是 pass。
+    // 留这条是为了「将来加了第三道门槛却忘了给原因」时不会静默返回 ok。
+    return { ok: false, reason: 'LOW_SANITY', encounter: enc };
 };

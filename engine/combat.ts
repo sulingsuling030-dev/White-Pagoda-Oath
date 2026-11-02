@@ -19,7 +19,7 @@
 
 import type {
     CombatCommand, CombatGlobalConfig, CombatTier, CombatState, CombatEncounter,
-    CombatRewards, CombatOutcome, CombatLoseReason, CombatDaily, CombatEntry,
+    CombatRewards, CombatOutcome, CombatLoseReason, CombatEntry,
     CharacterId, GameState, StatChange,
 } from '../types.ts';
 import { clampStat, applyStatChanges } from './statChanges.ts';
@@ -180,42 +180,26 @@ export const stepCombat = (
 };
 
 // ---------------------------------------------------------------
-// 额度（C4 · rollover）
+// 入场门槛
 // ---------------------------------------------------------------
 
 /**
- * 读当日额度。**任何地方都不许直读 combatDaily.used**（C4）：
- * 缺省的 day:1 与真实 player.day 必然不一致，必须容忍它；
- * 同时不信任存档里的数字，手改档 used: 999 不能变成负的可用次数。
- */
-export const readCombatQuota = (
-    state: GameState,
-    dailyLimit: number,
-): { day: number; used: number; remaining: number } => {
-    const raw = state.combatDaily;
-    const day = state.player.day;
-    const okDay = typeof raw?.day === 'number' && raw.day === day;
-    const rawUsed = okDay && typeof raw?.used === 'number' ? raw.used : 0;
-    const used = Math.min(Math.max(0, Math.floor(rawUsed)), Math.max(0, dailyLimit));
-    return { day, used, remaining: Math.max(0, dailyLimit - used) };
-};
-
-/**
- * 能不能开打：T2 侵蚀度够高 / T3 理智够撑 / T4 当日还有额度。
- * 只收它真正用得到的三个门槛数字，不收整份 globals（免得调用方为了判一次门
+ * 能不能开打：T2 侵蚀度够高 / T3 理智够撑。
+ *
+ * v1.0：删掉 T4（当日额度）。不设次数限制 —— 想多打就多付理智/体力代价，
+ * 进地点耗理智、移动耗体力、战斗本身掉理智，代价在玩家自己身上，不在计数器上。
+ *
+ * 只收它真正用得到的两个门槛数字，不收整份 globals（免得调用方为了判一次门
  * 去拼一个完整的 CombatEntry —— 那正是「靠 as 强转糊过去」的起手式）。
  */
 export const canStartCombat = (input: {
     pollution: number;
     sanity: number;
-    used: number;
     /** 该遭遇的入场门槛 */
     entry: Pick<CombatEntry, 'minPollution' | 'minSanity'>;
-    dailyLimit: number;
 }): boolean =>
     input.pollution >= input.entry.minPollution
-    && input.sanity >= input.entry.minSanity
-    && input.used < input.dailyLimit;
+    && input.sanity >= input.entry.minSanity;
 
 // ---------------------------------------------------------------
 // 结算
@@ -235,7 +219,7 @@ export interface CombatResolution {
     nextEventId: string | null;
     /** 小时。与回合数无关 —— 打满 12 回合也只走一次 advanceTime */
     timeCost: number;
-    combatDaily: CombatDaily;
+    // combatDaily 已删除（v1.0 N5）：结算不再记账，想多打就多付代价
 }
 
 /** 按结局挑收益块。败的两种成因走不同块（§5.4：挨打崩了要付更大代价） */
@@ -252,14 +236,13 @@ export const rewardsFor = (
 /**
  * 结算一场已结束的战斗。
  *
- * @param day 开战那一刻的快照天数（C4：额度判定与写入用同一个 day，
- *            避免「23:00 开打、结算时跨天」变成「用今天的额度、扣明天的记录」）
+ * v1.0：去掉了 quota / day 两个参数（它们只为「当日额度 +1」存在）。
+ * 连带消灭的坑：跨天结算时「用今天的额度、扣明天的记录」、额度与天数
+ * 不同批导致的静默失效 —— 现在根本没有要记账的东西。
  */
 export const resolveCombat = (
     cs: CombatState,
     enc: CombatEncounter,
-    quota: { day: number; used: number },
-    day: number,
 ): CombatResolution => {
     const outcome: CombatOutcome = cs.outcome ?? 'RETREAT';
     const r = rewardsFor(enc, outcome, cs.loseReason);
@@ -276,8 +259,6 @@ export const resolveCombat = (
         { target: 'PLAYER', stat: 'merit', value: r.playerMerit },
     ];
 
-    const usedRaw = (typeof quota.used === 'number' && quota.day === day) ? quota.used : 0;
-
     return {
         outcome,
         loseReason: cs.loseReason,
@@ -288,8 +269,6 @@ export const resolveCombat = (
         setFlags: { ...r.setFlags },
         nextEventId: r.nextEventId,
         timeCost: r.timeCost,
-        // 四种情形一视同仁占额度（撤退也不例外 —— 否则可以零成本试探）
-        combatDaily: { day, used: usedRaw + 1 },
     };
 };
 
@@ -311,7 +290,6 @@ export const applyCombatResult = (state: GameState, res: CombatResolution): Game
         ...withStats,
         // A′：战斗中只改快照，这里是玩家理智的唯一写入点
         player: { ...withStats.player, sanity: clampStat(res.playerSanity) },
-        combatDaily: { ...res.combatDaily },
         flags: { ...withStats.flags, ...res.setFlags },
     };
 };
