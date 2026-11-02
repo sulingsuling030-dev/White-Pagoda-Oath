@@ -164,6 +164,16 @@
         "timeCost": 1,
         "changes": [],
         "resultLog": "（触发剧情）"
+      },
+      {
+        "id": "enter_alex_mindscape",
+        "label": "进入亚历克斯的精神域",
+        "description": "把手贴上他的后背，展开一场精神域疏导战。",
+        "staminaCost": 20,
+        "timeCost": 1,
+        "changes": [],
+        "resultLog": "你把手按在他滚烫的后颈上。世界塌缩成一片烧红的铁皮。",
+        "startCombatId": "combat_alex_01"
       }
     ]
   },

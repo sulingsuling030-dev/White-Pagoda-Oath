@@ -39,6 +39,7 @@
       "startNarrative": "训练场的金属撞击声停了。他背对着你站着，肩膀在抖。精神域像一层烧红的铁皮，把整个房间烤得扭曲。你把手贴上他的后背——然后你就已经在他里面了。",
       "entry": {
         "locationId": "TRAINING_GROUND",
+        "chance": 0.5,
         "minPollution": 55,
         "minSanity": 35
       },
