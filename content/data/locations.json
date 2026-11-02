@@ -174,6 +174,26 @@
         "changes": [],
         "resultLog": "你把手按在他滚烫的后颈上。世界塌缩成一片烧红的铁皮。",
         "startCombatId": "combat_alex_01"
+      },
+      {
+        "id": "calm_alex",
+        "label": "替他压一压侵蚀",
+        "description": "把精神触梢探进去，替他把翻涌的侵蚀压下去一点。",
+        "staminaCost": 10,
+        "timeCost": 1,
+        "changes": [
+          {
+            "target": "ALEX",
+            "stat": "pollution",
+            "value": -10
+          },
+          {
+            "target": "PLAYER",
+            "stat": "stamina",
+            "value": -10
+          }
+        ],
+        "resultLog": "你把精神触梢探进去，替他把翻涌的东西一寸一寸压回去。他的呼吸慢了下来。（侵蚀 -10 / 体力 -10）"
       }
     ]
   },
