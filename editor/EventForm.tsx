@@ -8,7 +8,7 @@
 import React from 'react';
 import {
     GameEvent, EventChoice, StatChange, Character, GameLocation,
-    CharacterId, LocationId, StoryStage,
+    CharacterId, LocationId, StoryStage, CombatData,
 } from '../types';
 import {
     characterListOf, locationListOf, actionListOf, PLAYER_STATS, CHAR_STATS,
@@ -21,6 +21,8 @@ interface Props {
     allEvents: GameEvent[];
     characters: Character[];
     locations: GameLocation[];
+    /** 战斗数据（第 6 个文件）—— 一次性入口的写入点，列出所有 encounter 供挂载 */
+    combats: CombatData;
     onChange: (ev: GameEvent) => void;
     onDelete: () => void;
     onDuplicate: () => void;
@@ -43,7 +45,7 @@ const TRIGGER_TYPES = [
 ] as const;
 
 export const EventForm: React.FC<Props> = ({
-    event, allEvents, characters, locations, onChange, onDelete, onDuplicate,
+    event, allEvents, characters, locations, combats, onChange, onDelete, onDuplicate,
     onPlaytest, repeatPlaytest, onToggleRepeat,
 }) => {
     const patch = (p: Partial<GameEvent>) => onChange({ ...event, ...p });
@@ -207,6 +209,7 @@ export const EventForm: React.FC<Props> = ({
                     <ChoiceEditor key={i} index={i} choice={choice}
                         otherEvents={otherEvents}
                         characters={charList}
+                        combats={combats}
                         onChange={p => patchChoice(i, p)}
                         onRemove={() => patch({ choices: event.choices.filter((_, idx) => idx !== i) })} />
                 ))}
@@ -224,12 +227,14 @@ interface ChoiceEditorProps {
     choice: EventChoice;
     otherEvents: GameEvent[];
     characters: { id: CharacterId; name: string }[];
+    /** 战斗数据：一次性入口（选项挂了战斗 = 一次性）的选择来源 */
+    combats: CombatData;
     onChange: (p: Partial<EventChoice>) => void;
     onRemove: () => void;
 }
 
 const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
-    index, choice, otherEvents, characters, onChange, onRemove,
+    index, choice, otherEvents, characters, combats, onChange, onRemove,
 }) => {
     const effects = choice.effects ?? [];
     const flagEntries: [string, boolean][] = Object.entries(choice.setFlags ?? {});
@@ -330,6 +335,25 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
                     ))}
                 </select>
             </div>
+            {/* 一次性战斗入口 —— 选项挂了 startCombatId = 一次性战斗。
+                留空 = 不进战斗（数据里删掉这个键，不是写成空串）。 */}
+            <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500 shrink-0">进入战斗：</span>
+                <select className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"
+                    value={choice.startCombatId ?? ''}
+                    onChange={e => onChange({ startCombatId: e.target.value || undefined })}>
+                    <option value="">（不进战斗）</option>
+                    {(combats?.encounters ?? []).map(enc => (
+                        <option key={enc.id} value={enc.id}>{enc.title} · {enc.id}</option>
+                    ))}
+                </select>
+            </div>
+            {choice.startCombatId && (
+                <div className="text-[11px] text-slate-400 leading-relaxed">
+                    选了之后，玩家点这个选项就直接开打 —— 这就是「一次性战斗」。
+                    战斗本身在地点页的「此处战斗」里改。
+                </div>
+            )}
         </div>
     );
 };

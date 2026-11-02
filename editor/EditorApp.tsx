@@ -919,6 +919,7 @@ export const EditorApp: React.FC = () => {
                             {selectedEvent ? (
                                 <EventForm event={selectedEvent} allEvents={doc.events}
                                     characters={doc.characters} locations={doc.locations}
+                                    combats={doc.combats}
                                     onChange={updateEvent} onDelete={deleteEvent} onDuplicate={duplicateEvent}
                                     onPlaytest={handlePlaytest}
                                     repeatPlaytest={repeatPlaytest}
@@ -949,7 +950,9 @@ export const EditorApp: React.FC = () => {
 
                 {tab === 'LOCATIONS' && (
                     <LocationPanel locations={doc.locations} characters={doc.characters}
-                        onChange={locations => commit({ ...doc, locations })} />
+                        combats={doc.combats} events={doc.events}
+                        onChange={locations => commit({ ...doc, locations })}
+                        onCombatsChange={combats => commit({ ...doc, combats })} />
                 )}
 
                 {tab === 'UNLOCKS' && (
