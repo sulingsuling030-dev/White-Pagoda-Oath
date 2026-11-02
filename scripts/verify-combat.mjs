@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
     tierOf, regenOf, sootheAmount, pacifyAmount, damageOf, guardRecoverOf,
-    createCombat, stepCombat, readCombatQuota, canStartCombat,
+    createCombat, stepCombat, canStartCombat,
     resolveCombat, applyCombatResult, rewardsFor,
 } from '../engine/combat.ts';
 import {
@@ -40,8 +40,9 @@ const ok = (name, cond, extra = '') => {
 };
 
 // ---------------------------------------------------------------
-// 参数字面量：GDD v0.2 §2.1（17 项）+ §2.2（4 档）
-// 不从 combats.json 读 —— 这份是「手算表用的数」，第 9 组再拿它去锚定数据本身
+// 参数字面量：战斗系统完整方案 v1.0 §7（16 项）+ 4 档分档
+// 不从 combats.json 读 —— 这份是「手算表用的数」，第 11 组再拿它去锚定数据本身。
+// 17 → 16：v1.0 删掉 dailyCombatLimit（N5：不要次数限制）。
 // ---------------------------------------------------------------
 const G = {
     roundLimit: 12, successLine: 40,
@@ -49,7 +50,6 @@ const G = {
     pacifyShieldCut: 25, pacifyBase: 1, pacifyCravingDiv: 30,
     guardReduce: 0.35, guardRecoverBase: 2, guardRecoverShieldDiv: 25,
     damageBase: 8, brutalityDiv: 10, shieldingDamageScale: 200,
-    dailyCombatLimit: 2,
 };
 const TIERS = [
     { maxPollution: 40, regen: 0, label: '冷静' },
@@ -228,15 +228,17 @@ console.log('\n=== 5. 分档与一致性（E6 结构性不变量）===');
 console.log('\n=== 6. B2 = A′：CombatState 不入存档，理智一次性写回 ===');
 // ===============================================================
 {
-    ok('SAVE_TOP_LEVEL_KEYS 里除 combatDaily 外没有任何 combat 开头的键（战斗状态不入存档）',
-        SAVE_TOP_LEVEL_KEYS.filter(k => k.startsWith('combat') && k !== 'combatDaily').length === 0,
+    // v1.0 N5：combatDaily 整个删掉了，所以条件从「除它之外没有」收紧为「一个都没有」
+    ok('SAVE_TOP_LEVEL_KEYS 里没有任何 combat 开头的键（战斗状态不入存档）',
+        SAVE_TOP_LEVEL_KEYS.filter(k => k.startsWith('combat')).length === 0,
         SAVE_TOP_LEVEL_KEYS.filter(k => k.startsWith('combat')).join(' / '));
-    ok('SAVE_TOP_LEVEL_KEYS 含 combatDaily（额度要跨存档持久）', SAVE_TOP_LEVEL_KEYS.includes('combatDaily'));
+    ok('删掉的 combatDaily 不在白名单里（v1.0 N5：不要次数限制）',
+        !SAVE_TOP_LEVEL_KEYS.includes('combatDaily'));
 
     const enc = mkEncounter('combat_alex_01', 'ALEX');
     // 打满战例 A：5 回合胜，理智 56
     const r = play({ encounterId: 'combat_alex_01', characterId: 'ALEX', pollution: 55, shielding: 50, sanity: 100 }, ctxOf(60, 40), ['SOOTHE']);
-    const res = resolveCombat(r.cs, enc, { day: 1, used: 0 }, 1);
+    const res = resolveCombat(r.cs, enc);
     ok('结算把战斗中累计的承伤一次性写回（playerSanity = 56）', res.playerSanity === 56, '实际 = ' + res.playerSanity);
 
     const st = mkState('ALEX', { shielding: 50, pollution: 55, paranoia: 30, brutality: 60, craving: 40 });
@@ -255,10 +257,13 @@ console.log('\n=== 6. B2 = A′：CombatState 不入存档，理智一次性写�
     ok('胜利收益 · 玩家屏障 40 → 41', next.player.shielding === 41, '实际 = ' + next.player.shielding);
     ok('胜利收益 · 玩家名望 10 → 11', next.player.merit === 11, '实际 = ' + next.player.merit);
     ok('胜利 flag 由数据给出并原样合入（combat_won_alex_01）', next.flags.combat_won_alex_01 === true);
-    ok('额度 +1（combatDaily.used 0 → 1）', next.combatDaily.used === 1, '实际 = ' + next.combatDaily.used);
+    // 结算不记账（v1.0 N5）：删掉额度后，GameState 里没有任何战斗计数器
+    ok('结算后 GameState 里没有战斗计数器（不设次数限制）',
+        !Object.keys(next).some(k => k.startsWith('combat') && k !== 'completedEventIds'),
+        Object.keys(next).filter(k => k.startsWith('combat')).join(' / '));
     ok('结算时间 = 2h，与回合数无关（§6-1：打 5 回合也是 2h）', res.timeCost === 2, '实际 = ' + res.timeCost);
     const rB = play({ encounterId: 'combat_alex_01', characterId: 'ALEX', pollution: 65, shielding: 50, sanity: 100 }, ctxOf(60, 40), ['SOOTHE']);
-    ok('打 9 回合的战例 B 结算时间同样是 2h', resolveCombat(rB.cs, enc, { day: 1, used: 0 }, 1).timeCost === 2);
+    ok('打 9 回合的战例 B 结算时间同样是 2h', resolveCombat(rB.cs, enc).timeCost === 2);
 }
 
 // ===============================================================
@@ -280,7 +285,7 @@ console.log('\n=== 7. 撤退 / 败：收益块路由与「进度作废」闸门 
     cs = stepCombat(cs, ctxOf(60, 40), 'RETREAT');
     ok('撤退立刻结束战斗，敌人本回合不行动（理智仍是 78）', cs.outcome === 'RETREAT' && cs.sanity === 78);
 
-    const res = resolveCombat(cs, enc, { day: 1, used: 0 }, 1);
+    const res = resolveCombat(cs, enc);
     const st = mkState('ALEX', { shielding: 50, pollution: 55, paranoia: 30, brutality: 60, craving: 40 });
     const next = applyCombatResult(st, res);
     ok('撤退：本场进度全部作废，侵蚀度回退到进场值 55', next.characters.ALEX.pollution === 55,
@@ -289,43 +294,31 @@ console.log('\n=== 7. 撤退 / 败：收益块路由与「进度作废」闸门 
     ok('撤退：零收益 · 角色好感不变（40）', next.characters.ALEX.craving === 40, '实际 = ' + next.characters.ALEX.craving);
     ok('撤退：零收益 · 玩家疏导力不变（60）', next.player.empathy === 60, '实际 = ' + next.player.empathy);
     ok('撤退：零收益 · 不给任何 flag', Object.keys(next.flags).length === 0, JSON.stringify(next.flags));
-    ok('撤退照样占额度（used 0 → 1）', next.combatDaily.used === 1, '实际 = ' + next.combatDaily.used);
     ok('撤退结算时间 = 1h（比胜/败快）', res.timeCost === 1, '实际 = ' + res.timeCost);
 }
 
 // ===============================================================
-console.log('\n=== 8. C4 rollover：任何地方都不许直读 combatDaily.used ===');
+console.log('\n=== 8. 入场门槛：T2 / T3（v1.0 起没有 T4 额度）===');
+// 这一组原本叫「C4 rollover」：守卫 combatDaily 的换日清零、手改档夹取、
+// 负数夹取。v1.0 把次数限制整个删掉后，那三条连同它们守的对象一起消失 ——
+// 没有计数器，就不需要「计数器被改坏了怎么办」的守卫。
+// 保留的是 T2/T3 两道真门槛（它们限制的是数值够不够，不是次数）。
 // ===============================================================
 {
-    const base = mkState('ALEX', { shielding: 50, pollution: 55, paranoia: 30, brutality: 60, craving: 40 });
-    // 换日清零：存档里是第 99 天 / 已用 2，玩家现在是第 3 天
-    const roll = { ...base, player: { ...base.player, day: 3 }, combatDaily: { day: 99, used: 2 } };
-    const q1 = readCombatQuota(roll, G.dailyCombatLimit);
-    ok('day 不一致 → used 归 0（换日清零 + 容忍缺省 day 不一致）', q1.used === 0 && q1.day === 3,
-        `used = ${q1.used} / day = ${q1.day}`);
-    ok('清零后额度剩余 2 场', q1.remaining === 2, '实际 = ' + q1.remaining);
-    ok('换日后可以开打', canStartCombat({ pollution: 55, sanity: 100, used: q1.used, entry: { minPollution: 55, minSanity: 35 }, dailyLimit: G.dailyCombatLimit }));
-
-    // 手改档：used 999 不能变成负的可用次数
-    const cheat = { ...base, player: { ...base.player, day: 1 }, combatDaily: { day: 1, used: 999 } };
-    const q2 = readCombatQuota(cheat, G.dailyCombatLimit);
-    ok('手改档 used:999 被夹到 dailyLimit（2）', q2.used === 2, '实际 = ' + q2.used);
-    ok('手改档剩余额度不为负（0）', q2.remaining === 0, '实际 = ' + q2.remaining);
-    ok('手改档不能再开打', canStartCombat({ pollution: 55, sanity: 100, used: q2.used, entry: { minPollution: 55, minSanity: 35 }, dailyLimit: G.dailyCombatLimit }) === false);
-
-    // 负数也要夹住
-    const neg = { ...base, player: { ...base.player, day: 1 }, combatDaily: { day: 1, used: -5 } };
-    ok('存档里 used 为负 → 夹到 0', readCombatQuota(neg, G.dailyCombatLimit).used === 0,
-        '实际 = ' + readCombatQuota(neg, G.dailyCombatLimit).used);
-
-    // T2 / T3 / T4 三条门槛各自都能单独拦住
     const gate = (o) => canStartCombat({
-        pollution: 55, sanity: 100, used: 0, entry: { minPollution: 55, minSanity: 35 }, dailyLimit: 2, ...o,
+        pollution: 55, sanity: 100, entry: { minPollution: 55, minSanity: 35 }, ...o,
     });
     ok('T2 侵蚀度不足（54 < 55）→ 不开战', gate({ pollution: 54 }) === false);
     ok('T3 理智不足（34 < 35）→ 不开战', gate({ sanity: 34 }) === false);
-    ok('T4 当日额度用满（2）→ 不开战', gate({ used: 2 }) === false);
-    ok('T2/T3/T4 全满足 → 开战', gate({}) === true);
+    ok('T2/T3 全满足 → 开战', gate({}) === true);
+    // 负向 + 边界：门槛是「≥」不是「>」，卡在阈值上必须能打
+    ok('侵蚀度刚好卡在门槛（55）→ 能打（门槛是 ≥ 不是 >）', gate({ pollution: 55 }) === true);
+    ok('理智刚好卡在门槛（35）→ 能打', gate({ sanity: 35 }) === true);
+    // 行为级负向：连问 5 次「能不能打」，第 2 场之后也必须还是能打。
+    // T4 在的时候，第 2 场会被额度拦住 —— 这条断言就是「T4 真的没了」的证明。
+    let allFive = true;
+    for (let i = 0; i < 5; i++) allFive = allFive && gate({}) === true;
+    ok('连打 5 场都能开（不设次数限制：第 2 场不会被额度拦住）', allFive);
 }
 
 // ===============================================================
@@ -384,7 +377,7 @@ console.log('\n=== 11. 数据锚定：combats.json / characters.json 必须等�
     const byId = Object.fromEntries(chars.map(c => [c.id, c]));
 
     const gKeys = Object.keys(G);
-    ok(`globals 恰 17 项（实际 ${Object.keys(combats.globals).length}）`, Object.keys(combats.globals).length === 17);
+    ok(`globals 恰 16 项（实际 ${Object.keys(combats.globals).length}）`, Object.keys(combats.globals).length === 16);
     const diffs = gKeys.filter(k => combats.globals[k] !== G[k]);
     ok('combats.json 的 globals 与 §2.1 终值表逐项一致', diffs.length === 0,
         diffs.length ? '不一致：' + diffs.map(k => `${k} 手算 ${G[k]} / 数据 ${combats.globals[k]}`).join('、') : '');
@@ -415,15 +408,14 @@ console.log('\n=== 12. 开战门槛与快照构建（UI 侧唯一入口，不许
 // ===============================================================
 {
     const enc = mkEncounter('combat_alex_01', 'ALEX');
-    const base = { encounter: enc, charPollution: 55, playerSanity: 100, used: 0, dailyLimit: 2 };
+    const base = { encounter: enc, charPollution: 55, playerSanity: 100 };
 
     const dead = gateCombatFromChoice({ ...base, encounter: null });
     ok('startCombatId 死链（查不到遭遇）→ UNKNOWN_ENCOUNTER，且不带回遭遇',
         dead.ok === false && dead.reason === 'UNKNOWN_ENCOUNTER' && dead.encounter === null);
     ok('T2 侵蚀度不足 → LOW_POLLUTION', gateCombatFromChoice({ ...base, charPollution: 54 }).reason === 'LOW_POLLUTION');
     ok('T3 理智不足 → LOW_SANITY', gateCombatFromChoice({ ...base, playerSanity: 34 }).reason === 'LOW_SANITY');
-    ok('T4 当日额度用满 → NO_QUOTA', gateCombatFromChoice({ ...base, used: 2 }).reason === 'NO_QUOTA');
-    // 原因的优先级固定（T2 → T3 → T4），UI 的文案才不会随机跳
+    // 原因的优先级固定（T2 → T3），UI 的文案才不会随机跳
     ok('T2/T3 同时不满足 → 先报 T2（顺序固定）',
         gateCombatFromChoice({ ...base, charPollution: 1, playerSanity: 1 }).reason === 'LOW_POLLUTION');
     const passGate = gateCombatFromChoice(base);
@@ -527,7 +519,8 @@ function mkState(charId, charStats) {
             spirit: { name: '', type: '', description: '' }, scent: '', cleanliness: 100, keyItems: [],
         },
         characters: { [charId]: { id: charId, paranoia: 30, ...charStats } },
-        combatDaily: { day: 1, used: 0 },
         flags: {},
+        // combatDaily 已删除（v1.0 N5）：夹具里也不留这个键，
+        // 留着会让「删掉的字段」在测试里继续活着，掩盖真实缺失。
     };
 }
