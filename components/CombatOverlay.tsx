@@ -21,7 +21,7 @@ import type { CombatSetup, CombatContext } from '../engine/combat';
 import { useTheme } from '../contexts/ThemeContext';
 import { charStatLabel, playerStatLabel } from '../content/labels';
 import {
-    createCombat, stepCombat, sootheAmount, pacifyAmount, damageOf, guardRecoverOf,
+    createCombat, stepCombat, tierOf, sootheAmount, pacifyAmount, damageOf, guardRecoverOf,
 } from '../engine/combat';
 
 // ---------------------------------------------------------------
@@ -78,7 +78,10 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
     // 进场理智只取一次：战斗中它只能降，出口那次写回要拿它做对比
     const startSanity = useRef(setup.sanity).current;
 
-    const tier = ctx.tiers.find(t => cs.pollution <= t.maxPollution) ?? ctx.tiers[ctx.tiers.length - 1];
+    // 判档一律走 engine 的 tierOf（它内部先 sort 再 find）。
+    // 这里曾经自己写过一份 find —— 与 engine 两份实现，tiers 顺序一乱
+    // 界面档位标签就会和实际取用的回涨档对不上。
+    const tier = tierOf(cs.pollution, ctx.tiers);
 
     const runCommand = (cmd: CombatCommand) => {
         if (cs.outcome !== null) return;
