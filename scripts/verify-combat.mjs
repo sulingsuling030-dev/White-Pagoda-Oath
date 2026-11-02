@@ -475,20 +475,24 @@ console.log('\n=== 13. UI 接线：startCombatId 的消费者真的存在 ===');
 
     ok('engine 侧读取点：applyEventChoice 把 startCombatId 回传给调用方',
         /startCombatId:\s*combatIdFromChoice\(/.test(actions));
-    ok('UI 侧消费者（一次性入口）：App 读 result.startCombatId 并拿它去过门槛',
-        /result\.startCombatId/.test(app) && /gateCombat\(/.test(app));
+    // 下面每一条都锚「读点 → 实际调用」这条链，不只锚函数名 ——
+    // 只查 `gateCombat(` 这种裸标识符会被 import 行骗过：把调用删掉、留着 import，
+    // 断言照样绿（QA 的 M23 就是在概率五档上这么验出来的）。
+    ok('UI 侧消费者（一次性入口）：App 读 result.startCombatId 后真的拿它去开战',
+        /result\.startCombatId[\s\S]{0,400}?openCombat\(result\.state, enc\)/.test(app));
     // 常驻入口（方案 §3.1）：行动挂 startCombatId → combatIdFromAction → 同一道 gate
-    ok('UI 侧消费者（常驻入口）：App 用 combatIdFromAction 读地点行动上的战斗',
-        /combatIdFromAction\(/.test(app) && /encounterById\(/.test(app));
+    ok('UI 侧消费者（常驻入口）：App 用 combatIdFromAction 读行动上的战斗并真的去开战',
+        /combatIdFromAction\(action\)[\s\S]{0,400}?openCombat\(result\.state, enc\)/.test(app));
     // 随机入口（方案 §3.2）：进地点掷骰，随机数只准出现在 UI 层
-    ok('UI 侧消费者（随机入口）：App 进地点时调 pickEncounterOnEnter，Math.random 在 UI 层产生',
-        /pickEncounterOnEnter\(/.test(app) && /Math\.random\(\)/.test(app));
+    ok('UI 侧消费者（随机入口）：App 进地点时构造 pickEncounterOnEnter 调用，Math.random 在 UI 层产生',
+        /pickEncounterOnEnter\(\{[\s\S]{0,300}?encounters: COMBAT_ENCOUNTERS[\s\S]{0,300}?roll: Math\.random\(\)/.test(app));
     ok('UI 侧消费者：App 真的渲染了战斗覆盖层与结算面板',
         /<CombatOverlay/.test(app) && /<CombatResultModal/.test(app));
     ok('A′ 落账：战斗结束走 applyCombatResult 一次性写回（战斗中不碰 GameState）',
-        /applyCombatResult\(/.test(app) && /resolveCombat\(/.test(app));
+        /resolveCombat\(payload\.cs, session\.enc\)/.test(app)
+        && /applyCombatResult\(session\.base, res\)/.test(app));
     ok('覆盖层一律调 stepCombat，没在 UI 里另抄一份公式（无 floor/round）',
-        /stepCombat\(/.test(overlay) && !/Math\.(floor|round)\(/.test(overlay));
+        /stepCombat\(cs, ctx, cmd\)/.test(overlay) && !/Math\.(floor|round)\(/.test(overlay));
     ok('术语纪律：角色侧走 charStatLabel(心防)、玩家侧走 playerStatLabel(屏障)',
         /charStatLabel\('shielding'\)/.test(overlay) && /playerStatLabel\('shielding'\)/.test(overlay));
     // 界面上禁止出现裸字段名（玩家看得到的地方不能写 shielding）
@@ -675,8 +679,12 @@ console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（
         /export const setEncounterChance/.test(combatFormSrc));
     ok('写入点①：设「安全」是真的 delete 掉 chance 键，不是写成 0 或 null',
         /delete\s+entry\.chance/.test(combatFormSrc));
-    ok('写入点①：LocationPanel 渲染了概率下拉并绑到 setEncounterChance',
-        /setEncounterChance\(/.test(locPanel) && /遇到它的概率/.test(locPanel));
+    // D-12：QA 的 M23 —— 把概率下拉改成「不绑定的死控件」，这条原来的写法
+    // （/setEncounterChance\(/ 裸标识符）全绿，因为 import 行里也有这个字符串。
+    // 必须锚「概率标签 → select → onChange → setEncounterChance」整条链。
+    ok('写入点①：概率下拉的 onChange 真的绑到 setEncounterChance（锚到「遇到它的概率」标签 → select → onChange）',
+        /遇到它的概率[\s\S]{0,500}?onChange=\{[\s\S]{0,400}?setEncounterChance\(c, enc\.id,/.test(locPanel),
+        locPanel.match(/onChange=\{[\s\S]{0,400}?setEncounterChance\([^\n]*/)?.[0] ?? '（没找到绑定）');
     ok('写入点①：概率只给五档预设（CHANCE_PRESETS），不给自由小数输入框',
         /export const CHANCE_PRESETS/.test(combatFormSrc)
         && !/type="number"[^>]*chance/i.test(locPanel));
@@ -701,8 +709,10 @@ console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（
         /delete\s+out\.startCombatId/.test(combatFormSrc));
 
     // ③ 一次性入口：事件选项上的 startCombatId
-    ok('写入点③：EventForm 选项上有「进入战斗」下拉（一次性入口）',
-        /进入战斗/.test(evFormSrc) && /startCombatId/.test(evFormSrc));
+    // 同样不查裸字符串 —— 锚到「进入战斗」标签 → select → onChange → startCombatId
+    ok('写入点③：EventForm 选项上有「进入战斗」下拉，且 onChange 真绑到 startCombatId',
+        /进入战斗[\s\S]{0,400}?onChange=\{e => onChange\(\{ startCombatId: e\.target\.value \|\| undefined \}\)\}/.test(evFormSrc),
+        evFormSrc.match(/onChange=\{e => onChange\(\{ startCombatId[^\n]*/)?.[0] ?? '（没找到绑定）');
     // D-07：口径必须与常驻入口一致 —— 留空是「删键」，不是「写成 undefined」。
     // 落盘两者都被 JSON.stringify 吃掉，看不出差别，但「两套写法表达同一件事」
     // 正是本项目栽过三次的形状，不能让断言把它固化成规范。
@@ -719,8 +729,9 @@ console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（
     ok('写入点④：「此处战斗」里有「所在地点」下拉，且 onChange 绑到 patchEncounterEntry 的 locationId',
         /所在地点[\s\S]{0,400}?onChange=\{[\s\S]{0,300}?patchEncounterEntry\([\s\S]{0,120}?locationId/.test(locPanel),
         locPanel.match(/onChange=\{[\s\S]{0,300}?patchEncounterEntry\([^\n]*/)?.[0] ?? '（没找到绑定）');
-    ok('写入点④：LocationPanel 用了 orphanEncountersOf（僵尸遭遇有兜底出口）',
-        /orphanEncountersOf\(/.test(locPanel));
+    // 同样不查裸标识符（import 行会骗过），锚到实际那一行调用
+    ok('写入点④：LocationPanel 真的调用 orphanEncountersOf 取僵尸列表',
+        /orphanEncountersOf\(combats, locations\)/.test(locPanel));
     ok('写入点④：僵尸遭遇是「标红 + 可改回」，不是只提示（有把 locationId 改回去的下拉）',
         /挂在不存在的地点上[\s\S]{0,2000}?onChange=\{[\s\S]{0,300}?patchEncounterEntry\([\s\S]{0,120}?locationId/.test(locPanel));
     ok('combatForm 导出 orphanEncountersOf（判定逻辑在纯模块里，不在 JSX 里）',
