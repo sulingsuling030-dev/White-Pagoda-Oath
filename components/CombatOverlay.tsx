@@ -53,7 +53,7 @@ const COMMANDS: { cmd: CombatCommand; label: string; hint: string }[] = [
     { cmd: 'SOOTHE', label: '疏导', hint: '压低侵蚀度（主力输出）' },
     { cmd: 'GUARD', label: '屏障', hint: '本回合减伤并回复少量理智' },
     { cmd: 'PACIFY', label: '安抚', hint: '剥一层心防，之后疏导更痛' },
-    { cmd: 'RETREAT', label: '撤退', hint: '进度作废，仍占当日额度' },
+    { cmd: 'RETREAT', label: '撤退', hint: '进度作废，已付出的代价不返还' },
 ];
 
 /** 指令 → 本回合的「做了什么」短语。数字一律取自 combat.ts 的导出函数 */
