@@ -47,8 +47,49 @@ const STAGES = new Set(['初识', '试探', '羁绊', '亲密', '誓约']);
 // 剧情事件
 // ---------------------------------------------------------------
 
-export function validateEvents(raw: unknown): DataIssue[] {
+/**
+ * 战斗引用表：由调用方（编辑器 / 体检脚本）从 combats.json 派生。
+ * 不传就只做结构校验 —— 与 CalendarRefs 同一套口径：
+ * 校验函数只认识 id 集合，不认识 EditorDoc / 六个文件的形状。
+ */
+export interface CombatRefs {
+    encounterIds?: Iterable<string>;
+}
+
+/** 读一个「挂载战斗的载体」上的 startCombatId；类型不对返回 null（由调用方报 error） */
+const readCombatId = (holder: Record<string, unknown>): string | null => {
+    const raw = holder.startCombatId;
+    return isStr(raw) && raw.trim() !== '' ? raw : null;
+};
+
+/** 载体的战斗入口死链检查 —— 地点行动与事件选项共用同一份规则（方案 §3.1 / §3.3） */
+const validateCombatLink = (
+    holder: Record<string, unknown>,
+    at: string,
+    encounterIds: Set<string> | null,
+    issues: DataIssue[],
+): void => {
+    if (holder.startCombatId === undefined) return;
+    const cid = readCombatId(holder);
+    if (cid === null) {
+        issues.push({
+            level: 'error', at,
+            text: `startCombatId「${JSON.stringify(holder.startCombatId)}」不是非空字符串——该字段被剔除（删掉它即表示这条载体不挂战斗）`,
+        });
+        return;
+    }
+    if (encounterIds === null) return;
+    if (!encounterIds.has(cid)) {
+        issues.push({
+            level: 'error', at,
+            text: `startCombatId「${cid}」在 combats.json 里查不到——遭遇被删/改名后这里就成了死链，玩家点了会直接被弹回，必须先修好再保存`,
+        });
+    }
+};
+
+export function validateEvents(raw: unknown, refs?: CombatRefs): DataIssue[] {
     if (!Array.isArray(raw)) return [{ level: 'error', at: 'events', text: '整体不是数组' }];
+    const encounterIds = refSet(refs?.encounterIds);
     const issues: DataIssue[] = [];
     raw.forEach((e, i) => {
         const at = `events[${i}]${isObj(e) && isStr(e.id) ? ' ' + e.id : ''}`;
@@ -72,6 +113,8 @@ export function validateEvents(raw: unknown): DataIssue[] {
                 const cat = `${at} 选项${j + 1}`;
                 if (!isObj(c)) { issues.push({ level: 'error', at: cat, text: '选项不是对象' }); return; }
                 if (!isStr(c.text) || !c.text.trim()) issues.push({ level: 'warn', at: cat, text: '选项文本为空' });
+                // 一次性战斗入口（EventChoice.startCombatId）：与地点行动共用同一份死链规则
+                validateCombatLink(c, cat, encounterIds, issues);
                 if (c.nextEventId !== undefined && !isStr(c.nextEventId)) issues.push({ level: 'error', at: cat, text: 'nextEventId 不是字符串' });
                 if (c.effects !== undefined && !Array.isArray(c.effects)) issues.push({ level: 'error', at: cat, text: 'effects 不是数组' });
                 if (Array.isArray(c.effects)) {
@@ -130,8 +173,9 @@ export function sanitizeCharacters(raw: unknown): unknown[] {
 // 地点与行动
 // ---------------------------------------------------------------
 
-export function validateLocations(raw: unknown): DataIssue[] {
+export function validateLocations(raw: unknown, refs?: CombatRefs): DataIssue[] {
     if (!Array.isArray(raw)) return [{ level: 'error', at: 'locations', text: '整体不是数组' }];
+    const encounterIds = refSet(refs?.encounterIds);
     const issues: DataIssue[] = [];
     raw.forEach((l, i) => {
         const at = `locations[${i}]${isObj(l) && isStr(l.id) ? ' ' + l.id : ''}`;
@@ -159,6 +203,8 @@ export function validateLocations(raw: unknown): DataIssue[] {
                 if (a.cooldownHours !== undefined && !isNum(a.cooldownHours)) {
                     issues.push({ level: 'warn', at: aat, text: 'cooldownHours 不是数字——该字段被剔除' });
                 }
+                // 常驻战斗入口（LocationAction.startCombatId）：与事件选项共用同一份死链规则
+                validateCombatLink(a, aat, encounterIds, issues);
             });
         }
     });
@@ -483,6 +529,21 @@ export function validateCombats(raw: unknown): DataIssue[] {
                 if (!isStr(entry.locationId) || !entry.locationId.trim()) err(`${at}.entry.locationId`, '缺少 locationId');
                 if (!isNum(entry.minPollution)) err(`${at}.entry.minPollution`, 'minPollution 缺失或不是数字');
                 if (!isNum(entry.minSanity)) err(`${at}.entry.minSanity`, 'minSanity 缺失或不是数字');
+
+                // chance（随机战斗概率）：缺席 = 不参与随机，这是**唯一**表示安全地点的方式。
+                // 所以 0 是非法值 —— 「概率 0」与「没挂战斗」是同一件事，两套表示法
+                // 必然长出「配了但永远不触发」的静默失效。
+                if (entry.chance !== undefined) {
+                    const cAt = `${at}.entry.chance`;
+                    const cv = entry.chance;
+                    if (!isNum(cv)) {
+                        err(cAt, `chance「${String(cv)}」不是有限数字——随机概率必须是 0–1 之间的小数`);
+                    } else if (cv === 0) {
+                        err(cAt, 'chance 为 0 是非法的：「概率 0」与「这个地点不挂战斗」表达同一件事，两套写法会静默变成另一个游戏。要让遭遇不参与随机，直接删掉 chance 字段');
+                    } else if (cv < 0 || cv > 1) {
+                        err(cAt, `chance「${cv}」必须在 0（不含）到 1 之间`);
+                    }
+                }
             }
 
             // rewards：四个块 × 十个字段，缺一即错
@@ -601,11 +662,24 @@ export interface ContentDocLike {
  * calendarRefs 由调用方（编辑器）从当前文档派生 —— validateCalendar 只用得到
  * id 集合，不认识 EditorDoc 的形状，所以引用是否存在的活儿交给调用方喂进来。
  */
+/** 从 combats 的原始文档里抽出遭遇 id 集合（文档可能还是半成品，所以按 raw 容错读） */
+const combatEncounterIds = (raw: unknown): string[] => {
+    if (!isObj(raw) || !Array.isArray(raw['encounters'])) return [];
+    return raw['encounters']
+        .filter((e): e is Record<string, unknown> => isObj(e))
+        .map(e => (isStr(e['id']) ? e['id'] : ''))
+        .filter(id => id !== '');
+};
+
 export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarRefs): DataIssue[] {
+    // 战斗入口横跨三个文件（events / locations / combats），死链检查必须由
+    // 同时握有全部文件的一方把引用喂进去 —— 不传的话两个载体只做结构校验，
+    // 「遭遇被删了但按钮还指着它」会静默溜过保存。
+    const combatRefs: CombatRefs = { encounterIds: combatEncounterIds(doc.combats) };
     return [
-        ...validateEvents(doc.events),
+        ...validateEvents(doc.events, combatRefs),
         ...validateCharacters(doc.characters),
-        ...validateLocations(doc.locations),
+        ...validateLocations(doc.locations, combatRefs),
         ...validateUnlocks(doc.unlocks),
         ...validateCalendar(doc.calendar, calendarRefs),
         ...validateCombats(doc.combats),

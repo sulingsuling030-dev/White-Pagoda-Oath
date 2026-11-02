@@ -250,6 +250,18 @@ export interface LocationAction {
   special?: ActionSpecial;
   /** 冷却小时数（如 rest_on_sofa 的 3 小时）；非数字会被剔除 */
   cooldownHours?: number;
+  /**
+   * 点这条行动直接进入的战斗（常驻战斗入口，方案 §3.1）。
+   * 可选：绝大多数行动不是战斗，写必填会让所有现存地点一起报缺字段。
+   *
+   * 三件套现状（方案 §10 新判定口径）：
+   *   ① engine 读取点 —— engine/combatEntry.ts 的 combatIdFromAction（本阶段）
+   *   ② 校验点     —— validateContent / check-content 的跨文件死链检查（本阶段，与 ① 同批）
+   *   ③ 编辑器写入点 —— ⚠️ 标红登记：Step 19-20 才能落地，本阶段缺席。
+   *                    按新口径「缺写入点 = 该能力不存在」，本字段在编辑器
+   *                    落地前只能靠手改 locations.json 使用。
+   */
+  startCombatId?: string;
 }
 
 export interface GameLocation {
@@ -350,6 +362,19 @@ export interface CalendarData {
 /** 入场门槛：四条触发条件里的 T2 / T3 由这里给出（T1 走事件选项、T4 走 dailyCombatLimit） */
 export interface CombatEntry {
   locationId: LocationId;
+  /**
+   * 走进这个地点时撞见本场遭遇的概率（0–1，随机战斗入口，方案 §3.2）。
+   *
+   * 可选：缺席 = 「不参与随机」，这是**唯一**表示安全地点的方式。
+   * `chance = 0` 是非法值（两条写法表达同一件事，两套表示法必生静默失效），
+   * 由 validateContent / check-content 判 error。
+   *
+   * 三件套现状（方案 §10 新判定口径）：
+   *   ① engine 读取点 —— engine/combatRoll.ts 的 rollEncounter（本阶段）
+   *   ② 校验点     —— chance=0 / 负数 / >1 / 非数字 一律 error（本阶段，与 ① 同批）
+   *   ③ 编辑器写入点 —— ⚠️ 标红登记：Step 19 才能落地，本阶段缺席。
+   */
+  chance?: number;
   /** 必须严格 > globals.successLine —— 否则会出现「进场即胜利」的零回合战斗 */
   minPollution: number;
   minSanity: number;
@@ -574,7 +599,7 @@ export interface EventChoice {
    * 选了它就进入这场疏导战（战斗的唯一入口，T1）。
    * 读取点是 engine/combatEntry.ts 的 combatIdFromChoice ——
    * 刻意抽在能被 node 装进来的纯模块里，不放 eventEngine.ts（那边装不进来，断言跑不到）。
-   * 能不能真的开打（T2/T3/T4）由 gateCombatFromChoice 判，不是这个字段的事。
+   * 能不能真的开打（T2/T3 两道门槛）由 gateCombat 判，不是这个字段的事。
    */
   startCombatId?: string;
 }

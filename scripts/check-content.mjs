@@ -259,6 +259,9 @@ const ENGINE_INTERNAL_BY_FILE = {
     // 'string' 是 typeof 的结果（combatIdFromChoice 用它挡住手改成非字符串的 startCombatId），
     // 不是内容 ID —— saveSchema.ts 里同一个词也是这么来的。
     'combatEntry.ts': new Set(['string']),
+    // combatRoll.ts 同样只需要 'string'（typeof 的结果）。留空不行：
+    // encountersAtLocation 用 typeof 挡手改档，这个词会被 A11 当成疑似 ID。
+    'combatRoll.ts': new Set(['string']),
 };
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
 // F9 / 附录 A 定案的完整 8 个 —— 其中任何一个在 locations.json 里被改名或删除，
@@ -722,6 +725,21 @@ const combatStats = [];
                             }
                         }
                     }
+
+                    // ---- E16 chance：随机战斗概率 ----
+                    // 缺席 = 不参与随机（安全地点只有这一种表示法）。
+                    // 0 是非法值：「概率 0」与「没挂战斗」表达同一件事，两套写法必生静默失效。
+                    if (entry.chance !== undefined) {
+                        const cAt = `${at}.entry.chance`;
+                        const cv = entry.chance;
+                        if (typeof cv !== 'number' || !Number.isFinite(cv)) {
+                            err('E16', cAt, `chance「${String(cv)}」不是有限数字（随机概率必须是 0–1 之间的小数）`);
+                        } else if (cv === 0) {
+                            err('E16', cAt, 'chance 为 0 是非法的 —— 「概率 0」与「这个地点不挂战斗」表达同一件事，两套写法会静默变成另一个游戏。要让它不参与随机，直接删掉 chance 字段');
+                        } else if (cv < 0 || cv > 1) {
+                            err('E16', cAt, `chance「${cv}」必须在 0（不含）到 1 之间`);
+                        }
+                    }
                 }
 
                 // E11 / E12 结算块
@@ -797,6 +815,49 @@ const combatStats = [];
                         `宿主行动耗时 ${tc}h 超过 ${COMBAT_TIME_COST_WARN_LITERAL}h，加上结算的 timeCost 会吃掉大半天 —— 战斗入口建议挂在短行动上`);
                 }
             }
+        }
+    }
+}
+
+// ---------- E17 战斗入口死链（两种载体：地点行动 + 事件选项）----------
+// 遭遇被删 / 改名后，指着它的按钮不会报错，只会「点了没反应」——必须在体检里
+// 把它钉成 error。编辑器侧的同名规则在 content/validateContent.ts 的
+// validateCombatLink，两处口径必须一致（不一致的话编辑器和体检会互相打架）。
+// 三种入口共用同一份 encounters 定义，所以两个载体查的是同一个 id 集合。
+{
+    const encIds = new Set();
+    if (combats && typeof combats === 'object' && Array.isArray(combats.encounters)) {
+        for (const ec of combats.encounters) {
+            if (ec && typeof ec.id === 'string' && ec.id) encIds.add(ec.id);
+        }
+    }
+    const checkCombatLink = (holder, at) => {
+        if (holder.startCombatId === undefined) return;
+        const cid = holder.startCombatId;
+        if (typeof cid !== 'string' || !cid.trim()) {
+            err('E17', at, `startCombatId「${JSON.stringify(cid)}」不是非空字符串（删掉这个字段即表示这条载体不挂战斗）`);
+            return;
+        }
+        if (!encIds.has(cid)) {
+            err('E17', at, `startCombatId「${cid}」在 combats.json 里查不到 —— 遭遇被删/改名后这里就是死链，玩家点了会直接被弹回`);
+        }
+    };
+    if (Array.isArray(locations)) {
+        for (const l of locations) {
+            if (!l || typeof l !== 'object') continue;
+            for (const a of (Array.isArray(l.actions) ? l.actions : [])) {
+                if (!a || typeof a !== 'object') continue;
+                checkCombatLink(a, `locations ${l.id || '(无id)'} 行动 ${a.id || '(无id)'}`);
+            }
+        }
+    }
+    if (Array.isArray(events)) {
+        for (const e of events) {
+            if (!e || typeof e !== 'object') continue;
+            (Array.isArray(e.choices) ? e.choices : []).forEach((c, i) => {
+                if (!c || typeof c !== 'object') return;
+                checkCombatLink(c, `events ${e.id || '(无id)'} 选项${i + 1}`);
+            });
         }
     }
 }
