@@ -42,6 +42,7 @@ import {
     CHANCE_PRESETS, dangerBadgeOf, listEncountersAt, patchEncounterFields,
     patchEncounterEntry, setEncounterChance, addEncounterAt, duplicateEncounter,
     removeEncounter, mountsOfEncounter, setActionStartCombatId, persistentActionDraftOf,
+    orphanEncountersOf,
 } from './combatForm';
 
 interface Props {
@@ -293,6 +294,8 @@ export const LocationPanel: React.FC<Props> = ({
 
     // --- 此处战斗（写的是第 6 个数据文件 combats.json）---
     const combatsAt = selected ? listEncountersAt(combats, selected.id) : [];
+    /** 手改 JSON 写错 locationId 的遭遇：它们不出现在任何地点的列表里，但引擎照 roll */
+    const orphans = orphanEncountersOf(combats, locations);
     /** 面板上写回 combats 的唯一出口 */
     const patchCombats = (fn: (c: CombatData) => CombatData) => onCombatsChange(fn(combats));
     const charName = (id: CharacterId): string =>
@@ -534,6 +537,22 @@ export const LocationPanel: React.FC<Props> = ({
                                                             </select>
                                                         </div>
 
+                                                        {/* 所在地点 —— 「由编辑器在地图内安排战斗」的
+                                                            另一半：只能增删改、不能挪，不算安排完。 */}
+                                                        <div>
+                                                            <label className={labelClass}>所在地点</label>
+                                                            <select className={selectClass} value={String(enc.entry?.locationId ?? '')}
+                                                                onChange={e => patchCombats(c => patchEncounterEntry(c, enc.id, { locationId: e.target.value as LocationId }))}>
+                                                                <option value="">（未指定 —— 这场不会出现在任何地点的列表里）</option>
+                                                                {locations.map(l => (
+                                                                    <option key={String(l.id)} value={String(l.id)}>{l.name}（{String(l.id)}）</option>
+                                                                ))}
+                                                            </select>
+                                                            <div className={hintClass}>
+                                                                挪到别的地点，这场就从当前列表移到那边去。
+                                                            </div>
+                                                        </div>
+
                                                         {/* 概率：只有五档预设，不给自由小数输入 ——
                                                             0.35 / 35 / 35% 三种写法都可能填错，而填错不报错，
                                                             只会静默变成另一个游戏。 */}
@@ -619,6 +638,38 @@ export const LocationPanel: React.FC<Props> = ({
                                             </div>
                                         );
                                     })}
+                                </div>
+                            )}
+
+                            {/* 僵尸遭遇：locationId 不在地点列表里 —— 它们不出现在任何
+                                「此处战斗」列表里（列表按地点过滤），但引擎照常 roll。
+                                不单独列出来，用户根本不知道自己有这么一场编辑不到的战斗。 */}
+                            {orphans.length > 0 && (
+                                <div className="mt-2 rounded border border-red-300 bg-red-50 p-3 space-y-2">
+                                    <div className="text-xs font-bold text-red-700">
+                                        ⚠ {orphans.length} 场战斗挂在不存在的地点上（编辑不到，但引擎仍会触发）
+                                    </div>
+                                    {orphans.map(enc => (
+                                        <div key={enc.id} className="flex items-center gap-2">
+                                            <span className="text-xs text-red-700 shrink-0">
+                                                {enc.title}
+                                                <span className="ml-1 text-[10px] font-mono text-red-500">
+                                                    {String(enc.entry?.locationId ?? '（空）')}
+                                                </span>
+                                            </span>
+                                            <select className="flex-1 px-2 py-1 border border-red-300 rounded bg-white text-xs"
+                                                value={String(enc.entry?.locationId ?? '')}
+                                                onChange={e => patchCombats(c => patchEncounterEntry(c, enc.id, { locationId: e.target.value as LocationId }))}>
+                                                <option value="">（未指定）</option>
+                                                {locations.map(l => (
+                                                    <option key={String(l.id)} value={String(l.id)}>{l.name}（{String(l.id)}）</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    ))}
+                                    <div className="text-[11px] text-red-600 leading-relaxed">
+                                        选一个真实地点把它挪回去，它才会重新出现在那个地点的「此处战斗」列表里。
+                                    </div>
                                 </div>
                             )}
                         </div>

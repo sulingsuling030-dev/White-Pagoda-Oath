@@ -20,6 +20,7 @@ import {
     CHANCE_PRESETS, dangerBadgeOf, listEncountersAt, patchEncounterFields,
     patchEncounterEntry, setEncounterChance, addEncounterAt, duplicateEncounter,
     removeEncounter, mountsOfEncounter, setActionStartCombatId, persistentActionDraftOf,
+    orphanEncountersOf,
 } from '../editor/combatForm.ts';
 
 let pass = 0, fail = 0;
@@ -310,6 +311,52 @@ console.log('\n=== 7. 常驻入口：行动上的 startCombatId（挂上 / 摘�
     const mSafe = mountsOfEncounter(find(mkCombats(), 'combat_alex_02'), [locMounted], []);
     ok('没挂任何东西的战斗：常驻 null / 随机 false / 一次性 空',
         mSafe.persistentActionId === null && mSafe.random === false && mSafe.eventRefs.length === 0);
+}
+
+// ===============================================================
+console.log('\n=== 8. 所在地点（locationId）可挪 + 僵尸遭遇兜底 ===');
+// ===============================================================
+{
+    const base = mkCombats();
+
+    // 挪地点：这场从 LOC 消失、出现在 OTHER_LOC
+    const moved = patchEncounterEntry(base, 'combat_alex_01', { locationId: OTHER_LOC });
+    ok('改 locationId 后不再出现在原地点列表里',
+        listEncountersAt(moved, LOC).every(e => e.id !== 'combat_alex_01'));
+    ok('改 locationId 后出现在新地点列表里',
+        listEncountersAt(moved, OTHER_LOC).some(e => e.id === 'combat_alex_01'));
+    ok('挪地点只动 locationId，chance / 门槛原样',
+        find(moved, 'combat_alex_01').entry.chance === 0.5
+        && find(moved, 'combat_alex_01').entry.minPollution === 55);
+    ok('挪地点后未建模字段存活', find(moved, 'combat_alex_01')[PROBE_KEY] === 7);
+    ok('挪地点不动别的遭遇',
+        JSON.stringify(find(moved, 'combat_alex_02').entry) === JSON.stringify(base.encounters[1].entry));
+
+    // 僵尸遭遇：locationId 指向一个不存在的地点
+    const locs = [{ id: LOC }, { id: OTHER_LOC }];
+    ok('没有僵尸时（三场都挂真实地点）→ 空数组', orphanEncountersOf(base, locs).length === 0);
+    const zombie = patchEncounterEntry(base, 'combat_alex_01', { locationId: 'NO_SUCH_PLACE' });
+    const zo = orphanEncountersOf(zombie, locs);
+    ok('locationId 挂到不存在的地点 → 被认成僵尸，列得出',
+        zo.length === 1 && zo[0].id === 'combat_alex_01', zo.map(e => e.id).join(','));
+    ok('僵尸遭遇不出现在任何真实地点的列表里（所以它才叫僵尸）',
+        listEncountersAt(zombie, LOC).every(e => e.id !== 'combat_alex_01')
+        && listEncountersAt(zombie, OTHER_LOC).every(e => e.id !== 'combat_alex_01'));
+    // 挪回真实地点后不再是僵尸 —— 闸必须双向，不能只进不出
+    const healed = patchEncounterEntry(zombie, 'combat_alex_01', { locationId: LOC });
+    ok('把僵尸挪回真实地点 → 从僵尸列表里消失（双向）',
+        orphanEncountersOf(healed, locs).length === 0);
+    ok('治好后重新出现在该地点的列表里',
+        listEncountersAt(healed, LOC).some(e => e.id === 'combat_alex_01'));
+
+    // 边界：locationId 缺失 / 空串 同样是僵尸（引擎 roll 不到，编辑器也看不到）
+    const noLoc = patchEncounterEntry(base, 'combat_alex_02', { locationId: '' });
+    ok('locationId 为空串 → 也算僵尸（不是被当成「已指定」）',
+        orphanEncountersOf(noLoc, locs).some(e => e.id === 'combat_alex_02'));
+    ok('地点列表为空 → 所有遭遇都是僵尸（不抛）',
+        orphanEncountersOf(base, []).length === 3);
+    ok('locations 为 undefined → 所有遭遇都是僵尸（不抛）',
+        orphanEncountersOf(base, undefined).length === 3);
 }
 
 console.log(`\n===== verify-combat-form 结果：${pass} 通过 / ${fail} 失败 =====`);

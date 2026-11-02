@@ -713,6 +713,19 @@ console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（
         /for \(const k of Object\.keys\(p\)\)[\s\S]{0,160}?delete next\[k\]/.test(evFormSrc),
         evFormSrc.match(/for \(const k of Object\.keys\(p\)\)[\s\S]{0,160}?delete next\[k\]/)?.[0] ?? '（没找到）');
 
+    // D-03：locationId 的编辑器写入点。只查 `locationId` 这串不算 ——
+    // 它在 combatForm.ts 里到处都是。必须锚到「所在地点」标签 → select → onChange
+    // → patchEncounterEntry({ locationId }) 这条链，才证明用户真能挪。
+    ok('写入点④：「此处战斗」里有「所在地点」下拉，且 onChange 绑到 patchEncounterEntry 的 locationId',
+        /所在地点[\s\S]{0,400}?onChange=\{[\s\S]{0,300}?patchEncounterEntry\([\s\S]{0,120}?locationId/.test(locPanel),
+        locPanel.match(/onChange=\{[\s\S]{0,300}?patchEncounterEntry\([^\n]*/)?.[0] ?? '（没找到绑定）');
+    ok('写入点④：LocationPanel 用了 orphanEncountersOf（僵尸遭遇有兜底出口）',
+        /orphanEncountersOf\(/.test(locPanel));
+    ok('写入点④：僵尸遭遇是「标红 + 可改回」，不是只提示（有把 locationId 改回去的下拉）',
+        /挂在不存在的地点上[\s\S]{0,2000}?onChange=\{[\s\S]{0,300}?patchEncounterEntry\([\s\S]{0,120}?locationId/.test(locPanel));
+    ok('combatForm 导出 orphanEncountersOf（判定逻辑在纯模块里，不在 JSX 里）',
+        /export const orphanEncountersOf/.test(combatFormSrc));
+
     // 数据通到编辑器：EditorApp 必须把第 6 个文件喂给两个面板，否则控件永远是空的
     ok('EditorApp 给 LocationPanel 传 combats 且 onCombatsChange 回写第 6 个文件',
         /combats=\{doc\.combats\}/.test(editorApp) && /onCombatsChange=\{combats => commit\(\{ \.\.\.doc, combats \}\)\}/.test(editorApp));

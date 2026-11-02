@@ -97,6 +97,21 @@ export const patchEncounterFields = (
     encounters: (combats.encounters ?? []).map(e => e.id === encounterId ? { ...e, ...p } : e),
 });
 
+/**
+ * 所在地点不在当前地点列表里的遭遇（僵尸遭遇）。
+ *
+ * 手改 JSON 把 locationId 写错一个字，这场遭遇就会从**所有**地点的「此处战斗」
+ * 列表里消失（列表按地点过滤）—— 可引擎照常按那个错误的 id 去 roll 它。
+ * 结果是一场「编辑不到、但真的会发生」的战斗。所以列表下面要单独把它们列出来，
+ * 让用户能看见、能改回来。
+ */
+export const orphanEncountersOf = (
+    combats: CombatData, locations: GameLocation[],
+): CombatEncounter[] => {
+    const ids = new Set((locations ?? []).map(l => String(l.id)));
+    return (combats?.encounters ?? []).filter(e => !ids.has(String(e.entry?.locationId)));
+};
+
 /** 改某个遭遇的入场门槛（locationId / chance / minPollution / minSanity） */
 export const patchEncounterEntry = (
     combats: CombatData, encounterId: string, p: Partial<CombatEntry>,
