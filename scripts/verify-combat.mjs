@@ -18,7 +18,7 @@
 //   （失败条数 > 0 时 exit 1；已接进 package.json 的 test 链）
 // ============================================================
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
@@ -27,8 +27,10 @@ import {
     resolveCombat, applyCombatResult, rewardsFor,
 } from '../engine/combat.ts';
 import {
-    combatIdFromChoice, gateCombatFromChoice, buildCombatSetup, buildCombatContext,
+    combatIdFromChoice, combatIdFromAction, gateCombat,
+    buildCombatSetup, buildCombatContext, pickEncounterOnEnter,
 } from '../engine/combatEntry.ts';
+import { rollEncounter, encountersAtLocation } from '../engine/combatRoll.ts';
 import { SAVE_TOP_LEVEL_KEYS } from '../engine/saveSchema.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -335,18 +337,27 @@ console.log('\n=== 9. startCombatId 三件套（字段 / 读取点 / 断言）==
     // 「这个选项挂没挂战斗」只由 combatIdFromChoice 判（engine 侧唯一的读取点，
     // engine/actions.ts 直接用它）。曾经还有 shouldEnterCombat / canStartCombatFromEvent
     // 两个包装：它们是第二套入场判定，engine 与 UI 都没有调用点（UI 用的是
-    // 第 12 组的 gateCombatFromChoice），留着就是规则漂移的源头 —— 已连断言一起删。
+    // 第 12 组的 gateCombat），留着就是规则漂移的源头 —— 已连断言一起删。
 }
 
 // ===============================================================
 console.log('\n=== 10. 模块准入（R1–R4）与纯函数性 ===');
 // ===============================================================
 {
-    for (const f of ['combat.ts', 'combatEntry.ts']) {
+    // 三个战斗 engine 文件全部过同一组准入检查（combatRoll.ts 是 v1.0 新增，同批纳入）
+    for (const f of ['combat.ts', 'combatEntry.ts', 'combatRoll.ts']) {
         const src = readFileSync(join(ROOT, 'engine', f), 'utf8');
         ok(`${f} 不 import content/（数据全部由参数传入）`, !/from\s+['"][^'"]*content/.test(src));
         ok(`${f} 不建 enum（指令与结局都用字符串字面量联合）`, !/export\s+enum/.test(src));
         ok(`${f} 不碰 React / DOM`, !/from\s+['"]react/.test(src) && !/\bdocument\./.test(src));
+        // Step 18 静态门禁（方案 §3.2）：随机数只准出现在 UI 层。
+        // 引擎自己摇骰子的话，断言就再也复现不出同一场战斗 —— 这不是风格偏好，
+        // 是「可测性」本身。时间 API 同理（时间也是随机源）。
+        // 扫描前先剥掉注释 —— 本规则自己的说明文字里就写着这些词，
+        // 连注释一起扫会把「守卫的说明书」误判成「违禁使用」。
+        const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+        ok(`${f} 全文禁 Math.random / crypto / Date.now / performance.now（随机与时钟只准出现在 UI 层）`,
+            !/Math\.random|crypto|Date\.now|performance\.now/.test(codeOnly));
         // 多行的 import type { ... } from '../types.ts' 跨了好几行，
         // 按行 grep 会把收尾的 `} from '../types.ts';` 判成「没带 import type」（假红）。
         // 所以整段匹配，只看 `import` 与 `{` 之间有没有 type。
@@ -410,15 +421,15 @@ console.log('\n=== 12. 开战门槛与快照构建（UI 侧唯一入口，不许
     const enc = mkEncounter('combat_alex_01', 'ALEX');
     const base = { encounter: enc, charPollution: 55, playerSanity: 100 };
 
-    const dead = gateCombatFromChoice({ ...base, encounter: null });
+    const dead = gateCombat({ ...base, encounter: null });
     ok('startCombatId 死链（查不到遭遇）→ UNKNOWN_ENCOUNTER，且不带回遭遇',
         dead.ok === false && dead.reason === 'UNKNOWN_ENCOUNTER' && dead.encounter === null);
-    ok('T2 侵蚀度不足 → LOW_POLLUTION', gateCombatFromChoice({ ...base, charPollution: 54 }).reason === 'LOW_POLLUTION');
-    ok('T3 理智不足 → LOW_SANITY', gateCombatFromChoice({ ...base, playerSanity: 34 }).reason === 'LOW_SANITY');
+    ok('T2 侵蚀度不足 → LOW_POLLUTION', gateCombat({ ...base, charPollution: 54 }).reason === 'LOW_POLLUTION');
+    ok('T3 理智不足 → LOW_SANITY', gateCombat({ ...base, playerSanity: 34 }).reason === 'LOW_SANITY');
     // 原因的优先级固定（T2 → T3），UI 的文案才不会随机跳
     ok('T2/T3 同时不满足 → 先报 T2（顺序固定）',
-        gateCombatFromChoice({ ...base, charPollution: 1, playerSanity: 1 }).reason === 'LOW_POLLUTION');
-    const passGate = gateCombatFromChoice(base);
+        gateCombat({ ...base, charPollution: 1, playerSanity: 1 }).reason === 'LOW_POLLUTION');
+    const passGate = gateCombat(base);
     ok('四门全过 → ok，且把遭遇带回给 UI 开场',
         passGate.ok === true && passGate.reason === null && passGate.encounter === enc);
 
@@ -461,8 +472,14 @@ console.log('\n=== 13. UI 接线：startCombatId 的消费者真的存在 ===');
 
     ok('engine 侧读取点：applyEventChoice 把 startCombatId 回传给调用方',
         /startCombatId:\s*combatIdFromChoice\(/.test(actions));
-    ok('UI 侧消费者：App 读 result.startCombatId 并拿它去过门槛',
-        /result\.startCombatId/.test(app) && /gateCombatFromChoice\(/.test(app));
+    ok('UI 侧消费者（一次性入口）：App 读 result.startCombatId 并拿它去过门槛',
+        /result\.startCombatId/.test(app) && /gateCombat\(/.test(app));
+    // 常驻入口（方案 §3.1）：行动挂 startCombatId → combatIdFromAction → 同一道 gate
+    ok('UI 侧消费者（常驻入口）：App 用 combatIdFromAction 读地点行动上的战斗',
+        /combatIdFromAction\(/.test(app) && /encounterById\(/.test(app));
+    // 随机入口（方案 §3.2）：进地点掷骰，随机数只准出现在 UI 层
+    ok('UI 侧消费者（随机入口）：App 进地点时调 pickEncounterOnEnter，Math.random 在 UI 层产生',
+        /pickEncounterOnEnter\(/.test(app) && /Math\.random\(\)/.test(app));
     ok('UI 侧消费者：App 真的渲染了战斗覆盖层与结算面板',
         /<CombatOverlay/.test(app) && /<CombatResultModal/.test(app));
     ok('A′ 落账：战斗结束走 applyCombatResult 一次性写回（战斗中不碰 GameState）',
@@ -484,6 +501,181 @@ console.log('\n=== 13. UI 接线：startCombatId 的消费者真的存在 ===');
         mounted.length > 0, mounted.join('、') || '一个都没挂');
     ok('挂上去的战斗全部指向 combats.json 里存在的遭遇',
         mounted.length > 0 && mounted.every(id => combatIds.has(id)), mounted.join('、'));
+}
+
+// ===============================================================
+console.log('\n=== 14. 随机入口：rollEncounter 四条边界（方案 §10）===');
+// 期望值全是写死的字面量。roll 由参数传入 —— 本组顺带证明引擎不自己摇骰子。
+// ===============================================================
+{
+    ok('rollEncounter(0.35, 0.34) === true（0.34 落在 0.35 以内）', rollEncounter(0.35, 0.34) === true);
+    ok('rollEncounter(0.35, 0.36) === false（0.36 超出 0.35）', rollEncounter(0.35, 0.36) === false);
+    ok('rollEncounter(1, 0.99) === true（chance=1 必遇）', rollEncounter(1, 0.99) === true);
+    ok('rollEncounter(1, 1) === true（必遇对 roll 取值域外的兜底）', rollEncounter(1, 1) === true);
+    ok('chance 为负 → 不触发（非法配置不炸、不判中）', rollEncounter(-0.5, 0) === false);
+    ok('chance = 0 → 不触发（「概率 0」是非法配置，唯一合法表示是删掉字段）', rollEncounter(0, 0.001) === false);
+    ok('chance = NaN → 不触发', rollEncounter(NaN, 0.5) === false);
+    ok('chance 非数字（字符串 "0.5"）→ 不触发', rollEncounter('0.5', 0.2) === false);
+    ok('roll = NaN → 不触发', rollEncounter(0.5, NaN) === false);
+    ok('roll 非数字（null）→ 不触发', rollEncounter(0.5, null) === false);
+}
+
+// ===============================================================
+console.log('\n=== 15. locationId 的读取点：encountersAtLocation ===');
+// CombatEntry.locationId 从前是「校验读、运行时没人读」的假开关，这组是它的赎罪券。
+// ===============================================================
+{
+    const encAt = (id, locationId, chance) => ({
+        ...mkEncounter(id, 'ALEX'),
+        entry: { locationId, chance, minPollution: 55, minSanity: 35 },
+    });
+    const list = [
+        encAt('combat_alex_01', 'TRAINING_GROUND', 0.35),
+        encAt('combat_alex_02', 'DORM'),            // 同列表、别的地点
+        encAt('combat_alex_03', 'TRAINING_GROUND'),  // 同地点、没挂 chance（常驻载体不参与随机）
+    ];
+
+    const hit = encountersAtLocation(list, 'TRAINING_GROUND');
+    ok('按地点取子集：TRAINING_GROUND 上恰 2 场（chance 挂不挂都算「挂在这」）',
+        hit.length === 2 && hit.map(e => e.id).join() === 'combat_alex_01,combat_alex_03',
+        '实际 = ' + hit.map(e => e.id).join());
+    ok('按地点隔离：DORM 只取到挂在 DORM 的那 1 场（不含训练场的）',
+        (() => { const d = encountersAtLocation(list, 'DORM'); return d.length === 1 && d[0].id === 'combat_alex_02'; })(),
+        '实际 = ' + encountersAtLocation(list, 'DORM').map(e => e.id).join());
+    ok('整个列表没有的地点 → 空数组', encountersAtLocation(list, 'CANTEEN').length === 0);
+    ok('encounters 非数组（半成品数据）→ 空数组不抛', Array.isArray(encountersAtLocation(null, 'DORM')));
+    ok('返回的是子集（不改原数组）', list.length === 3);
+}
+
+// ===============================================================
+console.log('\n=== 16. 三种入口收敛到同一道门（gateCombat / pickEncounterOnEnter）===');
+// 每种入口一条「能打到」+ 一条「打不到」（方案 §10 验收）。
+// 一次性入口的正负向在 12 组已覆盖（gateCombat 本体），这里补常驻与随机。
+// ===============================================================
+{
+    const enc = mkEncounter('combat_alex_01', 'ALEX');
+    const list = [
+        { ...enc, entry: { locationId: 'TRAINING_GROUND', chance: 0.35, minPollution: 55, minSanity: 35 } },
+    ];
+    const mk = (over = {}) => ({
+        encounters: list, locationId: 'TRAINING_GROUND',
+        roll: 0.3, pollutionOf: () => 55, playerSanity: 100, ...over,
+    });
+
+    // 随机入口：能打到（掷中 + 门槛全过）
+    ok('随机入口「能打到」：roll 0.3 < chance 0.35 且门槛全过 → 带回遭遇',
+        pickEncounterOnEnter(mk()) === list[0]);
+    // 随机入口：打不到（没掷中 —— 正常结果，不是错误）
+    ok('随机入口「打不到」：roll 0.9 ≥ chance 0.35 → null（这次没撞见）',
+        pickEncounterOnEnter(mk({ roll: 0.9 })) === null);
+    // 随机入口：打不到（掷中了但 T2 不过）
+    ok('随机入口「打不到」：掷中但侵蚀度 54 < 55 → null（同一道 gate 拦住）',
+        pickEncounterOnEnter(mk({ pollutionOf: () => 54 })) === null);
+    // 没挂 chance 的遭遇不参与随机
+    const noChance = [{ ...enc, entry: { locationId: 'TRAINING_GROUND', minPollution: 55, minSanity: 35 } }];
+    ok('没挂 chance 的遭遇不参与随机（roll=0 也轮不到它）',
+        pickEncounterOnEnter({ encounters: noChance, locationId: 'TRAINING_GROUND', roll: 0, pollutionOf: () => 55, playerSanity: 100 }) === null);
+
+    // 常驻入口：读取点与 gate 的收敛 —— combatIdFromAction 与 combatIdFromChoice 同一套容错
+    const act = { id: 'a1', label: '进入他的精神域', startCombatId: 'combat_alex_01' };
+    ok('常驻入口「能打到」：combatIdFromAction 读出行动上的战斗 id',
+        combatIdFromAction(act) === 'combat_alex_01');
+    ok('常驻入口「打不到」：空串/空白 startCombatId → null（= 这条行动不挂战斗）',
+        combatIdFromAction({ ...act, startCombatId: '   ' }) === null);
+    ok('常驻入口「打不到」：非字符串（手改档写成数字）→ null',
+        combatIdFromAction({ ...act, startCombatId: 42 }) === null);
+    ok('常驻入口「打不到」：行动没挂 startCombatId → null',
+        combatIdFromAction({ id: 'a1', label: '普通行动' }) === null);
+    ok('两种载体同一套容错：combatIdFromAction 与 combatIdFromChoice 对同一份坏数据判定一致',
+        combatIdFromAction({ startCombatId: 'x' }) === combatIdFromChoice({ startCombatId: 'x' })
+        && combatIdFromAction({ startCombatId: '' }) === combatIdFromChoice({ startCombatId: '' }));
+}
+
+// ===============================================================
+console.log('\n=== 17. 数值边界（方案 §2.3，删次数限制后的可达域）===');
+// ALEX 心防50/戾气60/好感40，玩家疏导力60/屏障40/理智100，纯 SOOTHE。
+// 期望值全部写死字面量 —— 68 是「纯疏导必败」的第一格（再高一格就赢了）。
+// ===============================================================
+{
+    const ctx = ctxOf(60, 40);
+    const runAt = (pollution) =>
+        play({ pollution, shielding: 50, encounterId: 'x', characterId: 'ALEX', sanity: 100 }, ctx, ['SOOTHE']);
+
+    // 胜侧四格
+    const r55 = runAt(55);
+    ok('入场 55：胜 · 5 回合 · 理智剩 56（=战例 A）',
+        r55.cs.outcome === 'WIN' && r55.rounds === 5 && r55.cs.sanity === 56,
+        `实际 = ${r55.cs.outcome}/${r55.rounds}/${r55.cs.sanity}`);
+    ok('入场 55：终值侵蚀 39', r55.cs.pollution === 39, '实际 = ' + r55.cs.pollution);
+    const r65 = runAt(65);
+    ok('入场 65：胜 · 9 回合 · 理智剩 12',
+        r65.cs.outcome === 'WIN' && r65.rounds === 9 && r65.cs.sanity === 12,
+        `实际 = ${r65.cs.outcome}/${r65.rounds}/${r65.cs.sanity}`);
+    for (const p of [66, 67]) {
+        const r = runAt(p);
+        ok(`入场 ${p}：胜 · 10 回合 · 理智剩 1（悬崖边最后一格可胜）`,
+            r.cs.outcome === 'WIN' && r.rounds === 10 && r.cs.sanity === 1,
+            `实际 = ${r.cs.outcome}/${r.rounds}/${r.cs.sanity}`);
+    }
+    // 败侧两格：负向断言（不该出现胜）
+    const r68 = runAt(68);
+    ok('入场 68：必败 · 理智耗尽（SANITY）—— 纯疏导可达域的上界',
+        r68.cs.outcome === 'LOSE' && r68.cs.loseReason === 'SANITY',
+        `实际 = ${r68.cs.outcome}${r68.cs.loseReason ? '·' + r68.cs.loseReason : ''}`);
+    const r80 = runAt(80);
+    ok('入场 80：必败（不许因为「高侵蚀」反而能赢）',
+        r80.cs.outcome === 'LOSE' && r80.cs.outcome !== 'WIN',
+        `实际 = ${r80.cs.outcome}${r80.cs.loseReason ? '·' + r80.cs.loseReason : ''}`);
+}
+
+// ===============================================================
+console.log('\n=== 18. N4：数值只随玩家的选择变（小时 Tick 零增减）===');
+// tick.ts 经 constants → content 间接 import JSON，node 装不进来（实测
+// ERR_MODULE_NOT_FOUND），所以按项目既有口径（13 组对 UI 的做法）守源码。
+// 既有 Tick 行为登记：cleanliness 清洁度衰减（宿舍/医疗中心除外）——
+// 它不是养成/战斗属性，是既有设计，单独保留、不误伤。
+// ===============================================================
+{
+    const src = readFileSync(join(ROOT, 'engine', 'tick.ts'), 'utf8');
+    const m = src.match(/export const applyHourTick[\s\S]*?\n\};/);
+    ok('N4：applyHourTick 存在且函数体可取到（守卫挂上钩子）', m !== null);
+    const body = m ? m[0] : '';
+    if (m) {
+        ok('N4：玩家侧唯一的 Tick 写点是 cleanliness（清洁度衰减，既有设计保留）',
+            /player:\s*\{\s*\.\.\.prev\.player,\s*cleanliness\s*\}/.test(body));
+        ok('N4：角色侧零写点（characters 不出现在任何赋值目标上）',
+            !/characters\s*[:=]/.test(body));
+        const PROTECTED = ['sanity', 'stamina', 'empathy', 'shielding', 'merit',
+            'pollution', 'craving', 'paranoia', 'brutality'];
+        // 只匹配「键:」或「=」的写形态 —— char.pollution > 80 这类只读判定不在此列
+        const hits = PROTECTED.filter(k => new RegExp(`\\b${k}\\s*[:=]`).test(body));
+        ok(`N4：九个养成/战斗属性在 Tick 里零赋值（9 项逐一扫）`, hits.length === 0,
+            hits.length ? '越界写入：' + hits.join('、') : '');
+    }
+}
+
+// ===============================================================
+console.log('\n=== 19. 三件套标红登记（方案 §10 新判定口径）===');
+// 缺编辑器写入点 = 该能力不存在。chance / LocationAction.startCombatId /
+// EventChoice.startCombatId（编辑器控件）三处的写入点是 Step 19-20 的活。
+// 下面三条是「负锚」：写死「当前缺席」，Step 19-20 落地时它们必须变红，
+// 逼着同批把这里的登记翻过来 —— 不许悄悄溜过去。
+// ===============================================================
+{
+    const editorDir = join(ROOT, 'editor');
+    const editorSrc = readdirSync(editorDir)
+        .filter(f => f.endsWith('.ts') || f.endsWith('.tsx'))
+        .map(f => readFileSync(join(editorDir, f), 'utf8'))
+        .join('\n');
+    ok('【标红登记】chance 的编辑器写入点当前缺席（Step 19 落地时此断言变红，须连本登记一起翻）',
+        !/\bchance\b/.test(editorSrc));
+    const locPanel = readFileSync(join(editorDir, 'LocationPanel.tsx'), 'utf8');
+    ok('【标红登记】地点行动的 startCombatId 写入点当前缺席（LocationPanel 无该控件；Step 19 落地时变红）',
+        !/startCombatId/.test(locPanel));
+    const evFormPath = join(editorDir, 'EventForm.tsx');
+    const evFormSrc = readFileSync(evFormPath, 'utf8');
+    ok('【标红登记】事件选项的 startCombatId 写入点当前缺席（EventForm 无该控件；Step 20 落地时变红）',
+        !/startCombatId/.test(evFormSrc));
 }
 
 console.log(`\n===== verify-combat 结果：${pass} 通过 / ${fail} 失败 =====`);
