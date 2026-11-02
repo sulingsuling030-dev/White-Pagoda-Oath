@@ -38,16 +38,11 @@ import { INITIAL_FURNITURE } from '../constants';
  * flags / completedEventIds 默认空，沙盒会覆盖成自己的值。
  */
 export const buildInitialState = (overrides: Partial<GameState>): GameState => ({
-    // --- 两边共享的默认值（18 个）---
+    // --- 两边共享的默认值（17 个）---
+    // 18 → 17：v1.0 删掉 combatDaily（不设次数限制）。
+    // 它不是「改用别的默认值」，而是这个字段整体消失 —— 连同它的三处写入点
+    //（本文件缺省 / handleLoadGame 兜底 / resolveCombat 回写）一起没有存在必要了。
     currentScreen: 'MAP',
-    /**
-     * 当日战斗额度。这是 v2 老档读进来时 combatDaily 的唯一兜底
-     * （normalizeState 只做白名单过滤，不给任何缺失字段补默认值）。
-     * 缺了它，canStartCombat 第一次被调用就是 TypeError。
-     * day 故意写 1 —— rollover 按「day !== player.day ⇒ used 归 0」处理，
-     * 所以这个初值跟任何真实天数对不上都不会读成脏值。
-     */
-    combatDaily: { day: 1, used: 0 },
     currentHour: 8,
     currentLocationId: null,
     logHistory: [],

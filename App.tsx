@@ -30,9 +30,7 @@ import { formatTimeStr, advanceTime } from './engine/time';
 import { applyHourTick } from './engine/tick';
 import { applyTravel } from './engine/travel';
 import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
-import {
-    readCombatQuota, resolveCombat, applyCombatResult, rewardsFor,
-} from './engine/combat';
+import { resolveCombat, applyCombatResult, rewardsFor } from './engine/combat';
 import type { CombatGateReason } from './engine/combatEntry';
 import {
     gateCombatFromChoice, buildCombatSetup, buildCombatContext,
@@ -128,7 +126,7 @@ const COMBAT_BLOCKED_TEXT: Record<CombatGateReason, string> = {
     UNKNOWN_ENCOUNTER: '这场疏导战的数据缺失，无法进入（combats.json 里查不到对应遭遇）。',
     LOW_POLLUTION: '他的侵蚀度还没到需要你硬闯精神域的程度。',
     LOW_SANITY: '你的理智不足以支撑一次精神域疏导，先去休息吧。',
-    NO_QUOTA: '今天的精神域疏导额度已经用完了。',
+    // NO_QUOTA 已删除（v1.0 N5）：不设次数限制，想多打就多付理智/体力代价
 };
 
 /** 结算日志用的结局措辞 */
@@ -170,8 +168,6 @@ const AppContent = () => {
     ctx: CombatContext;
     /** 开战那一刻的 GameState —— 结算以此为基线，避免闭包里读到过期 state */
     base: GameState;
-    /** 开战当天的天数（C4：额度判定与写入必须用同一个 day） */
-    day: number;
   } | null>(null);
   const [combatView, setCombatView] = useState<CombatOutcomeView | null>(null);
   // 读档合并等「一句话提示」，几秒自动消失，不需要用户点关闭
@@ -247,9 +243,6 @@ const AppContent = () => {
       const flags = savedState.flags ?? {};
       const completedEventIds = savedState.completedEventIds ?? [];
       const actionCooldowns = savedState.actionCooldowns ?? {};
-      // 同上面三条：spread 挡不住「键存在但值是 undefined / null」，
-      // 手改过存档的人很容易写出一个 combatDaily: null —— 那样第一次点战斗就崩。
-      const combatDaily = savedState.combatDaily ?? INITIAL_GAME_STATE.combatDaily;
 
       // ……但 characters 是 Record<CharacterId, Character>，绝不能整体替换：
       // 新版本加了角色后，读老档会把新角色静默抹掉（表现＝档案/地图上凭空少人）。
@@ -268,7 +261,6 @@ const AppContent = () => {
             flags,
             completedEventIds,
             actionCooldowns,
-            combatDaily,
         };
       setGameState(nextState);
       setHasLoggedIn(true);
@@ -372,13 +364,12 @@ const AppContent = () => {
       const combatId = result.startCombatId ?? null;
       if (combatId) {
           const enc = encounterById(combatId);
-          const quota = readCombatQuota(result.state, COMBAT_GLOBALS.dailyCombatLimit);
+          // 门槛只有两道（T2 侵蚀度 / T3 理智）：v1.0 起不设次数限制，
+          // 想多打就多付理智/体力代价，不在结算里记账。
           const gate = gateCombatFromChoice({
               encounter: enc,
               charPollution: enc ? (result.state.characters[enc.characterId]?.pollution ?? 0) : 0,
               playerSanity: result.state.player.sanity,
-              used: quota.used,
-              dailyLimit: COMBAT_GLOBALS.dailyCombatLimit,
           });
 
           if (gate.ok && gate.encounter) {
@@ -406,9 +397,8 @@ const AppContent = () => {
                           empathy: result.state.player.empathy,
                           playerShielding: result.state.player.shielding,
                       }),
-                      base: result.state,
-                      day: result.state.player.day,
-                  });
+                  base: result.state,
+              });
                   // 战后的事件链由战斗收益块的 nextEventId 接管，这里不再往下走
                   setActiveEvent(null);
                   return;
@@ -430,8 +420,7 @@ const AppContent = () => {
       const session = combatSession;
       if (!session) return;
 
-      const quota = readCombatQuota(session.base, COMBAT_GLOBALS.dailyCombatLimit);
-      const res = resolveCombat(payload.cs, session.enc, quota, session.day);
+      const res = resolveCombat(payload.cs, session.enc);
 
       let next = applyCombatResult(session.base, res);
       // 打满 12 回合也只走一次 advanceTime（timeCost 由收益块给，与回合数无关）
