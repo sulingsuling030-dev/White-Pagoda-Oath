@@ -353,6 +353,11 @@ const AppContent = () => {
 
   // --- 地点移动 ---
   const handleLocationSelect = useCallback((locationId: string) => {
+    // 同一道闸（D-04）：移动也是「会开出覆盖层」的入口 —— 移动可能撞见随机战斗、
+    // 也可能撞见 ENTER 事件。它要是绕过闸，engine/actionGate.ts 就只守了一半，
+    // 这种「一条路径守、一条绕开」的不对称，正是本项目在 locationId / cooldownHours
+    // 上栽过的形状。判据与行动入口、阈值事件三处共用同一份。
+    if (!canExecuteAction({ activeEvent, combatSession, combatView })) return;
     setGameState(prev => {
         const result = applyTravel(prev, locationId as LocationId);
         // 随机战斗入口（方案 §3.2）：走进地点时掷一次骰。
@@ -374,7 +379,8 @@ const AppContent = () => {
         }
         return result.state;
     });
-  }, []);
+    // 依赖必须带上三个覆盖层状态：写 [] 的话闭包里永远是初值 null，闸永远不开。
+  }, [activeEvent, combatSession, combatView]);
 
   // --- 通用数值变更入口（神经链接器等模块使用） ---
   const handleStatChange = useCallback((changes: StatChange[], logText?: string) => {

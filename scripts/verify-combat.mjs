@@ -687,22 +687,43 @@ console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（
         && !/dangerBadge\s*[:?]/.test(combatFormSrc));
 
     // ② 常驻入口：地点行动上的 startCombatId
+    // D-06：光有字符串不算写入点 —— 一个只渲染不绑定的下拉同样是假开关。
+    // 必须同时证明「onChange 真的调了 setActionStartCombatId」。
     ok('写入点②：LocationPanel 有行动级「进入战斗」下拉（常驻入口）',
         /进入战斗（可选）/.test(locPanel) && /startCombatId/.test(locPanel));
+    // 不能只查 `setActionStartCombatId(` —— 那个字符串在 import 行里也有，
+    // 把 onChange 绑定删掉照样绿（实测过）。必须锚到「进入战斗」标签 → select → onChange
+    // 这条链上，才证明下拉真的绑了写入函数。
+    ok('写入点②：下拉的 onChange 真的绑到 setActionStartCombatId（锚到「进入战斗」标签 → select → onChange）',
+        /进入战斗（可选）[\s\S]{0,400}?onChange=\{[\s\S]{0,200}?setActionStartCombatId\(/.test(locPanel),
+        locPanel.match(/onChange=\{[\s\S]{0,200}?setActionStartCombatId\([^\n]*/)?.[0] ?? '（没找到绑定）');
     ok('写入点②：留空 = 删键（setActionStartCombatId 里 delete startCombatId），不是写空串',
         /delete\s+out\.startCombatId/.test(combatFormSrc));
 
     // ③ 一次性入口：事件选项上的 startCombatId
     ok('写入点③：EventForm 选项上有「进入战斗」下拉（一次性入口）',
         /进入战斗/.test(evFormSrc) && /startCombatId/.test(evFormSrc));
-    ok('写入点③：留空走 undefined（不写空串）',
-        /startCombatId:\s*e\.target\.value\s*\|\|\s*undefined/.test(evFormSrc));
+    // D-07：口径必须与常驻入口一致 —— 留空是「删键」，不是「写成 undefined」。
+    // 落盘两者都被 JSON.stringify 吃掉，看不出差别，但「两套写法表达同一件事」
+    // 正是本项目栽过三次的形状，不能让断言把它固化成规范。
+    ok('写入点③：留空走删键（patchChoice 里 delete 掉未定义的字段），与常驻入口同口径',
+        /delete\s+next\[k\]|delete\s+next\.startCombatId/.test(evFormSrc),
+        evFormSrc.match(/delete\s+next[^\n]*/)?.[0] ?? '（没找到删键）');
+    ok('写入点③：删键是通用的（对 p 的每个 undefined 键都删），不是只盯 startCombatId 一处',
+        /for \(const k of Object\.keys\(p\)\)[\s\S]{0,160}?delete next\[k\]/.test(evFormSrc),
+        evFormSrc.match(/for \(const k of Object\.keys\(p\)\)[\s\S]{0,160}?delete next\[k\]/)?.[0] ?? '（没找到）');
 
     // 数据通到编辑器：EditorApp 必须把第 6 个文件喂给两个面板，否则控件永远是空的
     ok('EditorApp 给 LocationPanel 传 combats 且 onCombatsChange 回写第 6 个文件',
         /combats=\{doc\.combats\}/.test(editorApp) && /onCombatsChange=\{combats => commit\(\{ \.\.\.doc, combats \}\)\}/.test(editorApp));
-    ok('EditorApp 给 EventForm 传 combats',
-        /combats=\{doc\.combats\}/.test(editorApp));
+    // D-05：这行原来用的正则和上面那行一模一样，而 `combats={doc.combats}` 在
+    // EditorApp 里出现 2 次（LocationPanel / EventForm）—— 删掉 EventForm 那一处，
+    // 断言照样绿。所以必须带上下文锚定到 EventForm 这个 JSX 标签上。
+    ok('EditorApp 给 EventForm 传 combats（锚定到 EventForm 标签，不是全文搜同一串）',
+        /<EventForm[\s\S]{0,400}?combats=\{doc\.combats\}/.test(editorApp));
+    ok('EditorApp 里 combats={doc.combats} 至少出现 2 处（两个面板各一）',
+        (editorApp.match(/combats=\{doc\.combats\}/g) ?? []).length >= 2,
+        '实际 = ' + (editorApp.match(/combats=\{doc\.combats\}/g) ?? []).length);
 
     // 三种入口在数据里都至少有一个真实例子（用户要照着改）
     const combats = JSON.parse(readFileSync(join(ROOT, 'content/data/combats.json'), 'utf8'));
@@ -769,6 +790,14 @@ console.log('\n=== 20. 覆盖层互斥闸（弹窗开着时不许执行行动）
     const app = readFileSync(join(ROOT, 'App.tsx'), 'utf8');
     ok('【静态】行动入口 handleActionWithState 在 applyLocationAction 之前先过闸',
         /const handleActionWithState = \(action: LocationAction\) => \{[\s\S]{0,600}?canExecuteAction\(\{[\s\S]{0,80}?\}\)[\s\S]{0,200}?applyLocationAction\(/.test(app));
+    // D-04：移动也是会开出覆盖层的入口（随机战斗 / ENTER 事件），必须走同一道闸。
+    // 只守行动不守移动 = 自己立的 engine/actionGate.ts 被一条路径绕开。
+    ok('【静态】地点移动 handleLocationSelect 在 applyTravel 之前先过闸',
+        /const handleLocationSelect = useCallback\([\s\S]{0,600}?canExecuteAction\(\{[\s\S]{0,80}?\}\)[\s\S]{0,200}?applyTravel\(/.test(app));
+    // 闭包陷阱：deps 写 [] 的话三个覆盖层状态永远是初值 null，闸永远不开 ——
+    // 代码看着有闸、运行时没有，是最难查的那种假绿灯。
+    ok('【静态】handleLocationSelect 的 useCallback 依赖里带上了三个覆盖层状态',
+        /\}, \[activeEvent, combatSession, combatView\]\);/.test(app));
     ok('【静态】阈值事件那个 useEffect 用的是同一个 isOverlayOpen（两处不各写一遍）',
         /isOverlayOpen\(\{\s*activeEvent,\s*combatSession,\s*combatView\s*\}\)/.test(app)
         && !/hasLoggedIn \|\| activeEvent \|\| combatSession \|\| combatView/.test(app));

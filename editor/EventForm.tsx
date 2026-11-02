@@ -57,8 +57,26 @@ export const EventForm: React.FC<Props> = ({
     const otherEvents = allEvents.filter(e => e.id !== event.id);
     const otherEventIds = otherEvents.map(e => e.id);
 
+    /**
+     * 改一个选项。
+     *
+     * 值 === undefined 一律**删掉那个键**，而不是留一个值为 undefined 的键 ——
+     * 与常驻入口（setActionStartCombatId 里 delete startCombatId）同一口径。
+     * 落盘时 JSON.stringify 会把 undefined 的键吃掉，两种写法看起来没差别；
+     * 但「两套写法表达同一件事」正是本项目栽过三次的形状（cooldownHours /
+     * isConfined / locationId），不能留。
+     */
     const patchChoice = (i: number, p: Partial<EventChoice>) =>
-        patch({ choices: event.choices.map((c, idx) => idx === i ? { ...c, ...p } : c) });
+        patch({
+            choices: event.choices.map((c, idx) => {
+                if (idx !== i) return c;
+                const next: Record<string, unknown> = { ...c, ...p };
+                for (const k of Object.keys(p)) {
+                    if ((p as Record<string, unknown>)[k] === undefined) delete next[k];
+                }
+                return next as unknown as EventChoice;
+            }),
+        });
 
     const regenerateId = () => patch({ id: generateEventId(otherEvents, event.characterId) });
 
