@@ -18,11 +18,10 @@
 // ============================================================
 
 import type {
-    GameState, GameEvent, EventChoice,
-    CombatEncounter, CombatGlobalConfig, CombatTier,
+    EventChoice, CombatEncounter, CombatGlobalConfig, CombatTier,
 } from '../types.ts';
 import type { CombatSetup, CombatContext } from './combat.ts';
-import { readCombatQuota, canStartCombat } from './combat.ts';
+import { canStartCombat } from './combat.ts';
 
 /**
  * 读一个选项挂载的战斗 id。
@@ -37,42 +36,6 @@ export const combatIdFromChoice = (choice: EventChoice): string | null => {
     const raw = choice.startCombatId;
     if (typeof raw !== 'string') return null;
     return raw.trim() === '' ? null : raw;
-};
-
-/** 这一次选择是否会进入战斗（只看选项有没有挂战斗；能不能打由 canStartCombat 判） */
-export const shouldEnterCombat = (event: GameEvent, choiceIndex: number): boolean => {
-    const choice = event.choices[choiceIndex];
-    return choice === undefined ? false : combatIdFromChoice(choice) !== null;
-};
-
-/**
- * 完整的入场判定：T1（选项挂了战斗）+ T2/T3（数值门槛）+ T4（当日额度）。
- *
- * @param encEntry 该遭遇的 entry（minPollution / minSanity）
- * @param g        combats.json 的 globals
- * @param charPollution 该角色**当前**侵蚀度（敌人强度 100% 读实时档案）
- * @param charId   要判定哪个角色（默认取事件关联的 role，由调用方传）
- */
-export const canStartCombatFromEvent = (input: {
-    state: GameState;
-    event: GameEvent;
-    choiceIndex: number;
-    /** combats.json 的 globals.dailyCombatLimit */
-    dailyLimit: number;
-    /** 该遭遇的入场门槛 */
-    entry: { minPollution: number; minSanity: number };
-    /** 该角色**当前**侵蚀度 —— 敌人强度 100% 读实时档案，战斗不持有自己的数值副本 */
-    charPollution: number;
-}): boolean => {
-    if (!shouldEnterCombat(input.event, input.choiceIndex)) return false;
-    const quota = readCombatQuota(input.state, input.dailyLimit);
-    return canStartCombat({
-        pollution: input.charPollution,
-        sanity: input.state.player.sanity,
-        used: quota.used,
-        entry: input.entry,
-        dailyLimit: input.dailyLimit,
-    });
 };
 
 // ---------------------------------------------------------------

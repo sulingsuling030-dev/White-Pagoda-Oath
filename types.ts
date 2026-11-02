@@ -579,9 +579,9 @@ export interface EventChoice {
   nextEventId?: string;                // 紧接着触发的后续事件（事件链）
   /**
    * 选了它就进入这场疏导战（战斗的唯一入口，T1）。
-   * 读取点在 engine/combatEntry.ts 的 combatIdFromChoice / shouldEnterCombat ——
+   * 读取点是 engine/combatEntry.ts 的 combatIdFromChoice ——
    * 刻意抽在能被 node 装进来的纯模块里，不放 eventEngine.ts（那边装不进来，断言跑不到）。
-   * 能不能真的开打（T2/T3/T4）由 canStartCombat 判，不是这个字段的事。
+   * 能不能真的开打（T2/T3/T4）由 gateCombatFromChoice 判，不是这个字段的事。
    */
   startCombatId?: string;
 }

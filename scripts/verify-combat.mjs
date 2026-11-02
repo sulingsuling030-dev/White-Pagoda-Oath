@@ -27,8 +27,7 @@ import {
     resolveCombat, applyCombatResult, rewardsFor,
 } from '../engine/combat.ts';
 import {
-    combatIdFromChoice, shouldEnterCombat, canStartCombatFromEvent,
-    gateCombatFromChoice, buildCombatSetup, buildCombatContext,
+    combatIdFromChoice, gateCombatFromChoice, buildCombatSetup, buildCombatContext,
 } from '../engine/combatEntry.ts';
 import { SAVE_TOP_LEVEL_KEYS } from '../engine/saveSchema.ts';
 
@@ -340,21 +339,10 @@ console.log('\n=== 9. startCombatId 三件套（字段 / 读取点 / 断言）==
     ok('startCombatId 全空白 → null', combatIdFromChoice({ text: 'x', startCombatId: '   ' }) === null);
     ok('startCombatId 正常 → 原样返回', combatIdFromChoice({ text: 'x', startCombatId: 'combat_alex_01' }) === 'combat_alex_01');
 
-    const ev = { id: 'E1', choices: [{ text: '算了' }, { text: '进入他的精神域', startCombatId: 'combat_alex_01' }] };
-    ok('shouldEnterCombat：没挂战斗的选项 → false', shouldEnterCombat(ev, 0) === false);
-    ok('shouldEnterCombat：挂了战斗的选项 → true', shouldEnterCombat(ev, 1) === true);
-    ok('shouldEnterCombat：越界下标 → false（不抛）', shouldEnterCombat(ev, 9) === false);
-
-    const st = mkState('ALEX', { shielding: 50, pollution: 55, paranoia: 30, brutality: 60, craving: 40 });
-    const gate = (o) => canStartCombatFromEvent({
-        state: st, event: ev, choiceIndex: 1, dailyLimit: 2,
-        entry: { minPollution: 55, minSanity: 35 }, charPollution: 55, ...o,
-    });
-    ok('T1 没挂战斗 → 直接 false', canStartCombatFromEvent({ state: st, event: ev, choiceIndex: 0, dailyLimit: 2, entry: { minPollution: 55, minSanity: 35 }, charPollution: 55 }) === false);
-    ok('T1+T2+T3+T4 全满足 → true', gate({}) === true);
-    ok('T2 侵蚀度不足 → false', gate({ charPollution: 54 }) === false);
-    ok('T3 理智不足 → false', gate({ state: { ...st, player: { ...st.player, sanity: 34 } } }) === false);
-    ok('T4 额度用满 → false', gate({ state: { ...st, combatDaily: { day: st.player.day, used: 2 } } }) === false);
+    // 「这个选项挂没挂战斗」只由 combatIdFromChoice 判（engine 侧唯一的读取点，
+    // engine/actions.ts 直接用它）。曾经还有 shouldEnterCombat / canStartCombatFromEvent
+    // 两个包装：它们是第二套入场判定，engine 与 UI 都没有调用点（UI 用的是
+    // 第 12 组的 gateCombatFromChoice），留着就是规则漂移的源头 —— 已连断言一起删。
 }
 
 // ===============================================================
@@ -448,16 +436,25 @@ console.log('\n=== 12. 开战门槛与快照构建（UI 侧唯一入口，不许
         && setup.pollution === 80 && setup.shielding === 50 && setup.sanity === 100,
         JSON.stringify(setup));
 
-    const ctx = buildCombatContext({ g: G, tiers: TIERS, brutality: 60, craving: 40, empathy: 60, playerShielding: 40 });
-    ok('buildCombatContext：戾气/好感/疏导力/屏障按位落槽（玩家屏障 ≠ 角色心防）',
-        ctx.brutality === 60 && ctx.craving === 40 && ctx.empathy === 60 && ctx.playerShielding === 40
+    // 四个槽位取**互不相同**的值（11 / 22 / 33 / 44）。
+    // 之前用 60 / 40 —— 正好是 ALEX 真实戾气与玩家基础练度，于是
+    // 「戾气↔疏导力」「好感↔玩家屏障」两两同值：这两组恰恰同名不同义、
+    // 最容易填反，而填反了断言照样全绿（QA 实测）。改成各不相同的数后，
+    // 任何一槽填反都会立刻变红。
+    const ctx = buildCombatContext({ g: G, tiers: TIERS, brutality: 11, craving: 22, empathy: 33, playerShielding: 44 });
+    ok('buildCombatContext：戾气/好感/疏导力/屏障按位落槽（四槽互不相同，任一填反必红）',
+        ctx.brutality === 11 && ctx.craving === 22 && ctx.empathy === 33 && ctx.playerShielding === 44
         && ctx.g === G && ctx.tiers === TIERS);
 
-    // 全链路：builders → createCombat → stepCombat，第一回合必须等于 §8.2 的手算值
+    // 全链路：builders → createCombat → stepCombat。
+    // 期望值是按上面四个新输入**重新手算**的字面量（不引用任何被测模块的导出）：
+    //   疏导量 = 2 + ⌊33/25⌋ + ⌊22/15⌋ − ⌊50/20⌋ = 2 + 1 + 1 − 2 = 2   → 侵蚀 55 → 53
+    //   承伤   = round((8 + ⌊11/10⌋) × (1 − 44/200)) = round(9 × 0.78) = 7  → 理智 100 → 93
+    //   回涨   = +1（55 落在 41–60 那一档）                                  → 侵蚀 53 → 54
     const cs0 = createCombat(buildCombatSetup({ encounter: enc, pollution: 55, shielding: 50, sanity: 100 }));
     const r1 = stepCombat(cs0, ctx, 'SOOTHE');
-    ok('builders → createCombat → stepCombat 第 1 回合 = 侵蚀 52 / 理智 89（§8.2）',
-        r1.pollution === 52 && r1.sanity === 89, `实际 = ${r1.pollution} / ${r1.sanity}`);
+    ok('builders → createCombat → stepCombat 第 1 回合 = 侵蚀 54 / 理智 93（按 11/22/33/44 手算）',
+        r1.pollution === 54 && r1.sanity === 93, `实际 = ${r1.pollution} / ${r1.sanity}`);
 }
 
 // ===============================================================
