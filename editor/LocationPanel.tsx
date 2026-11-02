@@ -26,7 +26,7 @@
 import React, { useState } from 'react';
 import {
     GameLocation, LocationAction, LocationId, CharacterId, ZoneId,
-    StatChange, ActionCondition,
+    StatChange, ActionCondition, GameEvent, CombatData, CombatEncounter,
 } from '../types';
 import { PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
 // 表单的更新逻辑在 locationForm.ts（纯模块，能被 node 直接 import 做断言）。
@@ -35,11 +35,24 @@ import {
     patchLocationFields, patchActionFields, appendChange, patchChangeAt,
     removeChangeAt, setActionCondition, setActionCooldownHours,
 } from './locationForm';
+// 「此处战斗」的表单逻辑同样住在纯模块 editor/combatForm.ts（理由同上）。
+// 列表直接用 engine/combatRoll.ts 的 encountersAtLocation —— 编辑器不再写第二份
+// 「按地点过滤」，否则引擎改了判定、这里没跟上就是静默失效。
+import {
+    CHANCE_PRESETS, dangerBadgeOf, listEncountersAt, patchEncounterFields,
+    patchEncounterEntry, setEncounterChance, addEncounterAt, duplicateEncounter,
+    removeEncounter, mountsOfEncounter, setActionStartCombatId, persistentActionDraftOf,
+} from './combatForm';
 
 interface Props {
     locations: GameLocation[];
     characters: { id: CharacterId; name: string }[];
+    /** 战斗数据（第 6 个文件）—— 「此处战斗」区块写它 */
+    combats: CombatData;
+    /** 剧情事件：只为展示「一次性入口」谁在引用这场战斗 */
+    events: GameEvent[];
     onChange: (locations: GameLocation[]) => void;
+    onCombatsChange: (combats: CombatData) => void;
 }
 
 // --- 样式（与 CharacterPanel / UnlockPanel 保持一致）---
@@ -214,11 +227,15 @@ const ConditionEditor: React.FC<{
 // 主面板
 // ---------------------------------------------------------------
 
-export const LocationPanel: React.FC<Props> = ({ locations, characters = [], onChange }) => {
+export const LocationPanel: React.FC<Props> = ({
+    locations, characters = [], combats, events = [], onChange, onCombatsChange,
+}) => {
     const [selectedId, setSelectedId] = useState<string | null>(locations[0]?.id ?? null);
     const selected = locations.find(l => String(l.id) === selectedId) ?? null;
     /** 展开的行动 id（null = 全部收起） */
     const [openActionId, setOpenActionId] = useState<string | null>(null);
+    /** 展开的战斗 id（null = 全部收起） */
+    const [openCombatId, setOpenCombatId] = useState<string | null>(null);
 
     const actions = selected?.actions ?? [];
     /** 面板上唯一写回 onChange 的出口：所有改动都经由它落到选中的地点 */
@@ -272,6 +289,52 @@ export const LocationPanel: React.FC<Props> = ({ locations, characters = [], onC
     const deleteAction = (a: LocationAction) => {
         if (!window.confirm(`确定删除行动【${a.label}】吗？\n\n注意：剧情的 ACTION 触发器、家具按钮都可能引用这个 id，删了会失效。`)) return;
         setActions(actions.filter(x => x.id !== a.id));
+    };
+
+    // --- 此处战斗（写的是第 6 个数据文件 combats.json）---
+    const combatsAt = selected ? listEncountersAt(combats, selected.id) : [];
+    /** 面板上写回 combats 的唯一出口 */
+    const patchCombats = (fn: (c: CombatData) => CombatData) => onCombatsChange(fn(combats));
+    const charName = (id: CharacterId): string =>
+        characters.find(c => c.id === id)?.name ?? String(id);
+
+    const addCombat = () => {
+        if (!selected || characters.length === 0) return;
+        const next = addEncounterAt(combats, selected.id, characters[0].id);
+        onCombatsChange(next);
+        // 新建的那一场默认展开：否则用户点完「新增」什么都没发生
+        const fresh = next.encounters?.[next.encounters.length - 1];
+        if (fresh) setOpenCombatId(fresh.id);
+    };
+
+    const duplicateCombat = (enc: CombatEncounter) => patchCombats(c => duplicateEncounter(c, enc.id));
+
+    const deleteCombat = (enc: CombatEncounter) => {
+        const m = mountsOfEncounter(enc, locations, events);
+        const usedBy = [
+            m.persistentActionId ? `地点行动 ${m.persistentActionId}` : '',
+            ...m.eventRefs.map(r => `剧情 ${r.eventId}`),
+        ].filter(Boolean).join('、');
+        if (!window.confirm(`确定删除战斗【${enc.title}】吗？\n\n`
+            + (usedBy ? `注意：${usedBy} 还挂在这场战斗上，删掉后它们会变成死链（编辑器会在校验区标红）。\n\n` : '')
+            + '这是「此处战斗」里的删除，不会动地点行动和剧情本身。')) return;
+        patchCombats(c => removeEncounter(c, enc.id));
+    };
+
+    /** 常驻入口：把这场战斗挂成本地点的一条行动（玩家点了就打，不存在「点了没中」） */
+    const mountPersistent = (enc: CombatEncounter) => {
+        if (!selected) return;
+        const draft = persistentActionDraftOf(selected, enc);
+        onChange(locations.map(l => String(l.id) === String(selected.id)
+            ? { ...l, actions: [...(l.actions ?? []), draft] } : l));
+        setOpenActionId(draft.id);
+    };
+
+    /** 取消常驻挂载：把行动恢复成普通行动（删掉 startCombatId 这个键，不是写成空串） */
+    const unmountPersistent = (actionId: string) => {
+        if (!selected) return;
+        onChange(locations.map(l => String(l.id) === String(selected.id)
+            ? setActionStartCombatId(l, actionId, '') : l));
     };
 
     const dupId = locations.some(l => l !== selected && String(l.id) === String(selected?.id));
@@ -398,6 +461,168 @@ export const LocationPanel: React.FC<Props> = ({ locations, characters = [], onC
                             </div>
                         </div>
 
+                        {/* 此处战斗 —— 写的是第 6 个数据文件 combats.json。
+                            主语是「地点」：用户在这里增删的是「这个地点上会发生什么战斗」，
+                            不是「战斗列表 + 选一个地点挂上去」（方案 §8）。 */}
+                        <div className={cardClass}>
+                            <div className="flex items-center justify-between">
+                                <div className={sectionTitleClass + ' mb-0'}>此处战斗（{combatsAt.length}）</div>
+                                <button className={addBtnClass} onClick={addCombat}>+ 在此布置战斗</button>
+                            </div>
+
+                            {combatsAt.length === 0 ? (
+                                <div className="flex items-center justify-between px-3 py-2.5 rounded border border-dashed border-slate-300 bg-slate-50">
+                                    <span className="text-xs text-slate-500">
+                                        未布置战斗（安全区）—— 玩家走进来不会撞见任何遭遇。
+                                    </span>
+                                    <button className={addBtnClass} onClick={addCombat}>+ 在此布置战斗</button>
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    {combatsAt.map(enc => {
+                                        const open = openCombatId === enc.id;
+                                        const badge = dangerBadgeOf(enc.entry?.chance);
+                                        const m = mountsOfEncounter(enc, locations, events);
+                                        // 类型是「挂在哪」的副产品，底层没有 kind 字段：
+                                        // 挂成地点行动 = 常驻（点了就打）；挂了 chance = 随机；事件选项挂它 = 一次性。
+                                        const kinds = [
+                                            m.persistentActionId ? '常驻' : '',
+                                            m.random ? '随机' : '',
+                                            m.eventRefs.length > 0 ? '一次性' : '',
+                                        ].filter(Boolean);
+                                        const presetValue = enc.entry?.chance === undefined
+                                            ? 'SAFE'
+                                            : String(CHANCE_PRESETS.find(p => p.value === enc.entry?.chance)?.value ?? enc.entry?.chance);
+                                        return (
+                                            <div key={enc.id} className="border border-slate-200 rounded-lg overflow-hidden">
+                                                <div className="flex items-center gap-2 px-3 py-2 bg-slate-50">
+                                                    <button className="flex-1 text-left flex items-center gap-2"
+                                                        onClick={() => setOpenCombatId(open ? null : enc.id)}>
+                                                        <span className="text-sm">{badge.icon}</span>
+                                                        <span className="text-sm font-bold text-slate-800">{enc.title}</span>
+                                                        <span className="text-[10px] text-slate-400 font-mono">{enc.id}</span>
+                                                        <span className="text-[10px] px-1.5 rounded bg-slate-200 text-slate-600">{charName(enc.characterId)}</span>
+                                                        {kinds.length > 0
+                                                            ? <span className="text-[10px] px-1.5 rounded bg-indigo-100 text-indigo-700">{kinds.join(' / ')}</span>
+                                                            : <span className="text-[10px] px-1.5 rounded bg-amber-100 text-amber-700">未挂载</span>}
+                                                    </button>
+                                                    <span className="text-[10px] text-slate-400">{open ? '▲' : '▼'}</span>
+                                                </div>
+                                                {open && (
+                                                    <div className="p-3 space-y-3 border-t border-slate-200">
+                                                        <div className="grid grid-cols-2 gap-3">
+                                                            <div>
+                                                                <label className={labelClass}>战斗名</label>
+                                                                <input className={inputClass} value={enc.title}
+                                                                    onChange={e => patchCombats(c => patchEncounterFields(c, enc.id, { title: e.target.value }))} />
+                                                            </div>
+                                                            <div>
+                                                                <label className={labelClass}>战斗 id</label>
+                                                                <input className={`${inputClass} font-mono`} value={enc.id}
+                                                                    onChange={e => patchCombats(c => patchEncounterFields(c, enc.id, { id: e.target.value }))} />
+                                                                <div className={hintClass}>地点行动 / 剧情选项按这个 id 引用它</div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div>
+                                                            <label className={labelClass}>对手</label>
+                                                            <select className={selectClass} value={String(enc.characterId)}
+                                                                onChange={e => patchCombats(c => patchEncounterFields(c, enc.id, { characterId: e.target.value as CharacterId }))}>
+                                                                {characters.map(ch => (
+                                                                    <option key={String(ch.id)} value={String(ch.id)}>{ch.name}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+
+                                                        {/* 概率：只有五档预设，不给自由小数输入 ——
+                                                            0.35 / 35 / 35% 三种写法都可能填错，而填错不报错，
+                                                            只会静默变成另一个游戏。 */}
+                                                        <div>
+                                                            <label className={labelClass}>遇到它的概率</label>
+                                                            <select className={selectClass} value={presetValue}
+                                                                onChange={e => {
+                                                                    const v = e.target.value;
+                                                                    const chance = v === 'SAFE' ? null : Number(v);
+                                                                    patchCombats(c => setEncounterChance(c, enc.id, chance));
+                                                                }}>
+                                                                {CHANCE_PRESETS.map(p => (
+                                                                    <option key={p.label} value={p.value === null ? 'SAFE' : String(p.value)}>
+                                                                        {p.label} — {p.hint}
+                                                                    </option>
+                                                                ))}
+                                                                {!CHANCE_PRESETS.some(p => p.value === enc.entry?.chance) && enc.entry?.chance !== undefined && (
+                                                                    <option value={String(enc.entry?.chance)}>
+                                                                        自定义 {Math.round((enc.entry?.chance ?? 0) * 100)}%
+                                                                    </option>
+                                                                )}
+                                                            </select>
+                                                            <div className={hintClass}>
+                                                                徽标 {badge.icon} {badge.label} 由这个概率算出来，不是单独设的开关。
+                                                                选「安全」＝ 不参与随机（数据里会删掉这个概率字段），但仍然可以被挂成地点行动或剧情选项。
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="grid grid-cols-2 gap-3">
+                                                            <div>
+                                                                <label className={labelClass}>他的侵蚀度至少</label>
+                                                                <input type="number" className={inputClass} value={enc.entry?.minPollution ?? 0}
+                                                                    onChange={e => patchCombats(c => patchEncounterEntry(c, enc.id, { minPollution: Number(e.target.value) }))} />
+                                                                <div className={hintClass}>低于这个数就打不起来</div>
+                                                            </div>
+                                                            <div>
+                                                                <label className={labelClass}>你的理智至少</label>
+                                                                <input type="number" className={inputClass} value={enc.entry?.minSanity ?? 0}
+                                                                    onChange={e => patchCombats(c => patchEncounterEntry(c, enc.id, { minSanity: Number(e.target.value) }))} />
+                                                                <div className={hintClass}>低于这个数就打不起来</div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* 常驻入口：挂成本地点的一条行动 */}
+                                                        <div className="pt-1 border-t border-slate-100">
+                                                            <div className={sectionTitleClass}>常驻入口（点了就打）</div>
+                                                            {m.persistentActionId ? (
+                                                                <div className="flex items-center justify-between text-xs">
+                                                                    <span className="text-slate-600">
+                                                                        已挂在本地点行动 <b>{m.persistentActionId}</b> 上。
+                                                                    </span>
+                                                                    <button className="text-xs px-2.5 py-1 rounded border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-500"
+                                                                        onClick={() => unmountPersistent(m.persistentActionId!)}>取消挂载</button>
+                                                                </div>
+                                                            ) : (
+                                                                <button className={addBtnClass} onClick={() => mountPersistent(enc)}>
+                                                                    + 在本地点加一个「进入这场战斗」的行动
+                                                                </button>
+                                                            )}
+                                                            <div className={hintClass}>
+                                                                常驻 = 玩家点了那个行动就直接开打，不存在「点了没中」。
+                                                            </div>
+                                                        </div>
+
+                                                        {m.eventRefs.length > 0 && (
+                                                            <div className="pt-1 border-t border-slate-100">
+                                                                <div className={sectionTitleClass}>一次性入口（剧情选项）</div>
+                                                                <div className="text-xs text-slate-600">
+                                                                    {m.eventRefs.map(r => `剧情 ${r.eventId}：${r.choiceText}`).join('；')}
+                                                                </div>
+                                                                <div className={hintClass}>在「剧情事件」页的选项里改。</div>
+                                                            </div>
+                                                        )}
+
+                                                        <div className="flex gap-2 pt-1 border-t border-slate-100">
+                                                            <button className="text-xs px-3 py-1.5 rounded border border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600"
+                                                                onClick={() => duplicateCombat(enc)}>复制这场</button>
+                                                            <button className="text-xs px-3 py-1.5 rounded border border-slate-200 text-red-500 hover:border-red-300 hover:bg-red-50"
+                                                                onClick={() => deleteCombat(enc)}>删除这场</button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
                         {/* 行动 */}
                         <div className={cardClass}>
                             <div className="flex items-center justify-between">
@@ -470,6 +695,25 @@ export const LocationPanel: React.FC<Props> = ({ locations, characters = [], onC
                                                         <textarea rows={2} className={inputClass} value={a.resultLog ?? ''}
                                                             onChange={e => patchAction(a.id, { resultLog: e.target.value })} />
                                                         <div className={hintClass}>执行后打在日志里的话</div>
+                                                    </div>
+
+                                                    {/* 常驻战斗入口 —— 这就是「挂成地点行动 = 常驻」的写入点。
+                                                        留空 = 普通行动（数据里删掉这个键，不是写成空串）。 */}
+                                                    <div>
+                                                        <label className={labelClass}>进入战斗（可选）</label>
+                                                        <select className={selectClass} value={a.startCombatId ?? ''}
+                                                            onChange={e => applyToSelected(loc => setActionStartCombatId(loc, a.id, e.target.value))}>
+                                                            <option value="">（不进战斗 — 普通行动）</option>
+                                                            {(combats?.encounters ?? []).map(enc => (
+                                                                <option key={enc.id} value={enc.id}>
+                                                                    {enc.title}（{enc.id}）
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        <div className={hintClass}>
+                                                            选了之后，玩家点这个行动就直接开打 —— 这就是「常驻战斗」，
+                                                            不存在「点了没中」。战斗本身在上面的「此处战斗」里改。
+                                                        </div>
                                                     </div>
                                                     <div>
                                                         <label className={labelClass}>不可用时的提示（可选）</label>
