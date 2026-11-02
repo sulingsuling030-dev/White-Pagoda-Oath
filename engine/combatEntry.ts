@@ -18,10 +18,12 @@
 // ============================================================
 
 import type {
-    EventChoice, CombatEncounter, CombatGlobalConfig, CombatTier,
+    EventChoice, LocationAction, CombatEncounter, CombatGlobalConfig, CombatTier,
+    CharacterId, LocationId,
 } from '../types.ts';
 import type { CombatSetup, CombatContext } from './combat.ts';
 import { canStartCombat } from './combat.ts';
+import { rollEncounter, encountersAtLocation } from './combatRoll.ts';
 
 /**
  * 读一个选项挂载的战斗 id。
@@ -34,6 +36,19 @@ export const combatIdFromChoice = (choice: EventChoice): string | null => {
     // 别让「读一个不存在的选项」变成 TypeError 崩在玩家脸上
     if (choice === null || typeof choice !== 'object') return null;
     const raw = choice.startCombatId;
+    if (typeof raw !== 'string') return null;
+    return raw.trim() === '' ? null : raw;
+};
+
+/**
+ * 读一个地点行动挂载的战斗 id —— 常驻战斗入口（方案 §3.1）的读取点。
+ *
+ * 与 combatIdFromChoice 同一套容错（两种载体用同一份规则）：
+ * 编辑器里删掉内容、手改成空串/非字符串，都不能变成一场「id 为空的战斗」。
+ */
+export const combatIdFromAction = (action: LocationAction): string | null => {
+    if (action === null || typeof action !== 'object') return null;
+    const raw = action.startCombatId;
     if (typeof raw !== 'string') return null;
     return raw.trim() === '' ? null : raw;
 };
@@ -100,12 +115,20 @@ export interface CombatGateResult {
 }
 
 /**
- * 点了一个挂了战斗的选项之后，到底开不开得起来。
+ * **三种入口共用的唯一一道门**（方案 §3：常驻 / 随机 / 一次性）。
+ *
+ * 一次性：选项挂 startCombatId → combatIdFromChoice → 本函数
+ * 常驻：  行动挂 startCombatId → combatIdFromAction → 本函数
+ * 随机：  进地点 → pickEncounterOnEnter（内部同样走本函数）
+ *
+ * 收敛的原因很实在：以前每种入口各写一份判定，改了侵蚀度门槛只改一处，
+ * 另外两处就静默失配 —— 本项目在 `cooldownHours` / `isConfined` / `locationId`
+ * 上已经栽过三例这种跟头。
  *
  * 门槛判定**复用** canStartCombat（不在这里另写一遍不等式）——
  * 返回 reason 只是为了让 UI 能说出「为什么打不了」，不是第二套规则。
  */
-export const gateCombatFromChoice = (input: {
+export const gateCombat = (input: {
     /** 由调用方按 startCombatId 查出来；null = 遭遇不存在 */
     encounter: CombatEncounter | null;
     charPollution: number;
@@ -131,4 +154,42 @@ export const gateCombatFromChoice = (input: {
     // 走不到这里：canStartCombat 只有两道门槛，两个都过就是 pass。
     // 留这条是为了「将来加了第三道门槛却忘了给原因」时不会静默返回 ok。
     return { ok: false, reason: 'LOW_SANITY', encounter: enc };
+};
+
+/**
+ * 走进地点时判定会不会撞见一场战斗（随机入口，方案 §3.2）。
+ *
+ * 返回 null = 这次没撞见（**正常结果**，不是错误、不该弹提示）——
+ * 撞不撞见是概率的事，UI 拿到 null 就继续显示地点界面。
+ *
+ * 三个判定依次是：
+ *   ① 这个地点挂了哪些遭遇（encountersAtLocation —— locationId 的读取点）
+ *   ② 逐个掷骰（rollEncounter —— chance 的读取点；没挂 chance 的遭遇不参与随机）
+ *   ③ 掷中了还要过门槛（gateCombat —— 与另两种入口同一道门）
+ *
+ * @param roll 由调用方传入的随机数 [0,1)。本文件不产生随机数（静态门禁见
+ *             scripts/verify-combat.mjs），否则断言复现不出同一场战斗。
+ * @param pollutionOf 角色**当前**侵蚀度。敌人强度 100% 读实时档案，
+ *             所以这里收的是取值函数而不是快照数组 —— 免得调用方拿一份
+ *             过期数据喂进来。
+ */
+export const pickEncounterOnEnter = (input: {
+    encounters: readonly CombatEncounter[];
+    locationId: LocationId;
+    roll: number;
+    pollutionOf: (characterId: CharacterId) => number;
+    playerSanity: number;
+}): CombatEncounter | null => {
+    for (const enc of encountersAtLocation(input.encounters, input.locationId)) {
+        // 没挂 chance = 不参与随机（安全地点与常驻入口的表示法，只有这一种）
+        if (enc.entry.chance === undefined) continue;
+        if (!rollEncounter(enc.entry.chance, input.roll)) continue;
+        const gate = gateCombat({
+            encounter: enc,
+            charPollution: input.pollutionOf(enc.characterId),
+            playerSanity: input.playerSanity,
+        });
+        if (gate.ok) return enc;
+    }
+    return null;
 };

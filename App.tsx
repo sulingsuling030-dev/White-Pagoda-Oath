@@ -31,11 +31,14 @@ import { applyHourTick } from './engine/tick';
 import { applyTravel } from './engine/travel';
 import { applyLocationAction, applyEventChoice, applyStatChanges, appendLog } from './engine/actions';
 import { resolveCombat, applyCombatResult, rewardsFor } from './engine/combat';
+import {
+    COMBAT_GLOBALS, COMBAT_TIERS, COMBAT_ENCOUNTERS, encounterById,
+} from './content/combats';
 import type { CombatGateReason } from './engine/combatEntry';
 import {
-    gateCombatFromChoice, buildCombatSetup, buildCombatContext,
+    gateCombat, combatIdFromAction, pickEncounterOnEnter,
+    buildCombatSetup, buildCombatContext,
 } from './engine/combatEntry';
-import { COMBAT_GLOBALS, COMBAT_TIERS, encounterById } from './content/combats';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
 import { reconcileCharacters } from './engine/saveSchema';
 import { buildInitialState } from './engine/initialState';
@@ -301,11 +304,70 @@ const AppContent = () => {
       if (pending) setActiveEvent(pending);
   }, [gameState, activeEvent, hasLoggedIn, combatSession, combatView]);
 
+  // --- 开战：三种入口共用的唯一出口 ---
+  // 抽出来的原因：三个入口（事件选项 / 地点行动 / 进地点随机）之后要干的事完全一样
+  // —— 取角色实时档案 → 建快照 → 进战斗。各写一份的话，改映射只改一处，
+  // 另外两处就静默失配（本项目在 locationId / cooldownHours 上栽过这种跟头）。
+  // 门槛一律交 gateCombat，这里**不重复判断**任何条件。
+  const openCombat = (state: GameState, enc: CombatEncounter): boolean => {
+      const gate = gateCombat({
+          encounter: enc,
+          charPollution: state.characters[enc.characterId]?.pollution ?? 0,
+          playerSanity: state.player.sanity,
+      });
+      if (!gate.ok || !gate.encounter) {
+          if (gate.reason) setResultLog(COMBAT_BLOCKED_TEXT[gate.reason]);
+          return false;
+      }
+      const target = gate.encounter;
+      const char = state.characters[target.characterId];
+      // 判空：遭遇的 characterId 是编辑器里手填的，填错 / 角色下线 / 老档缺人时
+      // 这里会取到 undefined。不判空就是开战瞬间白屏（TypeError 崩在玩家脸上）。
+      if (!char) {
+          setResultLog(COMBAT_BLOCKED_TEXT.UNKNOWN_ENCOUNTER);
+          return false;
+      }
+      setCombatSession({
+          key: Date.now(),
+          enc: target,
+          setup: buildCombatSetup({
+              encounter: target,
+              pollution: char.pollution,
+              shielding: char.shielding,
+              sanity: state.player.sanity,
+          }),
+          ctx: buildCombatContext({
+              g: COMBAT_GLOBALS,
+              tiers: COMBAT_TIERS,
+              brutality: char.brutality,
+              craving: char.craving,
+              empathy: state.player.empathy,
+              playerShielding: state.player.shielding,
+          }),
+          base: state,
+      });
+      return true;
+  };
+
   // --- 地点移动 ---
   const handleLocationSelect = useCallback((locationId: string) => {
     setGameState(prev => {
         const result = applyTravel(prev, locationId as LocationId);
-        if (result.eventId) {
+        // 随机战斗入口（方案 §3.2）：走进地点时掷一次骰。
+        // Math.random 只准出现在 UI 层 —— 三个战斗 engine 文件全文静态禁止随机数
+        // （门禁在 scripts/verify-combat.mjs），否则断言复现不出同一场战斗。
+        const enc = pickEncounterOnEnter({
+            encounters: COMBAT_ENCOUNTERS,
+            locationId: locationId as LocationId,
+            roll: Math.random(),
+            pollutionOf: cid => result.state.characters[cid]?.pollution ?? 0,
+            playerSanity: result.state.player.sanity,
+        });
+        // 同时撞见战斗和 ENTER 事件时让战斗优先：两个覆盖层叠在一起的话，
+        // 「谁先关、关了回哪」说不清（见上面阈值事件的拦截注释）。
+        if (enc) {
+            setTimeout(() => openCombat(result.state, enc), 0);
+        } else if (result.eventId) {
             setTimeout(() => setActiveEvent(getEventById(result.eventId!) ?? null), 0);
         }
         return result.state;
@@ -348,6 +410,20 @@ const AppContent = () => {
   const handleActionWithState = (action: LocationAction) => {
       const result = applyLocationAction(gameState, action);
       setGameState(result.state);
+
+      // 常驻战斗入口（方案 §3.1）：行动挂了 startCombatId，玩家点了就打，
+      // 不存在「点了没中」。战斗开起来就交给覆盖层，行动的后续事件不再往下走
+      // （两个弹窗叠在一起的后果见上面阈值事件的拦截注释）。
+      const combatId = combatIdFromAction(action);
+      if (combatId) {
+          const enc = encounterById(combatId);
+          if (!enc) {
+              setResultLog(COMBAT_BLOCKED_TEXT.UNKNOWN_ENCOUNTER);
+          } else if (openCombat(result.state, enc)) {
+              return;
+          }
+      }
+
       if (result.eventId) {
           setActiveEvent(getEventById(result.eventId) ?? null);
       }
@@ -359,54 +435,18 @@ const AppContent = () => {
       const result = applyEventChoice(gameState, activeEvent, choiceIndex);
       setGameState(result.state);
 
-      // 战斗唯一入口（T1）：选项挂了 startCombatId 就试着开战。
-      // 门槛一律交给 gateCombatFromChoice（T2/T3/T4），这里不重复判断。
+      // 一次性战斗入口（方案 §3.3）：选项挂了 startCombatId 就试着开战。
+      // 门槛与另两种入口共用同一道 gateCombat，这里不重复判断。
       const combatId = result.startCombatId ?? null;
       if (combatId) {
           const enc = encounterById(combatId);
-          // 门槛只有两道（T2 侵蚀度 / T3 理智）：v1.0 起不设次数限制，
-          // 想多打就多付理智/体力代价，不在结算里记账。
-          const gate = gateCombatFromChoice({
-              encounter: enc,
-              charPollution: enc ? (result.state.characters[enc.characterId]?.pollution ?? 0) : 0,
-              playerSanity: result.state.player.sanity,
-          });
-
-          if (gate.ok && gate.encounter) {
-              const target = gate.encounter;
-              const char = result.state.characters[target.characterId];
-              // 判空：遭遇的 characterId 是编辑器里手填的，填错 / 角色下线 / 老档缺人时
-              // 这里会取到 undefined。不判空就是开战瞬间白屏（TypeError 崩在玩家脸上），
-              // 所以走「战斗数据缺失」分支 —— 和上面 UNKNOWN_ENCOUNTER 同一条路，
-              // 提示一致、事件照常往下走。
-              if (char) {
-                  setCombatSession({
-                      key: Date.now(),
-                      enc: target,
-                      setup: buildCombatSetup({
-                          encounter: target,
-                          pollution: char.pollution,
-                          shielding: char.shielding,
-                          sanity: result.state.player.sanity,
-                      }),
-                      ctx: buildCombatContext({
-                          g: COMBAT_GLOBALS,
-                          tiers: COMBAT_TIERS,
-                          brutality: char.brutality,
-                          craving: char.craving,
-                          empathy: result.state.player.empathy,
-                          playerShielding: result.state.player.shielding,
-                      }),
-                  base: result.state,
-              });
-                  // 战后的事件链由战斗收益块的 nextEventId 接管，这里不再往下走
-                  setActiveEvent(null);
-                  return;
-              }
+          if (!enc) {
               setResultLog(COMBAT_BLOCKED_TEXT.UNKNOWN_ENCOUNTER);
+          } else if (openCombat(result.state, enc)) {
+              // 战后的事件链由战斗收益块的 nextEventId 接管，这里不再往下走
+              setActiveEvent(null);
+              return;
           }
-          // 开不起来：说清楚为什么，事件照常往下走
-          if (gate.reason) setResultLog(COMBAT_BLOCKED_TEXT[gate.reason]);
       }
 
       const nextId = result.nextEventId;
