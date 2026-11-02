@@ -380,14 +380,18 @@ export function sanitizeCalendar(raw: unknown): unknown {
 //   ・构建门禁（E 族：E6 胜利线 == tiers[0]、E8 触发线 > 胜利线…）由 scripts/check-content.mjs 查。
 // ---------------------------------------------------------------
 
-/** globals 的 17 个键 —— 全部必填，缺一项直接报错，不做「缺了就用默认值」的静默兜底 */
+/**
+ * globals 的 16 个键 —— 全部必填，缺一项直接报错，不做「缺了就用默认值」的静默兜底。
+ * 17 → 16：v1.0 删掉 dailyCombatLimit（不要次数限制）。
+ * 键数变化必须三处同批改：本清单 + check-content 的 COMBAT_GLOBAL_KEYS_LITERAL
+ * + verify-combat 的 G 参数表，否则数据能过结构校验却被构建门禁判非法。
+ */
 const COMBAT_GLOBAL_KEYS = [
     'roundLimit', 'successLine',
     'sootheBase', 'empathyDiv', 'cravingDiv', 'shieldDiv', 'sootheMin',
     'pacifyShieldCut', 'pacifyBase', 'pacifyCravingDiv',
     'guardReduce', 'guardRecoverBase', 'guardRecoverShieldDiv',
     'damageBase', 'brutalityDiv', 'shieldingDamageScale',
-    'dailyCombatLimit',
 ] as const;
 
 /** 允许小数的系数（倍率）；其余必须是整数 */

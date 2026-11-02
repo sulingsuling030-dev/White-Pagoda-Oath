@@ -558,13 +558,15 @@ const COMBAT_TIER_TOP_LITERAL = 100;
 /** W3 的参考玩家屏障：constants.ts 的 INITIAL_PLAYER.shielding（写死字面量，不读模块） */
 const COMBAT_REF_SHIELDING_LITERAL = 40;
 const COMBAT_MIN_POLLUTION_WARN_LITERAL = 65;
+// 17 → 16：v1.0 删掉 dailyCombatLimit。
+// 与 content/validateContent.ts 的 COMBAT_GLOBAL_KEYS 必须同批改 ——
+// 只改一处会出现「数据能过结构校验、却被构建门禁判非法」的静默冲突。
 const COMBAT_GLOBAL_KEYS_LITERAL = [
     'roundLimit', 'successLine',
     'sootheBase', 'empathyDiv', 'cravingDiv', 'shieldDiv', 'sootheMin',
     'pacifyShieldCut', 'pacifyBase', 'pacifyCravingDiv',
     'guardReduce', 'guardRecoverBase', 'guardRecoverShieldDiv',
     'damageBase', 'brutalityDiv', 'shieldingDamageScale',
-    'dailyCombatLimit',
 ];
 const COMBAT_REWARD_KEYS_LITERAL = [
     'pollutionDelta', 'craving', 'paranoia', 'brutality',

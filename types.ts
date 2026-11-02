@@ -407,7 +407,7 @@ export interface CombatTier {
   label: string;
 }
 
-/** 全局系数 17 项，全部必填、无缺省回退 */
+/** 全局系数 16 项，全部必填、无缺省回退（v1.0 起删掉了 dailyCombatLimit） */
 export interface CombatGlobalConfig {
   roundLimit: number;
   /** 恒等于 tiers[0].maxPollution（语义＝「压回冷静档」） */
@@ -428,7 +428,9 @@ export interface CombatGlobalConfig {
   brutalityDiv: number;
   /** 玩家屏障除数（不是角色心防） */
   shieldingDamageScale: number;
-  dailyCombatLimit: number;
+  // dailyCombatLimit 已删除（v1.0 N5）：不要次数限制，限制来自「付代价」——
+  // 进地点耗理智、移动耗体力、战斗本身掉理智。删它顺带消灭了跨天额度错位、
+  // dailyCombatLimit=1 时随机永不触发、额度与天数不同批这三类静默失效。
 }
 
 export interface CombatData {
@@ -436,12 +438,6 @@ export interface CombatData {
   globals: CombatGlobalConfig;
   tiers: CombatTier[];
   encounters: CombatEncounter[];
-}
-
-/** 当日战斗额度。胜 / 败 / 撤退一视同仁占用，换日清零 */
-export interface CombatDaily {
-  day: number;
-  used: number;
 }
 
 // --- 战斗运行时（B2 裁定：A′ 方案）---
@@ -522,12 +518,9 @@ export interface GameState {
   npcTargetFurnitureId: string | null;
   flags: Record<string, boolean>; // General purpose flags
   completedEventIds: string[]; // 已完成（已触发并作出选择）的剧情事件 ID，用于 once 事件防重复
-  /**
-   * 当日战斗额度。必填（不加 ?）：写成可选的话，运行时 undefined 会静默变成
-   * 「永不可战斗」或「无限刷」，比直接崩难查得多。v2 老档的兜底在
-   * buildInitialState（共享默认值）与 App.handleLoadGame（读档合并）两处。
-   */
-  combatDaily: CombatDaily;
+  // combatDaily 已删除（v1.0 N5）：不保留 null / 缺省值占位。
+  // 删字段是**丢弃式**的 —— 老存档里那份由 saveSchema 的顶层白名单自然剥掉，
+  // 不发明任何兼容分支（v3 从未对外发布，没有需要兼容的老档）。
 }
 
 export type TimeOfDay = string;

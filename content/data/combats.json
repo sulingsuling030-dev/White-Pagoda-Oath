@@ -21,9 +21,7 @@
 
     "damageBase": 8,
     "brutalityDiv": 10,
-    "shieldingDamageScale": 200,
-
-    "dailyCombatLimit": 2
+    "shieldingDamageScale": 200
   },
 
   "tiers": [
