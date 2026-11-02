@@ -189,6 +189,8 @@ function ask(question) {
     ['verify-locationform', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-locationform.mjs')]],
     ['verify-appearance', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-appearance.mjs')]],
     ['verify-cooldown', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-cooldown.mjs')]],
+    ['verify-combat', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-combat.mjs')]],
+    ['verify-combat-form', ['--experimental-strip-types', join(ROOT, 'scripts', 'verify-combat-form.mjs')]],
   ];
   const gateResults = [];
   for (const [title, argsArr] of gateScripts) {

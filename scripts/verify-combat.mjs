@@ -655,27 +655,62 @@ console.log('\n=== 18. N4：数值只随玩家的选择变（小时 Tick 零增�
 }
 
 // ===============================================================
-console.log('\n=== 19. 三件套标红登记（方案 §10 新判定口径）===');
-// 缺编辑器写入点 = 该能力不存在。chance / LocationAction.startCombatId /
-// EventChoice.startCombatId（编辑器控件）三处的写入点是 Step 19-20 的活。
-// 下面三条是「负锚」：写死「当前缺席」，Step 19-20 落地时它们必须变红，
-// 逼着同批把这里的登记翻过来 —— 不许悄悄溜过去。
+console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（Step 19-20 已落地）===');
+// 这三条原先是「标红登记」（写死「写入点当前缺席」），本阶段落地后翻成正断言。
+// 翻的方式不是「存在字符串」就算数 —— 那太松了（注释里提一句也会绿）。
+// 下面每条都同时查三样：① 控件真的渲染了 ② 绑的是对的字段 ③ 留空时删键而不是写空串。
 // ===============================================================
 {
     const editorDir = join(ROOT, 'editor');
-    const editorSrc = readdirSync(editorDir)
-        .filter(f => f.endsWith('.ts') || f.endsWith('.tsx'))
-        .map(f => readFileSync(join(editorDir, f), 'utf8'))
-        .join('\n');
-    ok('【标红登记】chance 的编辑器写入点当前缺席（Step 19 落地时此断言变红，须连本登记一起翻）',
-        !/\bchance\b/.test(editorSrc));
+    const combatFormSrc = readFileSync(join(editorDir, 'combatForm.ts'), 'utf8');
     const locPanel = readFileSync(join(editorDir, 'LocationPanel.tsx'), 'utf8');
-    ok('【标红登记】地点行动的 startCombatId 写入点当前缺席（LocationPanel 无该控件；Step 19 落地时变红）',
-        !/startCombatId/.test(locPanel));
-    const evFormPath = join(editorDir, 'EventForm.tsx');
-    const evFormSrc = readFileSync(evFormPath, 'utf8');
-    ok('【标红登记】事件选项的 startCombatId 写入点当前缺席（EventForm 无该控件；Step 20 落地时变红）',
-        !/startCombatId/.test(evFormSrc));
+    const evFormSrc = readFileSync(join(editorDir, 'EventForm.tsx'), 'utf8');
+    const editorApp = readFileSync(join(editorDir, 'EditorApp.tsx'), 'utf8');
+
+    // ① chance 的写入点（地点页「此处战斗」区块）
+    ok('写入点①：combatForm 有 setEncounterChance（概率五档落盘）',
+        /export const setEncounterChance/.test(combatFormSrc));
+    ok('写入点①：设「安全」是真的 delete 掉 chance 键，不是写成 0 或 null',
+        /delete\s+entry\.chance/.test(combatFormSrc));
+    ok('写入点①：LocationPanel 渲染了概率下拉并绑到 setEncounterChance',
+        /setEncounterChance\(/.test(locPanel) && /遇到它的概率/.test(locPanel));
+    ok('写入点①：概率只给五档预设（CHANCE_PRESETS），不给自由小数输入框',
+        /export const CHANCE_PRESETS/.test(combatFormSrc)
+        && !/type="number"[^>]*chance/i.test(locPanel));
+    ok('写入点①：新建遭遇默认概率写死 0.5（默认 0 是非法值，会当场造出过不了校验的数据）',
+        /DEFAULT_CHANCE_LITERAL\s*=\s*0\.5/.test(combatFormSrc));
+    ok('写入点①：危险徽标由 chance 派生（dangerBadgeOf 是函数，不是数据字段）',
+        /export const dangerBadgeOf/.test(combatFormSrc)
+        && !/dangerBadge\s*[:?]/.test(combatFormSrc));
+
+    // ② 常驻入口：地点行动上的 startCombatId
+    ok('写入点②：LocationPanel 有行动级「进入战斗」下拉（常驻入口）',
+        /进入战斗（可选）/.test(locPanel) && /startCombatId/.test(locPanel));
+    ok('写入点②：留空 = 删键（setActionStartCombatId 里 delete startCombatId），不是写空串',
+        /delete\s+out\.startCombatId/.test(combatFormSrc));
+
+    // ③ 一次性入口：事件选项上的 startCombatId
+    ok('写入点③：EventForm 选项上有「进入战斗」下拉（一次性入口）',
+        /进入战斗/.test(evFormSrc) && /startCombatId/.test(evFormSrc));
+    ok('写入点③：留空走 undefined（不写空串）',
+        /startCombatId:\s*e\.target\.value\s*\|\|\s*undefined/.test(evFormSrc));
+
+    // 数据通到编辑器：EditorApp 必须把第 6 个文件喂给两个面板，否则控件永远是空的
+    ok('EditorApp 给 LocationPanel 传 combats 且 onCombatsChange 回写第 6 个文件',
+        /combats=\{doc\.combats\}/.test(editorApp) && /onCombatsChange=\{combats => commit\(\{ \.\.\.doc, combats \}\)\}/.test(editorApp));
+    ok('EditorApp 给 EventForm 传 combats',
+        /combats=\{doc\.combats\}/.test(editorApp));
+
+    // 三种入口在数据里都至少有一个真实例子（用户要照着改）
+    const combats = JSON.parse(readFileSync(join(ROOT, 'content/data/combats.json'), 'utf8'));
+    const locations = JSON.parse(readFileSync(join(ROOT, 'content/data/locations.json'), 'utf8'));
+    const events = JSON.parse(readFileSync(join(ROOT, 'content/data/events.json'), 'utf8'));
+    const hasPersistent = (locations ?? []).some(l => (l.actions ?? []).some(a => a.startCombatId));
+    const hasRandom = (combats.encounters ?? []).some(e => e.entry?.chance !== undefined);
+    const hasOnce = (events ?? []).some(ev => (ev.choices ?? []).some(c => c.startCombatId));
+    ok('数据侧：常驻入口（地点行动挂 startCombatId）至少 1 例', hasPersistent);
+    ok('数据侧：随机入口（encounter 挂 chance）至少 1 例', hasRandom);
+    ok('数据侧：一次性入口（事件选项挂 startCombatId）至少 1 例', hasOnce);
 }
 
 console.log(`\n===== verify-combat 结果：${pass} 通过 / ${fail} 失败 =====`);

@@ -29,7 +29,6 @@ import type {
     GameLocation, GameEvent, LocationId, CharacterId,
 } from '../types.ts';
 import { encountersAtLocation } from '../engine/combatRoll.ts';
-import { patchActionFields } from './locationForm.ts';
 
 // ---------------------------------------------------------------
 // 概率五档（唯一入口：不给自由小数输入）
