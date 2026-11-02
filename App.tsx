@@ -384,29 +384,36 @@ const AppContent = () => {
           if (gate.ok && gate.encounter) {
               const target = gate.encounter;
               const char = result.state.characters[target.characterId];
-              setCombatSession({
-                  key: Date.now(),
-                  enc: target,
-                  setup: buildCombatSetup({
-                      encounter: target,
-                      pollution: char.pollution,
-                      shielding: char.shielding,
-                      sanity: result.state.player.sanity,
-                  }),
-                  ctx: buildCombatContext({
-                      g: COMBAT_GLOBALS,
-                      tiers: COMBAT_TIERS,
-                      brutality: char.brutality,
-                      craving: char.craving,
-                      empathy: result.state.player.empathy,
-                      playerShielding: result.state.player.shielding,
-                  }),
-                  base: result.state,
-                  day: result.state.player.day,
-              });
-              // 战后的事件链由战斗收益块的 nextEventId 接管，这里不再往下走
-              setActiveEvent(null);
-              return;
+              // 判空：遭遇的 characterId 是编辑器里手填的，填错 / 角色下线 / 老档缺人时
+              // 这里会取到 undefined。不判空就是开战瞬间白屏（TypeError 崩在玩家脸上），
+              // 所以走「战斗数据缺失」分支 —— 和上面 UNKNOWN_ENCOUNTER 同一条路，
+              // 提示一致、事件照常往下走。
+              if (char) {
+                  setCombatSession({
+                      key: Date.now(),
+                      enc: target,
+                      setup: buildCombatSetup({
+                          encounter: target,
+                          pollution: char.pollution,
+                          shielding: char.shielding,
+                          sanity: result.state.player.sanity,
+                      }),
+                      ctx: buildCombatContext({
+                          g: COMBAT_GLOBALS,
+                          tiers: COMBAT_TIERS,
+                          brutality: char.brutality,
+                          craving: char.craving,
+                          empathy: result.state.player.empathy,
+                          playerShielding: result.state.player.shielding,
+                      }),
+                      base: result.state,
+                      day: result.state.player.day,
+                  });
+                  // 战后的事件链由战斗收益块的 nextEventId 接管，这里不再往下走
+                  setActiveEvent(null);
+                  return;
+              }
+              setResultLog(COMBAT_BLOCKED_TEXT.UNKNOWN_ENCOUNTER);
           }
           // 开不起来：说清楚为什么，事件照常往下走
           if (gate.reason) setResultLog(COMBAT_BLOCKED_TEXT[gate.reason]);
