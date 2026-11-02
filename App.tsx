@@ -40,6 +40,7 @@ import {
     buildCombatSetup, buildCombatContext,
 } from './engine/combatEntry';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
+import { canExecuteAction, isOverlayOpen } from './engine/actionGate';
 import { reconcileCharacters } from './engine/saveSchema';
 import { buildInitialState } from './engine/initialState';
 import { getLockedCharacterIds, getLockedLocations, isCharacterUnlocked } from './engine/unlocks';
@@ -299,7 +300,8 @@ const AppContent = () => {
   // 战斗中/结算中不弹剧情：覆盖层挡得住视觉，但底下再叠一个 EventModal 会让
   // 「战斗结束 → 回原界面」的顺序变得不确定（两个 modal 谁先关说不清）。
   useEffect(() => {
-      if (!hasLoggedIn || activeEvent || combatSession || combatView) return;
+      // 判据与行动入口共用 engine/actionGate.ts 的 isOverlayOpen —— 不各写一遍
+      if (!hasLoggedIn || isOverlayOpen({ activeEvent, combatSession, combatView })) return;
       const pending = getPendingThresholdEvent(gameState);
       if (pending) setActiveEvent(pending);
   }, [gameState, activeEvent, hasLoggedIn, combatSession, combatView]);
@@ -408,6 +410,12 @@ const AppContent = () => {
 
   // --- 行动执行入口（地点面板 / 宿舍共用） ---
   const handleActionWithState = (action: LocationAction) => {
+      // 覆盖层互斥：剧情弹窗 / 战斗覆盖层 / 战斗结算页开着时，一律不执行行动
+      // （不结算、不推进时间、不提示 —— 覆盖层是等用户做决断的，底下不该有东西同时发生）。
+      // 判据抽在 engine/actionGate.ts：上面阈值事件那个 useEffect 用的是同一份，
+      // 两边不各写一遍，就不会出现「一处改了另一处静默失配」。
+      if (!canExecuteAction({ activeEvent, combatSession, combatView })) return;
+
       const result = applyLocationAction(gameState, action);
       setGameState(result.state);
 

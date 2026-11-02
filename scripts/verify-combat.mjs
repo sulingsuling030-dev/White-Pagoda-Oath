@@ -32,6 +32,7 @@ import {
 } from '../engine/combatEntry.ts';
 import { rollEncounter, encountersAtLocation } from '../engine/combatRoll.ts';
 import { SAVE_TOP_LEVEL_KEYS } from '../engine/saveSchema.ts';
+import { isOverlayOpen, canExecuteAction } from '../engine/actionGate.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -345,7 +346,7 @@ console.log('\n=== 10. 模块准入（R1–R4）与纯函数性 ===');
 // ===============================================================
 {
     // 三个战斗 engine 文件全部过同一组准入检查（combatRoll.ts 是 v1.0 新增，同批纳入）
-    for (const f of ['combat.ts', 'combatEntry.ts', 'combatRoll.ts']) {
+    for (const f of ['combat.ts', 'combatEntry.ts', 'combatRoll.ts', 'actionGate.ts']) {
         const src = readFileSync(join(ROOT, 'engine', f), 'utf8');
         ok(`${f} 不 import content/（数据全部由参数传入）`, !/from\s+['"][^'"]*content/.test(src));
         ok(`${f} 不建 enum（指令与结局都用字符串字面量联合）`, !/export\s+enum/.test(src));
@@ -361,9 +362,11 @@ console.log('\n=== 10. 模块准入（R1–R4）与纯函数性 ===');
         // 多行的 import type { ... } from '../types.ts' 跨了好几行，
         // 按行 grep 会把收尾的 `} from '../types.ts';` 判成「没带 import type」（假红）。
         // 所以整段匹配，只看 `import` 与 `{` 之间有没有 type。
+        // actionGate.ts 不引 types.ts（它的入参是 UI 状态，不是数据契约），
+        // 所以这里判的是「凡引了 types.ts 的，必须全部带 import type」，不是「必须引」。
         const typeImports = [...src.matchAll(/import\s+(type\s+)?\{[\s\S]*?\}\s*from\s*['"][^'"]*types\.ts['"]/g)];
         ok(`${f} 的 ../types.ts 导入全部带 import type（${typeImports.length} 处）`,
-            typeImports.length > 0 && typeImports.every(m => (m[1] ?? '').trim() === 'type'),
+            typeImports.every(m => (m[1] ?? '').trim() === 'type'),
             typeImports.map(m => m[0].replace(/\s+/g, ' ')).join(' | '));
     }
     // 纯函数：stepCombat 不改入参
@@ -711,6 +714,66 @@ console.log('\n=== 19. 三件套：三种入口的编辑器写入点已在位（
     ok('数据侧：常驻入口（地点行动挂 startCombatId）至少 1 例', hasPersistent);
     ok('数据侧：随机入口（encounter 挂 chance）至少 1 例', hasRandom);
     ok('数据侧：一次性入口（事件选项挂 startCombatId）至少 1 例', hasOnce);
+}
+
+// ===============================================================
+console.log('\n=== 20. 覆盖层互斥闸（弹窗开着时不许执行行动）===');
+// 行为断言组：判据抽在 engine/actionGate.ts（纯模块，node 装得进来），
+// 所以这里是**真的跑一遍**「覆盖层开着 → 行动不许执行」，不是扫源码里的 if。
+// 下面最后一小段是静态检查（钉住 App.tsx 两个入口确实都调了这个函数），
+// 名字里写明「静态」—— 不许拿静态检查冒充行为断言。
+// ===============================================================
+{
+    // --- 行为 ---
+    const nothing = {};
+    ok('什么都没开 → 覆盖层没开 → 行动可执行',
+        isOverlayOpen(nothing) === false && canExecuteAction(nothing) === true);
+    ok('三个字段全是 null → 覆盖层没开',
+        isOverlayOpen({ activeEvent: null, combatSession: null, combatView: null }) === false);
+
+    // 剧情弹窗（塞一个真的事件对象，模拟 EventModal 正在等用户点选项）
+    const fakeEvent = { id: 'ALEX_POLLUTION_80', title: '失控边缘', choices: [] };
+    ok('剧情弹窗开着 → isOverlayOpen 为 true',
+        isOverlayOpen({ activeEvent: fakeEvent }) === true);
+    ok('剧情弹窗开着 → 行动不可执行（canExecuteAction 为 false）',
+        canExecuteAction({ activeEvent: fakeEvent }) === false);
+
+    // 战斗覆盖层
+    ok('战斗覆盖层开着 → 行动不可执行',
+        canExecuteAction({ combatSession: { key: 1 } }) === false);
+    // 战斗结算页
+    ok('战斗结算页开着 → 行动不可执行',
+        canExecuteAction({ combatView: { outcome: 'WIN' } }) === false);
+    // 叠加：多个同时开着依然是「不可执行」（不留「两个都开着反而放行」的缝）
+    ok('三个覆盖层同时开着 → 行动不可执行',
+        canExecuteAction({ activeEvent: fakeEvent, combatSession: { key: 1 }, combatView: {} }) === false);
+
+    // 反向：关掉之后必须放行（闸不能是单向的，关不掉就会永久锁死行动）
+    ok('弹窗关掉（null）→ 立刻放行',
+        canExecuteAction({ activeEvent: null, combatSession: null, combatView: null }) === true);
+    ok('undefined 与 null 等价（useState 初值两种写法都能过）',
+        canExecuteAction({ activeEvent: undefined, combatSession: undefined, combatView: undefined }) === true);
+
+    // 假阴性：falsy 但不是 null/undefined 的值不能被当成「关」——
+    // 覆盖层状态都是对象，但 0 和空串若被当成「开着」就会误锁，若被当成「关着」
+    // 又与 null 不一致。这里钉住：覆盖层状态只看 null/undefined，不看真假值。
+    ok('falsy 但不是 null/undefined 的值（0）不视为「关」—— 口径与 null 判定一致',
+        isOverlayOpen({ activeEvent: 0 }) === true);
+    ok('空字符串同样不视为「关」', isOverlayOpen({ combatView: '' }) === true);
+
+    ok('canExecuteAction 与 isOverlayOpen 恒为反相（两条路不能给出相反答案）',
+        [nothing, { activeEvent: fakeEvent }, { combatSession: {} }, { combatView: {} }]
+            .every(u => canExecuteAction(u) === !isOverlayOpen(u)));
+
+    // --- 静态（钉住接线，不是行为）---
+    const app = readFileSync(join(ROOT, 'App.tsx'), 'utf8');
+    ok('【静态】行动入口 handleActionWithState 在 applyLocationAction 之前先过闸',
+        /const handleActionWithState = \(action: LocationAction\) => \{[\s\S]{0,600}?canExecuteAction\(\{[\s\S]{0,80}?\}\)[\s\S]{0,200}?applyLocationAction\(/.test(app));
+    ok('【静态】阈值事件那个 useEffect 用的是同一个 isOverlayOpen（两处不各写一遍）',
+        /isOverlayOpen\(\{\s*activeEvent,\s*combatSession,\s*combatView\s*\}\)/.test(app)
+        && !/hasLoggedIn \|\| activeEvent \|\| combatSession \|\| combatView/.test(app));
+    ok('【静态】App 从 engine/actionGate 导入这两个函数（不是本地重写一份）',
+        /import \{[^}]*canExecuteAction[^}]*\} from '\.\/engine\/actionGate'/.test(app));
 }
 
 console.log(`\n===== verify-combat 结果：${pass} 通过 / ${fail} 失败 =====`);
