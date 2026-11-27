@@ -1,6 +1,6 @@
 # 白塔誓约：哨向羁绊
 
-哨兵 × 向导 BL 恋爱养成模拟游戏。Vite + React 19 + TypeScript。
+哨兵 × 向导文字养成游戏。玩家是向导兼指挥官，每阶段虫潮来临时与哨兵并肩守护白塔。Vite + React 19 + TypeScript。
 
 **完全离线单文件分发**：产物 `白塔誓约.html` 与 `可视化开发编辑器.html` 双击即玩，file:// 协议可跑，无外部 CDN、不联网、零新增运行时依赖。
 
@@ -12,7 +12,7 @@
 
 ## 怎么改内容（不需要碰代码）
 
-双击 **`可视化开发编辑器.html`**，用 File System Access API 连接项目目录后，可直接编辑 5 个数据文件：
+双击 **`可视化开发编辑器.html`**，用 File System Access API 连接项目目录后，可直接编辑 8 个数据文件：
 
 | 文件 | 内容 |
 |---|---|
@@ -21,6 +21,9 @@
 | `content/data/locations.json` | 地图地点 |
 | `content/data/unlocks.json` | 解锁规则 |
 | `content/data/calendar.json` | 季节 / 节日 / 角色作息表 |
+| `content/data/combats.json` | 战斗配置 |
+| `content/data/labels.json` | 界面标签文案 |
+| `content/data/chats.json` | 通讯对话 |
 
 **加内容只改这些 JSON，不用改代码。** 保存是事务写：任一文件失败会整体回滚，并把旧版本存进 `.bak`（手动保存三代轮转）。
 
@@ -36,7 +39,7 @@
 ```bash
 npm install          # 装依赖
 npm run dev          # 开发服务器
-npm test             # 内容体检 + 347 条常驻断言
+npm test             # 内容体检 + 1020 条常驻断言
 npm run typecheck    # tsc --noEmit
 npm run build        # 同时构建游戏与编辑器
 ```
@@ -66,8 +69,9 @@ components/ + App.tsx   薄壳渲染
 
 ---
 
-## 已知未完工模块（明确不维护）
+## 已知未完工模块
 
-房间与宿舍家具、论坛与灰网、私密通讯（角色聊天树）。
+房间与宿舍家具未做；论坛与灰网、精神体宠物系统、通讯器触发任务属后期规划（当前论坛帖子是死代码）。私密通讯已实现——通讯对话已编辑器化（`content/data/chats.json`），在角色档案页维护。
 
 游戏是半成品，功能会持续增删。剩余技术债与触发条件见 `CODE-AUDIT-2026-10-19.md`。
+"# White-Pagoda-Oath" 
