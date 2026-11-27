@@ -103,6 +103,9 @@ const mkFiles = (events) => ([
     { key: 'locations', name: 'locations.json', path: 'data/locations.json', json: '[]\n' },
     { key: 'calendar', name: 'calendar.json', path: 'data/calendar.json', json: '{"seasons":[],"festivals":[],"schedules":{}}\n' },
     { key: 'combats', name: 'combats.json', path: 'data/combats.json', json: '{"version":1,"globals":{},"tiers":[],"encounters":[]}\n' },
+    { key: 'labels', name: 'labels.json', path: 'data/labels.json', json: '{"version":1,"player":{},"characters":{}}\n' },
+    { key: 'chats', name: 'chats.json', path: 'data/chats.json', json: '{"version":1,"chats":{}}\n' },
+    { key: 'tides', name: 'tides.json', path: 'data/tides.json', json: '{"version":1,"globals":{},"bondTiers":[],"defyBehaviors":{},"sootheRules":{},"pollutionRising":{},"tides":[],"sentinelMeta":{},"labels":{}}\n' },
 ]);
 
 console.log('\n=== 1. 备份轮转：备份的必须是「旧内容」 ===');
@@ -242,28 +245,28 @@ console.log('\n=== 8. 来源裁决 decision ===');
         builtinFp: state === 'same' ? fp : 'builtin-' + key,
         brokenPath: null, parseError: null, hint: 'unknown', lastModified: null,
     });
-    const sameFiles = [mkCompare('same', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats')];
+    const sameFiles = [mkCompare('same', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')];
     const d1 = decideContentSource(sameFiles, null);
     ok('全部一致 → 不弹窗', d1.needPrompt === false, d1.reason);
-    // 6 = 数据文件总数。写死而不是取 DATA_FILES.length：这里的语义是「用户看得见的
+    // 9 = 数据文件总数。写死而不是取 DATA_FILES.length：这里的语义是「用户看得见的
     // 文件个数」，实现少登记一个文件时必须在这里红，而不是跟着实现一起变绿。
-    ok('全部一致 → 默认载入磁盘', d1.defaultDisk === true && d1.useDisk.length === 6, '实际 = ' + d1.useDisk.length);
+    ok('全部一致 → 默认载入磁盘', d1.defaultDisk === true && d1.useDisk.length === 9, '实际 = ' + d1.useDisk.length);
 
-    const diffFiles = [mkCompare('different', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats')];
+    const diffFiles = [mkCompare('different', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')];
     const d2 = decideContentSource(diffFiles, null);
     ok('有文件不同 + 无 sidecar → 弹窗', d2.needPrompt === true, d2.reason);
     ok('弹窗默认按钮 = 载入磁盘', d2.defaultDisk === true);
 
-    const fps = { events: 'fp-events', unlocks: 'fp-unlocks', characters: 'fp-characters', locations: 'fp-locations', calendar: 'fp-calendar', combats: 'fp-combats' };
+    const fps = { events: 'fp-events', unlocks: 'fp-unlocks', characters: 'fp-characters', locations: 'fp-locations', calendar: 'fp-calendar', combats: 'fp-combats', labels: 'fp-labels', chats: 'fp-chats', tides: 'fp-tides' };
     const sidecar = { savedAt: 'x', files: fps };
     const d3 = decideContentSource(diffFiles, sidecar);
     ok('有文件不同 但 sidecar 对得上 → 不弹窗（磁盘就是编辑器上次写的）', d3.needPrompt === false, d3.reason);
 
-    const d4 = decideContentSource([mkCompare('missing', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats')], sidecar);
+    const d4 = decideContentSource([mkCompare('missing', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')], sidecar);
     ok('有文件缺失 → 一律弹窗（偏向多弹一次）', d4.needPrompt === true, d4.reason);
     ok('缺失文件走内置快照，不参与「载入磁盘」', d4.useBuiltin.includes('events') && !d4.useDisk.includes('events'));
 
-    const d5 = decideContentSource([mkCompare('broken', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats')], sidecar);
+    const d5 = decideContentSource([mkCompare('broken', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')], sidecar);
     ok('坏文件 → 弹窗 + 绝不载入', d5.needPrompt === true && d5.useBuiltin.includes('events') && !d5.useDisk.includes('events'));
 
     const d6 = decideContentSource(sameFiles, null, { forcePrompt: true, forceReason: '存在未保存草稿' });
@@ -274,7 +277,7 @@ console.log('\n=== 9. sidecar 指纹 round-trip ===');
 {
     const files = mkFiles(EVENTS_V1);
     const sc = buildSidecar(files);
-    ok('sidecar 记录 6 个文件指纹', Object.keys(sc.files).length === 6, JSON.stringify(sc.files));
+    ok('sidecar 记录 9 个文件指纹', Object.keys(sc.files).length === 9, JSON.stringify(sc.files));
     const d = new MockDir();
     d.seed({ 'events.json': EVENTS_V1, 'unlocks.json': '{"characters":{},"locations":{}}\n', 'characters.json': '[]\n', 'locations.json': '[]\n' });
     await saveDataFilesTransactional(d.asDir(), files, 'manual');
@@ -306,6 +309,12 @@ console.log('\n=== 10. 文档拼装 / 片段替换 ===');
     ok('substitutePart 支持 calendar', substitutePart(fallback, 'calendar', cal).calendar.schedules.JULIAN.length === 1);
     const doc3 = buildDocFromParts({ calendar: [{ id: 'WRONG_SHAPE' }] }, fallback);
     ok('形状不对的 calendar（数组）不采纳', doc3.calendar.seasons.length === 0);
+
+    // tides（第 9 文件，对象形状）：substitutePart 缺 case 会被静默丢弃
+    const tidesDisk = { version: 1, tides: [{ id: 'T_FROM_DISK' }] };
+    const doc4 = buildDocFromParts({ tides: tidesDisk }, fallback);
+    ok('tides（对象形状）能被采纳，不被静默丢弃', doc4.tides.tides[0].id === 'T_FROM_DISK', JSON.stringify(doc4.tides));
+    ok('substitutePart 支持 tides', substitutePart(fallback, 'tides', tidesDisk).tides.tides[0].id === 'T_FROM_DISK');
 }
 
 console.log('\n=== 11. 备份列表：老一代 .bak 当作 bak1 ===');
@@ -327,18 +336,18 @@ console.log('\n=== 12. 契约锚定（常量改坏必须红） ===');
 // 门禁照样全绿（QA D5 指出的「假绿」）。备份深度和事务写入顺序都是承诺给用户的
 // 行为，必须写死字面量，不能跟随实现 —— 要改，连这里和用户可见文案一起改。
 ok('BACKUP_GENS 锚定 = 3（三代备份是承诺给用户的恢复深度）', BACKUP_GENS === 3, '实际值 = ' + BACKUP_GENS);
-ok('DATA_FILES 键序锚定 = events→unlocks→characters→locations→calendar→combats（事务写顺序/文案/差异摘要都依赖它）',
-    JSON.stringify(DATA_FILES.map(f => f.key)) === JSON.stringify(['events', 'unlocks', 'characters', 'locations', 'calendar', 'combats']),
+ok('DATA_FILES 键序锚定 = events→unlocks→characters→locations→calendar→combats→labels→chats→tides（事务写顺序/文案/差异摘要都依赖它）',
+    JSON.stringify(DATA_FILES.map(f => f.key)) === JSON.stringify(['events', 'unlocks', 'characters', 'locations', 'calendar', 'combats', 'labels', 'chats', 'tides']),
     JSON.stringify(DATA_FILES.map(f => f.key)));
-ok('DATA_FILES 形状锚定 = 第 1/3/4 个数组 + unlocks/calendar/combats 对象（形状判错会被静默丢弃）',
-    JSON.stringify(DATA_FILES.map(f => f.shape)) === JSON.stringify(['array', 'object', 'array', 'array', 'object', 'object']),
+ok('DATA_FILES 形状锚定 = 第 1/3/4 个数组 + unlocks/calendar/combats/labels/chats/tides 对象（形状判错会被静默丢弃）',
+    JSON.stringify(DATA_FILES.map(f => f.shape)) === JSON.stringify(['array', 'object', 'array', 'array', 'object', 'object', 'object', 'object', 'object']),
     JSON.stringify(DATA_FILES.map(f => f.shape)));
 ok('DATA_FILES 路径锚定 = data/<key>.json', DATA_FILES.every(f => f.path === 'data/' + f.key + '.json'),
     DATA_FILES.map(f => f.path).join(', '));
 
 console.log('\n=== 13. 两份数据文件清单必须互相登记（N2） ===');
 // editor/backupStore.ts 的 DATA_FILES 与 scripts/check-content.mjs 里 readJson('x.json')
-// 是**两份独立清单**。加第 6 个数据文件时，只改一边（尤其漏改 check-content）
+// 是**两份独立清单**。加新数据文件时，只改一边（尤其漏改 check-content）
 // 是静默的：内容体检会整个跳过那个文件，而没有任何报错。这正是本项目一直在堵的
 // 失效形态 —— 所以这里做双向绑定。
 //
@@ -363,7 +372,7 @@ console.log('\n=== 13. 两份数据文件清单必须互相登记（N2） ===');
     ok('check-content.mjs 里 readJson 的每个文件都在 DATA_FILES 里',
         unknown.length === 0,
         unknown.length > 0 ? 'DATA_FILES 缺：' + unknown.join(' / ') : ccNames.join(' / '));
-    ok('两份清单数量一致（加第 6 个文件时两边必须同步）',
+    ok('两份清单数量一致（加新数据文件时两边必须同步）',
         ccNames.length === DATA_FILES.length,
         `check-content ${ccNames.length} / DATA_FILES ${DATA_FILES.length}`);
 }

@@ -1,62 +1,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Character, CharacterId, PlayerStats, StatChange, ChatMessage } from '../../types';
+import { Character, CharacterId, PlayerStats, StatChange, ChatMessage, ChatOptionData } from '../../types';
 import { useTheme } from '../../contexts/ThemeContext';
-
-interface ChatOption {
-    text: string;
-    response: string;
-    nextState: string;
-    changes?: StatChange[];
-}
-
-interface ChatNode {
-    prompt?: string;
-    options: ChatOption[];
-}
-
-type ChatTree = Record<string, ChatNode>;
-
-const chatTrees: Record<CharacterId, ChatTree> = {
-    [CharacterId.ALEX]: {
-        'initial': {
-            prompt: '有事？',
-            options: [
-                { text: '没什么，就是想和你说说话。', response: '……无聊。', nextState: 'initial', changes: [{ target: CharacterId.ALEX, stat: 'craving', value: 2 }] },
-                { text: '听说你最近在训练场很烦躁。', response: '和你无关。别多管闲事。', nextState: 'initial', changes: [{ target: CharacterId.ALEX, stat: 'brutality', value: 1 }, { target: CharacterId.ALEX, stat: 'craving', value: -1 }] },
-            ]
-        }
-    },
-    [CharacterId.SAMUEL]: {
-        'initial': {
-            prompt: '有何贵干？',
-            options: [
-                { text: '向您问好，指挥官。', response: '收到了。白塔的秩序需要每个人恪尽职守。', nextState: 'initial', changes: [{ target: CharacterId.SAMUEL, stat: 'craving', value: 2 }, { target: 'PLAYER', stat: 'merit', value: 1 }] },
-                { text: '你似乎总是在忙。', response: '维持这座塔的运转需要付出代价。', nextState: 'initial' },
-                { text: '你的精神屏障很完美。', response: '谢谢。完美的屏障是抵御一切混乱的基础。', nextState: 'initial', changes: [{ target: CharacterId.SAMUEL, stat: 'craving', value: 1 }, { target: CharacterId.SAMUEL, stat: 'paranoia', value: 2 }] },
-            ]
-        }
-    },
-    [CharacterId.JULIAN]: {
-        'initial': {
-            prompt: '你联系我了…我很开心。',
-            options: [
-                { text: '你今天感觉怎么样？', response: '看到你的消息，感觉好多了。你呢，今天累不累？', nextState: 'initial', changes: [{ target: CharacterId.JULIAN, stat: 'craving', value: 3 }] },
-                { text: '花园里的花还好吗？', response: '它们都很好，就像我一样，都在等着你来看我们。', nextState: 'initial', changes: [{ target: CharacterId.JULIAN, stat: 'craving', value: 2 }] },
-            ]
-        }
-    },
-    [CharacterId.ZERO]: {
-        'initial': {
-            prompt: '……你是谁。',
-            options: [
-                { text: '一个想了解你的人。', response: '……了解？在底层，了解是奢侈品，也是最危险的东西。', nextState: 'initial', changes: [{ target: CharacterId.ZERO, stat: 'paranoia', value: 2 }] },
-                { text: '你上次提到的“幽灵”是什么？', response: '不该问的别问。', nextState: 'initial' },
-            ]
-        }
-    },
-    [CharacterId.NONE]: {} as ChatTree,
-};
+import { chatTreeOf } from '../../content/chats';
 
 
 export const PrivateCommsScreen: React.FC<{
@@ -85,7 +31,11 @@ export const PrivateCommsScreen: React.FC<{
 
     const chatHistory = selectedCharId ? conversations[selectedCharId] || [] : [];
     const currentChatState = selectedCharId ? chatStates[selectedCharId] || 'initial' : 'initial';
-    const chatNode = selectedCharId ? chatTrees[selectedCharId]?.[currentChatState] : undefined;
+    // 对话树来自 content/data/chats.json（编辑器「角色档案 → 通讯对话」维护）。
+    // 角色没有树 = 正常状态（显示「暂无对话」），树里状态死链才是「连接已中断」。
+    const chatTree = selectedCharId ? chatTreeOf(selectedCharId) : undefined;
+    const hasTree = !!chatTree && Object.keys(chatTree).length > 0;
+    const chatNode = hasTree ? chatTree[currentChatState] : undefined;
     const selectedChar = selectedCharId ? characters[selectedCharId] : undefined;
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -109,9 +59,9 @@ export const PrivateCommsScreen: React.FC<{
         setMobileView('LIST');
     };
 
-    const handleOptionClick = (option: ChatOption) => {
+    const handleOptionClick = (option: ChatOptionData) => {
         if (selectedCharId) {
-            onSendMessage(selectedCharId, option.text, option.response, option.nextState, option.changes || []);
+            onSendMessage(selectedCharId, option.text, option.reply, option.nextState, option.changes || []);
         }
     };
 
@@ -244,7 +194,13 @@ export const PrivateCommsScreen: React.FC<{
 
                     {/* Chat Options / Input Area */}
                     <div className={`p-5 border-t shrink-0 safe-area-bottom ${isRetro ? 'bg-[#0f172a] border-[#1e293b]' : 'bg-white border-slate-200'}`}>
-                         {chatNode ? (chatNode.options.length > 0 ? (
+                         {!hasTree ? (
+                             <div className="text-center py-4">
+                                 <p className={`text-[10px] font-mono uppercase tracking-widest ${isRetro ? 'text-gray-600' : 'text-slate-400'}`}>
+                                     // 该角色暂无对话 —— 可在可视化开发编辑器「角色档案 → 通讯对话」中为 TA 创建
+                                 </p>
+                             </div>
+                         ) : chatNode ? (chatNode.options.length > 0 ? (
                              <div className="space-y-4 max-w-3xl mx-auto">
                                 <p className={`text-center text-xs italic ${isRetro ? 'text-gray-500 font-mono not-italic' : 'text-slate-400'}`}>
                                     {isRetro ? `// INCOMING PROMPT: "${chatNode.prompt}"` : `"${chatNode.prompt}"`}
@@ -261,7 +217,7 @@ export const PrivateCommsScreen: React.FC<{
                          ) : (
                              <div className="text-center py-4">
                                  <p className={`text-[10px] font-mono uppercase tracking-widest ${isRetro ? 'text-gray-600' : 'text-slate-400'}`}>
-                                     // 该角色暂无对话树数据，可在可视化开发编辑器中补充
+                                     // 这个状态还没有选项 —— 在编辑器里补上，或删掉这个状态
                                  </p>
                              </div>
                          )) : (

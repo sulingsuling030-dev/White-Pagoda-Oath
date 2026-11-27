@@ -26,7 +26,7 @@
 import React, { useState } from 'react';
 import {
     GameLocation, LocationAction, LocationId, CharacterId, ZoneId,
-    StatChange, ActionCondition, GameEvent, CombatData, CombatEncounter,
+    StatChange, ActionCondition, GameEvent, CombatData, CombatEncounter, TideData,
 } from '../types';
 import { PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
 // 表单的更新逻辑在 locationForm.ts（纯模块，能被 node 直接 import 做断言）。
@@ -43,13 +43,19 @@ import {
     patchEncounterEntry, setEncounterChance, addEncounterAt, duplicateEncounter,
     removeEncounter, mountsOfEncounter, setActionStartCombatId, persistentActionDraftOf,
     orphanEncountersOf,
+    COMBAT_GLOBAL_FIELDS, patchCombatGlobal, patchCombatTier, tierProblemsOf,
+    REWARD_OUTCOMES, REWARD_FIELDS, patchEncounterReward,
 } from './combatForm';
+// 虫潮入口的写入点同样住在纯模块里（删键口径与 setActionStartCombatId 一致）。
+import { setActionStartTideId } from './tideForm';
 
 interface Props {
     locations: GameLocation[];
     characters: { id: CharacterId; name: string }[];
     /** 战斗数据（第 6 个文件）—— 「此处战斗」区块写它 */
     combats: CombatData;
+    /** 虫潮数据（第 9 个文件）—— 常驻虫潮入口的写入点 */
+    tides: TideData;
     /** 剧情事件：只为展示「一次性入口」谁在引用这场战斗 */
     events: GameEvent[];
     onChange: (locations: GameLocation[]) => void;
@@ -229,7 +235,7 @@ const ConditionEditor: React.FC<{
 // ---------------------------------------------------------------
 
 export const LocationPanel: React.FC<Props> = ({
-    locations, characters = [], combats, events = [], onChange, onCombatsChange,
+    locations, characters = [], combats, tides, events = [], onChange, onCombatsChange,
 }) => {
     const [selectedId, setSelectedId] = useState<string | null>(locations[0]?.id ?? null);
     const selected = locations.find(l => String(l.id) === selectedId) ?? null;
@@ -237,6 +243,8 @@ export const LocationPanel: React.FC<Props> = ({
     const [openActionId, setOpenActionId] = useState<string | null>(null);
     /** 展开的战斗 id（null = 全部收起） */
     const [openCombatId, setOpenCombatId] = useState<string | null>(null);
+    /** 战斗全局数值卡片的展开状态（默认收起：它影响所有战斗，不常改） */
+    const [showGlobals, setShowGlobals] = useState(false);
 
     const actions = selected?.actions ?? [];
     /** 面板上唯一写回 onChange 的出口：所有改动都经由它落到选中的地点 */
@@ -464,6 +472,58 @@ export const LocationPanel: React.FC<Props> = ({
                             </div>
                         </div>
 
+                        {/* 战斗全局数值（所有战斗共用）—— 写的是 combats.json 的
+                            globals 与 tiers。与「此处战斗」同页（N2：战斗的事都在
+                            地图地点页办），但它不属于任何单个地点，所以放在卡片最上方。 */}
+                        <div className={cardClass}>
+                            <button className="w-full flex items-center justify-between"
+                                onClick={() => setShowGlobals(v => !v)}>
+                                <span className={sectionTitleClass + ' mb-0'}>战斗全局数值（所有战斗共用）</span>
+                                <span className="text-[10px] text-slate-400">{showGlobals ? '▲ 收起' : '▼ 展开'}</span>
+                            </button>
+                            {showGlobals && (
+                                <>
+                                    <div className={hintClass}>
+                                        改的是 combats.json 的 globals 与 tiers：16 个系数 + 侵蚀度回涨档位，对<b>全部</b>战斗生效。
+                                        除「防御·减伤系数」外都必须是整数；留空或填非数字不会被写入。
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {COMBAT_GLOBAL_FIELDS.map(f => (
+                                            <div key={f.key}>
+                                                <label className={labelClass}>{f.label}</label>
+                                                <input type="number" step={f.integer ? 1 : 0.05} className={inputClass}
+                                                    value={combats.globals?.[f.key] ?? ''}
+                                                    onChange={e => patchCombats(c => patchCombatGlobal(c, f.key, e.target.value))} />
+                                                <div className={hintClass}>{f.hint}（护栏 {f.min}–{f.max}）</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="pt-1 border-t border-slate-100">
+                                        <div className={sectionTitleClass}>侵蚀度回涨档位（每回合他自动回涨多少）</div>
+                                        {(combats.tiers ?? []).map((t, i) => (
+                                            <div key={i} className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded p-2 mb-1.5">
+                                                <input className={`${inputClass} w-24`} value={t.label} title="档位名"
+                                                    onChange={e => patchCombats(c => patchCombatTier(c, i, { label: e.target.value }))} />
+                                                <span className="text-xs text-slate-500">侵蚀度 ≤</span>
+                                                <input type="number" className={`${inputClass} w-20`} value={t.maxPollution}
+                                                    onChange={e => patchCombats(c => patchCombatTier(c, i, { maxPollution: Number(e.target.value) }))} />
+                                                <span className="text-xs text-slate-500">每回合回涨</span>
+                                                <input type="number" className={`${inputClass} w-20`} value={t.regen}
+                                                    onChange={e => patchCombats(c => patchCombatTier(c, i, { regen: Number(e.target.value) }))} />
+                                            </div>
+                                        ))}
+                                        {tierProblemsOf(combats.tiers ?? []).map((p, i) => (
+                                            <div key={i} className="text-xs text-red-600">⚠ {p}</div>
+                                        ))}
+                                        <div className={hintClass}>
+                                            契约：固定 4 档、上界严格递增、最后一档上界 = 100；
+                                            上面的「胜利线」必须恒等于第一档的上界（保存前体检会查）。
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
                         {/* 此处战斗 —— 写的是第 6 个数据文件 combats.json。
                             主语是「地点」：用户在这里增删的是「这个地点上会发生什么战斗」，
                             不是「战斗列表 + 选一个地点挂上去」（方案 §8）。 */}
@@ -537,6 +597,16 @@ export const LocationPanel: React.FC<Props> = ({
                                                             </select>
                                                         </div>
 
+                                                        {/* 开场白 —— startNarrative，玩家进战斗时看到的那段话。
+                                                            新建的战斗默认是空串（进场一片空白），所以放在显眼位置。 */}
+                                                        <div>
+                                                            <label className={labelClass}>开场白（进战斗时显示）</label>
+                                                            <textarea rows={4} className={inputClass} value={enc.startNarrative ?? ''}
+                                                                placeholder="例：训练场的金属撞击声停了。他背对着你站着，肩膀在抖……"
+                                                                onChange={e => patchCombats(c => patchEncounterFields(c, enc.id, { startNarrative: e.target.value }))} />
+                                                            <div className={hintClass}>留空的话，玩家进战斗时这里会是一片空白。</div>
+                                                        </div>
+
                                                         {/* 所在地点 —— 「由编辑器在地图内安排战斗」的
                                                             另一半：只能增删改、不能挪，不算安排完。 */}
                                                         <div>
@@ -594,6 +664,35 @@ export const LocationPanel: React.FC<Props> = ({
                                                                     onChange={e => patchCombats(c => patchEncounterEntry(c, enc.id, { minSanity: Number(e.target.value) }))} />
                                                                 <div className={hintClass}>低于这个数就打不起来</div>
                                                             </div>
+                                                        </div>
+
+                                                        {/* 结算收益 —— rewards 四结局块的数值字段。
+                                                            剧情标记（setFlags）与后续剧情（nextEventId）暂不建模：
+                                                            编辑器不碰它们，保存时原样保留（patchEncounterReward 是
+                                                            展开合并，不会抹掉未建模字段）。 */}
+                                                        <div className="pt-1 border-t border-slate-100">
+                                                            <div className={sectionTitleClass}>结算收益（四种结局各一份）</div>
+                                                            <div className={hintClass + ' mb-2'}>
+                                                                填 0 = 这一项不变；正数加、负数减。剧情标记、后续剧情这两个进阶字段暂需手改 JSON，这里改了别的也不会丢。
+                                                            </div>
+                                                            {REWARD_OUTCOMES.map(o => (
+                                                                <div key={o.key} className="mb-2 rounded border border-slate-200 bg-slate-50 p-2.5">
+                                                                    <div className="text-xs font-bold text-slate-600 mb-1.5">
+                                                                        {o.label}
+                                                                        <span className="ml-2 font-normal text-slate-400">{o.hint}</span>
+                                                                    </div>
+                                                                    <div className="grid grid-cols-4 gap-2">
+                                                                        {REWARD_FIELDS.map(f => (
+                                                                            <div key={f.key}>
+                                                                                <label className="block text-[10px] text-slate-400 mb-0.5" title={f.hint}>{f.label}</label>
+                                                                                <input type="number" step={1} className="w-full px-2 py-1 border border-slate-300 rounded bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                                                                    value={Number((enc.rewards?.[o.key] as unknown as Record<string, unknown> | undefined)?.[f.key] ?? 0)}
+                                                                                    onChange={e => patchCombats(c => patchEncounterReward(c, enc.id, o.key, f.key, e.target.value))} />
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                            ))}
                                                         </div>
 
                                                         {/* 常驻入口：挂成本地点的一条行动 */}
@@ -764,6 +863,24 @@ export const LocationPanel: React.FC<Props> = ({
                                                         <div className={hintClass}>
                                                             选了之后，玩家点这个行动就直接开打 —— 这就是「常驻战斗」，
                                                             不存在「点了没中」。战斗本身在上面的「此处战斗」里改。
+                                                        </div>
+                                                    </div>
+                                                    {/* 常驻虫潮入口 —— 挂 startTideId，与 startCombatId 并列。
+                                                        留空 = 普通行动（删键，不写空串）。 */}
+                                                    <div>
+                                                        <label className={labelClass}>进入虫潮（可选）</label>
+                                                        <select className={selectClass} value={a.startTideId ?? ''}
+                                                            onChange={e => applyToSelected(loc => setActionStartTideId(loc, a.id, e.target.value))}>
+                                                            <option value="">（不进虫潮 — 普通行动）</option>
+                                                            {(tides?.tides ?? []).map(t => (
+                                                                <option key={t.id} value={t.id}>
+                                                                    {t.title || t.id}（{t.id}）
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        <div className={hintClass}>
+                                                            点这个行动直接进入虫潮战；强度 / 门槛在「虫潮配置」页签改。
+                                                            id 查不到 tides.json 时校验区报死链。
                                                         </div>
                                                     </div>
                                                     <div>

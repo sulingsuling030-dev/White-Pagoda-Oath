@@ -1,0 +1,1 @@
+﻿verify-combat=0 verify-combat-form=0 verify-engine=0 verify-editor-model=1 check-content=0 tsc=0

@@ -1,0 +1,364 @@
+{
+  "version": 1,
+  "globals": {
+    "base": 70,
+    "kCraving": 0.4,
+    "kEmpathy": 0.3,
+    "kParanoia": 0.5,
+    "kPollution": 0.2,
+    "tierObey": 70,
+    "tierDiscount": 40,
+    "teamSize": 3,
+    "roundLimit": 12,
+    "lineInit": 100,
+    "prepWindowDays": 3,
+    "masteryOn": false,
+    "masteryW1": 0.7,
+    "masteryW2": 0.3
+  },
+  "bondTiers": [
+    { "minCraving": 0, "label": "陌生", "strengthScale": 0.7 },
+    { "minCraving": 25, "label": "初步信赖", "strengthScale": 0.7 },
+    { "minCraving": 50, "label": "并肩", "strengthScale": 0.85 },
+    { "minCraving": 75, "label": "羁绊", "strengthScale": 1.0 },
+    { "minCraving": 90, "label": "誓约", "strengthScale": 1.15 }
+  ],
+  "defyBehaviors": {
+    "STRIKE_OBEY": { "kind": "WASTE", "changes": [], "log": "" },
+    "STRIKE_DISCOUNT": { "kind": "WASTE", "changes": [], "log": "" },
+    "STRIKE_DEFY": { "kind": "SELF_POLLUTION", "changes": [{ "target": "PLAYER", "stat": "sanity", "value": -2 }], "log": "他偏过头：「你自己去。」" },
+    "GUARD_OBEY": { "kind": "WASTE", "changes": [], "log": "" },
+    "GUARD_DISCOUNT": { "kind": "WASTE", "changes": [], "log": "" },
+    "GUARD_DEFY": { "kind": "FRIENDLY_FIRE", "changes": [{ "target": "PLAYER", "stat": "shielding", "value": -3 }], "log": "他撤了防线，任由冲击穿过阵列。" },
+    "SOOTHE_OBEY": { "kind": "WASTE", "changes": [], "log": "" },
+    "SOOTHE_DISCOUNT": { "kind": "WASTE", "changes": [], "log": "" },
+    "SOOTHE_DEFY": { "kind": "SELF_POLLUTION", "changes": [{ "target": "PLAYER", "stat": "sanity", "value": -2 }], "log": "他甩开你的手，侵蚀又深了一层。" },
+    "RETREAT_OBEY": { "kind": "WASTE", "changes": [], "log": "" },
+    "RETREAT_DISCOUNT": { "kind": "WASTE", "changes": [], "log": "" },
+    "RETREAT_DEFY": { "kind": "WASTE", "changes": [], "log": "他站着不动，不肯撤。" }
+  },
+  "sootheRules": {
+    "sootheWindowRounds": 4,
+    "soothePerRound": 10,
+    "sootheStaminaCost": 8,
+    "sootheObeyBonus": 10
+  },
+  "forms": [
+    {
+      "formId": "ASSAULT",
+      "name": "强攻阵",
+      "outputScale": 1.2,
+      "outputRoleBonus": 1.2,
+      "lineDamageScale": 1.1,
+      "sanityScale": 1.0,
+      "pollutionScale": 1.0,
+      "defyDrag": 0.8,
+      "defySanityScale": 1.0,
+      "holdPollutionScale": 0.5,
+      "tutorialUnlocked": true
+    },
+    {
+      "formId": "AEGIS",
+      "name": "守护阵",
+      "outputScale": 0.6,
+      "outputRoleBonus": 1.0,
+      "lineDamageScale": 0.6,
+      "sanityScale": 0.7,
+      "pollutionScale": 1.0,
+      "defyDrag": 0.8,
+      "defySanityScale": 0.8,
+      "holdPollutionScale": 0.5,
+      "tutorialUnlocked": true
+    },
+    {
+      "formId": "SKIRMISH",
+      "name": "游猎阵",
+      "outputScale": 0.9,
+      "outputRoleBonus": 1.0,
+      "lineDamageScale": 1.0,
+      "sanityScale": 1.0,
+      "pollutionScale": 0.6,
+      "defyDrag": 1.0,
+      "defySanityScale": 1.0,
+      "holdPollutionScale": 0.5,
+      "tutorialUnlocked": false
+    }
+  ],
+  "roleThresholds": {
+    "outputRoleMinBrutality": 60,
+    "guardRoleMaxPollution": 40,
+    "guardRoleMaxParanoia": 70,
+    "synergyMinCraving": 50
+  },
+  "synergy": {
+    "pincerScale": 1.3,
+    "pincerSynergyBonus": 0.05,
+    "doubleSootheMaxTargets": 2,
+    "rotatePollutionScale": 0.7,
+    "steadyReduce": 0.1,
+    "steadyGuardBonus": 0.03,
+    "soloLineHit": 10
+  },
+  "hpConfig": {
+    "presentationMode": "AGGREGATE",
+    "perUnit": 5,
+    "waveBannerTemplate": "第{N}波虫潮涌来！"
+  },
+  "logConfig": {
+    "logEvents": ["COMMAND_RESULT", "DEFY", "DISABLE", "WAVE", "SOOTHE", "SYNERGY", "BIG_HIT"],
+    "floatEvents": ["SMALL_POLLUTION", "SHIELD_REGEN", "ROLE_HINT"],
+    "logLineMaxLength": 60
+  },
+  "pollutionRising": {
+    "biteGain": 12,
+    "mistGain": 8,
+    "disableThreshold": 75,
+    "pollutionMin": 0,
+    "pollutionMax": 100
+  },
+  "tides": [
+    {
+      "id": "tide_tutorial_night1",
+      "title": "第一夜 · 潮汐初鸣",
+      "tutorial": true,
+      "isMain": false,
+      "minDay": 1,
+      "startNarrative": "警报在第一夜响起。三个人被推到你面前——你还来不及读懂他们，潮声已经到了墙外。",
+      "strength": {
+        "waveCount": 7,
+        "durabilityPerWave": 24,
+        "attackScale": 1
+      },
+      "eligibility": {
+        "minCraving": 0,
+        "maxPollution": 100,
+        "maxParanoia": 100
+      },
+      "eligibilityOverrides": {},
+      "tutorialOverrides": {
+        "ALEX": {
+          "obeyOverride": 76,
+          "statOverrides": { "paranoia": 50, "brutality": 70 }
+        },
+        "JULIAN": {
+          "obeyOverride": 66,
+          "statOverrides": { "brutality": 65 }
+        },
+        "SAMUEL": {
+          "pollutionOverride": 80,
+          "obeyOverride": 36,
+          "sootheTeachingTarget": true,
+          "forceCommand": "SOOTHE"
+        }
+      },
+      "tutorialSetup": {
+        "forcedRoster": ["ALEX", "JULIAN", "SAMUEL"],
+        "guaranteedWin": true,
+        "teachingTiers": 3
+      },
+      "waves": [
+        { "index": 1, "durability": 24, "pattern": "BITE", "scale": 1, "announce": "第一波撞上来了。有人的侵蚀条已经红得发亮——先稳住他。" },
+        { "index": 2, "durability": 24, "pattern": "BITE", "scale": 1, "announce": "照做。戾气是他的输出，服从度决定他听多少。" },
+        { "index": 3, "durability": 24, "pattern": "BITE", "scale": 1, "announce": "他迟疑了一瞬，只做到一半。" },
+        { "index": 4, "durability": 24, "pattern": "SHRIEK", "scale": 1, "announce": "固执最高的那个偏过头——他没听你的。" },
+        { "index": 5, "durability": 24, "pattern": "SHRIEK", "scale": 1, "announce": "尖啸直冲你的理智。屏障越高，减得越多。" },
+        { "index": 6, "durability": 24, "pattern": "MIST", "scale": 1, "announce": "侵蚀雾漫过来，侵蚀条又涨了。再疏导一次，能压多少算多少。" },
+        { "index": 7, "durability": 24, "pattern": "BITE", "scale": 1, "announce": "最后一波。守到天亮——他们侵蚀的最后数值，会跟着回到平日。" }
+      ],
+      "rewards": {
+        "onWin": {
+          "perSentinelChanges": {
+            "ALEX": [{ "target": "ALEX", "stat": "craving", "value": 2 }],
+            "JULIAN": [{ "target": "JULIAN", "stat": "craving", "value": 2 }],
+            "SAMUEL": [{ "target": "SAMUEL", "stat": "paranoia", "value": -1 }]
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": 1 }],
+          "lineDelta": 0,
+          "setFlags": { "tutorial_cleared": true },
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseSanity": {
+          "perSentinelChanges": {
+            "ALEX": [],
+            "JULIAN": [],
+            "SAMUEL": []
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": -1 }],
+          "lineDelta": -2,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseLine": {
+          "perSentinelChanges": {
+            "ALEX": [],
+            "JULIAN": [],
+            "SAMUEL": []
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": -1 }],
+          "lineDelta": -2,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "perSentinelChanges": {
+            "ALEX": [],
+            "JULIAN": [],
+            "SAMUEL": []
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": -1 }],
+          "lineDelta": -1,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onRetreat": {
+          "perSentinelChanges": {
+            "ALEX": [],
+            "JULIAN": [],
+            "SAMUEL": []
+          },
+          "playerChanges": [],
+          "lineDelta": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
+        }
+      },
+      "tutorialSteps": [
+        { "stepId": "S1", "phase": "FORM", "target": "roster", "hint": "这三个人今夜跟你守塔。点【确认编队】。", "expectedAction": "CONFIRM_ROSTER" },
+        { "stepId": "S2", "phase": "FORM", "target": "stat:ALEX:brutality", "hint": "戾气，是他能打多狠。", "expectedAction": "CLICK_HIGHLIGHT", "correctiveHint": "点亮的那个数字——戾气。", "round": 0 },
+        { "stepId": "S3", "phase": "FORM", "target": "stat:JULIAN:paranoia", "hint": "固执，是他听不听你的。", "expectedAction": "CLICK_HIGHLIGHT", "correctiveHint": "点亮的那个数字——固执。", "round": 0 },
+        { "stepId": "S4", "phase": "FORM", "target": "stat:SAMUEL:pollution", "hint": "侵蚀过高的人，会失能——看，他的条红了。", "expectedAction": "CLICK_HIGHLIGHT", "correctiveHint": "点亮的红条——侵蚀。", "round": 0 },
+        { "stepId": "S5", "phase": "BATTLE", "round": 1, "target": "forms", "hint": "每回合先给全队选一个阵。今夜用【强攻阵】。", "expectedAction": "SELECT_FORM:ASSAULT", "correctiveHint": "选亮的按钮——【强攻阵】。" },
+        { "stepId": "S6", "phase": "BATTLE", "round": 1, "target": "orders", "hint": "他是向导要管的人——点【疏导】，指定萨缪尔。", "expectedAction": "SOOTHE:SAMUEL", "correctiveHint": "疏导要指定侵蚀过高的人——再试一次。" },
+        { "stepId": "S6e", "phase": "BATTLE", "round": 1, "target": "orders", "hint": "疏导要指定侵蚀过高的人——再试一次。", "expectedAction": "SOOTHE:SAMUEL", "correctiveHint": "选萨缪尔——他的条是红的。" },
+        { "stepId": "S7", "phase": "BATTLE", "round": 1, "target": "hp,log", "hint": "看，血条掉了一截。日志里写着谁做了什么。", "expectedAction": "CONTINUE" },
+        { "stepId": "S8", "phase": "BATTLE", "round": 2, "target": "cards", "hint": "服从度落在中间，他只做到一半——卡片上用◐表示。", "expectedAction": "ROUND_DONE", "correctiveHint": "照常选阵下令，看 ◐ 的人怎么打。" },
+        { "stepId": "S9", "phase": "BATTLE", "round": 3, "target": "log", "hint": "他抗命了。强攻阵里一人抗命，全阵伤害都要打折——平日要顺着他。", "expectedAction": "ROUND_DONE" },
+        { "stepId": "S10", "phase": "BATTLE", "round": 4, "target": "forms", "hint": "虫潮尖啸在冲你的理智。换成【守护阵】，减伤。", "expectedAction": "SELECT_FORM:AEGIS", "correctiveHint": "选亮的按钮——【守护阵】。" },
+        { "stepId": "S11", "phase": "BATTLE", "round": 5, "target": "synergy", "hint": "两人都在，可以【夹击】——单兵做不到。", "expectedAction": "SYNERGY:PINCER", "correctiveHint": "点亮的【夹击】，然后下令。" },
+        { "stepId": "S12", "phase": "BATTLE", "round": 6, "target": "orders", "hint": "侵蚀雾又把他推高了。再疏导一次——窗口有限，能压多少算多少。", "expectedAction": "SOOTHE:SAMUEL", "correctiveHint": "再点【疏导】，指定萨缪尔。" },
+        { "stepId": "S13", "phase": "BATTLE", "round": 7, "target": "hp", "hint": "最后一波。守到天亮——他们侵蚀的最后数值，会跟着回到平日。", "expectedAction": "ROUND_DONE" },
+        { "stepId": "S14", "phase": "RESULT", "target": "result", "hint": "天亮了。塔还在。", "expectedAction": "END_TUTORIAL" }
+      ]
+    },
+    {
+      "id": "tide_main_month1",
+      "title": "月末大潮 · 初一",
+      "tutorial": false,
+      "isMain": true,
+      "minDay": 30,
+      "startNarrative": "第三十个夜晚，潮声压过了塔里的所有交谈。今晚没有教学，只有守塔。",
+      "strength": {
+        "waveCount": 3,
+        "durabilityPerWave": 40,
+        "attackScale": 1
+      },
+      "eligibility": {
+        "minCraving": 30,
+        "maxPollution": 70,
+        "maxParanoia": 60
+      },
+      "eligibilityOverrides": {
+        "ZERO": { "minCraving": 20, "maxParanoia": 80 }
+      },
+      "tutorialOverrides": {},
+      "waves": [
+        { "index": 1, "durability": 40, "pattern": "BITE", "scale": 1, "announce": "潮头撞上前排。" },
+        { "index": 2, "durability": 40, "pattern": "MIST", "scale": 1.2, "announce": "侵蚀雾灌满整条防线。" },
+        { "index": 3, "durability": 40, "pattern": "SHRIEK", "scale": 1.2, "announce": "最深处的东西在尖啸。" }
+      ],
+      "rewards": {
+        "onWin": {
+          "perSentinelChanges": {
+            "ALEX": [{ "target": "ALEX", "stat": "craving", "value": 3 }, { "target": "ALEX", "stat": "brutality", "value": -1 }],
+            "JULIAN": [{ "target": "JULIAN", "stat": "craving", "value": 3 }],
+            "SAMUEL": [{ "target": "SAMUEL", "stat": "paranoia", "value": -2 }]
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": 5 }, { "target": "PLAYER", "stat": "empathy", "value": 2 }],
+          "lineDelta": 5,
+          "setFlags": { "tide_won_m1": true },
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseSanity": {
+          "perSentinelChanges": {
+            "ALEX": [{ "target": "ALEX", "stat": "paranoia", "value": 2 }],
+            "JULIAN": [{ "target": "JULIAN", "stat": "paranoia", "value": 2 }],
+            "SAMUEL": [{ "target": "SAMUEL", "stat": "paranoia", "value": 2 }]
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": -5 }],
+          "lineDelta": -8,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseLine": {
+          "perSentinelChanges": {
+            "ALEX": [{ "target": "ALEX", "stat": "paranoia", "value": 1 }],
+            "JULIAN": [{ "target": "JULIAN", "stat": "paranoia", "value": 1 }],
+            "SAMUEL": [{ "target": "SAMUEL", "stat": "paranoia", "value": 1 }]
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": -4 }],
+          "lineDelta": -8,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "perSentinelChanges": {
+            "ALEX": [{ "target": "ALEX", "stat": "paranoia", "value": 1 }],
+            "JULIAN": [{ "target": "JULIAN", "stat": "paranoia", "value": 1 }],
+            "SAMUEL": [{ "target": "SAMUEL", "stat": "paranoia", "value": 1 }]
+          },
+          "playerChanges": [{ "target": "PLAYER", "stat": "merit", "value": -3 }],
+          "lineDelta": -3,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onRetreat": {
+          "perSentinelChanges": {
+            "ALEX": [],
+            "JULIAN": [],
+            "SAMUEL": []
+          },
+          "playerChanges": [],
+          "lineDelta": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
+        }
+      },
+      "tutorialSteps": []
+    }
+  ],
+  "sentinelMeta": {
+    "ALEX": { "position": "FRONT", "tags": ["强攻", "易怒"], "availableAtStart": true },
+    "JULIAN": { "position": "MID", "tags": ["治愈", "疏导"], "availableAtStart": true },
+    "SAMUEL": { "position": "REAR", "tags": ["控制"], "availableAtStart": true },
+    "ZERO": { "position": "MID", "tags": ["强攻", "隐匿"], "availableAtStart": false }
+  },
+  "labels": {
+    "char_ALEX": "亚历克斯",
+    "char_JULIAN": "尤利安",
+    "char_SAMUEL": "萨缪尔",
+    "char_ZERO": "泽罗",
+    "obey": "服从度",
+    "bondTier": "羁绊等级",
+    "defy": "抗命",
+    "wave": "波次",
+    "line": "白塔防线",
+    "pollution": "侵蚀",
+    "disable": "失能（无法战斗）",
+    "obey_OBEY": "依令",
+    "obey_DISCOUNT": "打折",
+    "obey_DEFY": "抗命",
+    "pat_BITE": "撕咬",
+    "pat_MIST": "侵蚀雾",
+    "pat_SHRIEK": "尖啸"
+  }
+}

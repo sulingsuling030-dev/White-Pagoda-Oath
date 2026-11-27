@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "player": {
+    "stamina": "体力",
+    "sanity": "理智",
+    "empathy": "疏导力",
+    "shielding": "屏障",
+    "merit": "名望",
+    "cleanliness": "清洁度",
+    "day": "天数"
+  },
+  "characters": {
+    "craving": "好感",
+    "paranoia": "固执",
+    "pollution": "侵蚀度",
+    "brutality": "戾气",
+    "shielding": "心防"
+  }
+}

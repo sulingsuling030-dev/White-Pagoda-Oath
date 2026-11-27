@@ -7,6 +7,27 @@
         ]
       },
       "hint": "未知信号 // 尚未建档"
+    },
+    "SAMUEL": {
+      "conditions": {
+        "eventsCompleted": [
+          "MEET_SAMUEL"
+        ]
+      },
+      "hint": "未知信号 // 尚未建档"
+    },
+    "NEW_CHAR_1": {
+      "conditions": {
+        "stats": [
+          {
+            "target": "PLAYER",
+            "stat": "stamina",
+            "comparison": "lt",
+            "value": 0
+          }
+        ]
+      },
+      "hint": "未知信号 // 尚未建档"
     }
   },
   "locations": {

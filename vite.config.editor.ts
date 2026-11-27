@@ -26,6 +26,10 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': path.resolve(__dirname, '.'),
+            // React 单实例约束：见 vite.config.ts 同名注释。
+            react: path.resolve(__dirname, 'node_modules/react'),
+            'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
         },
+        dedupe: ['react', 'react-dom'],
     },
 });

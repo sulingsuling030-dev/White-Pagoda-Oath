@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "chats": {
+    "ALEX": {
+      "initial": {
+        "prompt": "有事？",
+        "options": [
+          {
+            "text": "没什么，就是想和你说说话。",
+            "reply": "……无聊。",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "ALEX",
+                "stat": "craving",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "text": "听说你最近在训练场很烦躁。",
+            "reply": "和你无关。别多管闲事。",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "ALEX",
+                "stat": "brutality",
+                "value": 1
+              },
+              {
+                "target": "ALEX",
+                "stat": "craving",
+                "value": -1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "SAMUEL": {
+      "initial": {
+        "prompt": "有何贵干？",
+        "options": [
+          {
+            "text": "向您问好，指挥官。",
+            "reply": "收到了。白塔的秩序需要每个人恪尽职守。",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "SAMUEL",
+                "stat": "craving",
+                "value": 2
+              },
+              {
+                "target": "PLAYER",
+                "stat": "merit",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "text": "你似乎总是在忙。",
+            "reply": "维持这座塔的运转需要付出代价。",
+            "nextState": "initial"
+          },
+          {
+            "text": "你的精神屏障很完美。",
+            "reply": "谢谢。完美的屏障是抵御一切混乱的基础。",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "SAMUEL",
+                "stat": "craving",
+                "value": 1
+              },
+              {
+                "target": "SAMUEL",
+                "stat": "paranoia",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "JULIAN": {
+      "initial": {
+        "prompt": "你联系我了…我很开心。",
+        "options": [
+          {
+            "text": "你今天感觉怎么样？",
+            "reply": "看到你的消息，感觉好多了。你呢，今天累不累？",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "JULIAN",
+                "stat": "craving",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "text": "花园里的花还好吗？",
+            "reply": "它们都很好，就像我一样，都在等着你来看我们。",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "JULIAN",
+                "stat": "craving",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ZERO": {
+      "initial": {
+        "prompt": "……你是谁。",
+        "options": [
+          {
+            "text": "一个想了解你的人。",
+            "reply": "……了解？在底层，了解是奢侈品，也是最危险的东西。",
+            "nextState": "initial",
+            "changes": [
+              {
+                "target": "ZERO",
+                "stat": "paranoia",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "text": "你上次提到的“幽灵”是什么？",
+            "reply": "不该问的别问。",
+            "nextState": "initial"
+          }
+        ]
+      }
+    }
+  }
+}

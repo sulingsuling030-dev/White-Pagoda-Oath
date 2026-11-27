@@ -34,6 +34,10 @@ import {
     appendRule, removeRuleAt, duplicateRuleAt, moveRule,
     whenChipsOf, addableWhenKeys, ruleSummaryOf, previewAppearance,
 } from '../editor/appearanceForm.ts';
+import {
+    renameSeason, addFestival, patchFestivalFields, patchFestivalDate,
+    removeFestival, festivalReferrersOf, festivalProblemsOf,
+} from '../editor/calendarForm.ts';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => {
@@ -466,6 +470,64 @@ ok('buildAppearanceContext 把 day 派生成 weekday / season / 生效节日（�
     return c.weekday === weekdayOf(75) && c.season === seasonIdOf(cal, 75)
         && c.activeFestivalIds.join() === 'WHITE_TOWER_DAY' && c.day === 75 && c.hour === 10;
 })());
+
+// ---------------------------------------------------------------
+console.log('\n--- 历法编辑（calendarForm：季节改名 / 节日增删改） ---');
+{
+    const cal0 = mkCalendar(
+        [{ id: 'F_SPRING', name: '开塔节', month: 2, day: 10, durationDays: 3 }],
+        { ALEX: [{ locationId: 'GARDEN', when: { festivalId: 'F_SPRING' } }, { locationId: 'DORM' }] },
+    );
+
+    // 季节：只能改名，数量与 id 不动
+    const s1 = renameSeason(cal0, 'DEEP_WHITE', '深白·改');
+    ok('季节改名生效', s1.seasons[3].name === '深白·改');
+    ok('改名不动其它季节与数量（长度恒 4）',
+        s1.seasons.length === 4 && s1.seasons[0].name === '寒醒');
+    ok('改名不动 seasons 之外的键（festivals / schedules 引用相等）',
+        s1.festivals === cal0.festivals && s1.schedules === cal0.schedules);
+    ok('给不存在的季节 id 改名 = 什么都没改',
+        renameSeason(cal0, 'NO_SUCH', 'x').seasons.map(s => s.name).join() === '寒醒,绿潮,长烬,深白');
+
+    // 节日：新增
+    const f1 = addFestival(cal0);
+    ok('新增节日落在列表末尾', f1.festivals.length === 2 && f1.festivals[1].name === '新节日');
+    ok('新增节日默认 1 月 1 日、持续 1 天',
+        f1.festivals[1].month === 1 && f1.festivals[1].day === 1 && f1.festivals[1].durationDays === 1);
+    ok('新增节日 id 唯一（与既有不撞）', f1.festivals[1].id !== 'F_SPRING');
+    const f2 = addFestival(addFestival(cal0));
+    ok('连续新增 id 也互不重复', f2.festivals[1].id !== f2.festivals[2].id);
+
+    // 节日：改字段（未建模字段存活）
+    const calProbe = mkCalendar([{ id: 'F1', name: '甲', month: 1, day: 1, durationDays: 1, zzzProbe: 5 }]);
+    const p1 = patchFestivalFields(calProbe, 'F1', { name: '乙' });
+    ok('改节日名生效', p1.festivals[0].name === '乙');
+    ok('改节日时未建模字段存活', p1.festivals[0].zzzProbe === 5);
+
+    // 节日：日期护栏
+    ok('月份填 13 → 夹到 12', patchFestivalDate(calProbe, 'F1', 'month', '13').festivals[0].month === 12);
+    ok('日期填 0 → 夹到 1', patchFestivalDate(calProbe, 'F1', 'day', '0').festivals[0].day === 1);
+    ok('日期填 31 → 夹到 30（月长固定 30 天）', patchFestivalDate(calProbe, 'F1', 'day', '31').festivals[0].day === 30);
+    ok('持续天数填 2.7 → 取整 3', patchFestivalDate(calProbe, 'F1', 'durationDays', '2.7').festivals[0].durationDays === 3);
+    ok('日期填非数字 → 原样返回', patchFestivalDate(calProbe, 'F1', 'day', 'abc') === calProbe);
+    ok('日期填空串 → 原样返回', patchFestivalDate(calProbe, 'F1', 'day', '') === calProbe);
+
+    // 节日：删除 + 引用可见性
+    const refs = festivalReferrersOf(cal0, 'F_SPRING');
+    ok('引用者查找：ALEX 的第 1 条规则在引用 F_SPRING',
+        refs.length === 1 && refs[0].characterId === 'ALEX' && refs[0].ruleIndex === 0);
+    ok('没人引用的节日 → 空数组', festivalReferrersOf(cal0, 'F_NOBODY').length === 0);
+    const r1 = removeFestival(cal0, 'F_SPRING');
+    ok('删除节日生效', r1.festivals.length === 0);
+    ok('删除不做级联：引用它的作息规则还在（由校验报 warn，不静默改数据）',
+        r1.schedules.ALEX.length === 2 && r1.schedules.ALEX[0].when.festivalId === 'F_SPRING');
+
+    // 派生问题
+    ok('合法节日表 → 无提示', festivalProblemsOf(cal0.festivals).length === 0);
+    ok('id 重复 → 报出来', festivalProblemsOf([{ id: 'A', name: 'x', month: 1, day: 1 }, { id: 'A', name: 'y', month: 2, day: 2 }]).some(p => p.includes('重复')));
+    ok('月份越界 → 报出来', festivalProblemsOf([{ id: 'A', name: 'x', month: 13, day: 1 }]).some(p => p.includes('月份')));
+    ok('日期越界 → 报出来', festivalProblemsOf([{ id: 'A', name: 'x', month: 1, day: 31 }]).some(p => p.includes('日期')));
+}
 
 console.log(`\n===== verify-appearance 结果：${pass} 通过 / ${fail} 失败 =====`);
 if (fail > 0) {

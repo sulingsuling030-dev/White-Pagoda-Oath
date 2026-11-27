@@ -28,8 +28,8 @@
 // 那会把「共享默认值」拆散到两处。
 // ============================================================
 
-import { GameState, WeatherType } from '../types';
-import { INITIAL_FURNITURE } from '../constants';
+import { GameState, WeatherType } from '../types.ts';
+import { INITIAL_FURNITURE } from '../constants.ts';
 
 /**
  * 生成一份初始 GameState：共享默认值 + 调用方覆盖。

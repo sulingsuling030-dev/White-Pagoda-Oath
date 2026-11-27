@@ -20,6 +20,9 @@ import { LOCATIONS } from '../content/locations';
 import { CHARACTER_UNLOCKS, LOCATION_UNLOCKS } from '../content/progress';
 import { CALENDAR } from '../content/calendar';
 import { COMBATS } from '../content/combats';
+import { TIDES } from '../content/tides';
+import { LABELS } from '../content/labels';
+import { CHATS } from '../content/chats';
 import {
     EditorDoc, emptyEvent, emptyCharacter, generateEventId, generateCharacterId,
     docToDataFiles,
@@ -40,6 +43,7 @@ import { CharacterPanel } from './CharacterPanel';
 import { UnlockPanel } from './UnlockPanel';
 import { LocationPanel } from './LocationPanel';
 import { SandboxPanel } from './SandboxPanel';
+import { TidePanel } from './TidePanel';
 import { HistoryPanel } from './HistoryPanel';
 import { MoreMenu } from './MoreMenu';
 import {
@@ -55,7 +59,7 @@ import {
 } from './backupStore';
 import { BackupPanel } from './BackupPanel';
 
-type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'SANDBOX';
+type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'TIDES' | 'SANDBOX';
 
 /** 目录连接状态：unknown=启动检测中 / none=未连接 / connected=可用 / need-auth=已记住但需重新授权 */
 type DirState = 'unknown' | 'none' | 'connected' | 'need-auth';
@@ -68,6 +72,7 @@ const TABS: { id: Tab; label: string }[] = [
     { id: 'CHARACTERS', label: '角色档案' },
     { id: 'LOCATIONS', label: '地图地点' },
     { id: 'UNLOCKS', label: '解锁管理' },
+    { id: 'TIDES', label: '虫潮配置' },
     { id: 'SANDBOX', label: '测试沙盒' },
 ];
 
@@ -79,6 +84,9 @@ const projectDoc = (): EditorDoc => ({
     locations: LOCATIONS,
     calendar: CALENDAR,
     combats: COMBATS,
+    labels: LABELS,
+    chats: CHATS,
+    tides: TIDES,
 });
 
 export const EditorApp: React.FC = () => {
@@ -223,6 +231,29 @@ export const EditorApp: React.FC = () => {
         setTab('EVENTS');
     };
 
+    /** 选项旁「＋新建后续」：一键建一个不自动弹出的后续剧情，自动回填 nextEventId 并跳过去写正文 */
+    const createFollowupEvent = (choiceIndex: number) => {
+        if (!selectedEvent) return;
+        const cid = selectedEvent.characterId ?? CharacterId.NONE;
+        const id = generateEventId(doc.events, cid);
+        const followup: GameEvent = {
+            ...emptyEvent(id, cid, selectedEvent.stage ?? '初识'),
+            title: `${selectedEvent.title} · 续`,
+            trigger: { type: 'NONE' },
+        };
+        const source: GameEvent = {
+            ...selectedEvent,
+            choices: selectedEvent.choices.map((c, i) =>
+                i === choiceIndex ? { ...c, nextEventId: id } : c),
+        };
+        commit({
+            ...doc,
+            events: [...doc.events.map(e => e.id === source.id ? source : e), followup],
+        });
+        setSelectedEventId(id);
+        setTab('EVENTS');
+    };
+
     const deleteEvent = () => {
         if (!selectedEvent) return;
         if (!window.confirm(`确定删除剧情【${selectedEvent.title}】吗？`)) return;
@@ -271,7 +302,7 @@ export const EditorApp: React.FC = () => {
     };
 
     // --- 保存到项目 ---
-    // 落盘的是 content/data/ 下的四个 .json（纯数据）；
+    // 落盘的是 content/data/ 下的 .json（纯数据，文件清单见 backupStore 的 DATA_FILES）；
     // 结构校验规则在 content/validateContent.ts，与游戏启动时跑的是同一套。
 
     /**
@@ -313,6 +344,7 @@ export const EditorApp: React.FC = () => {
         }
 
         // 差量确认：让用户清楚这次覆盖会改掉什么（自动保存时跳过，否则会一直弹窗）
+        const dataFileCount = docToDataFiles(doc).length;
         const baseline = getBaseline()?.doc;
         if (!silent && baseline) {
             const d = diffDocs(baseline, doc);
@@ -324,7 +356,7 @@ export const EditorApp: React.FC = () => {
                     `修改剧情 ${d.changed.length} 条`,
                 ].join('　');
                 if (!window.confirm(
-                    `即将覆盖项目里 content/data/ 下的 4 个 JSON 数据文件：\n\n${detail}\n\n`
+                    `即将覆盖项目里 content/data/ 下的 ${dataFileCount} 个 JSON 数据文件：\n\n${detail}\n\n`
                     + `覆盖前的版本会自动存入「历史」，磁盘上也会留 .bak 备份，随时可回滚。\n\n继续保存吗？`)) return;
             }
         }
@@ -344,7 +376,7 @@ export const EditorApp: React.FC = () => {
             }));
             const dir = await getConnectedDir();
             if (dir) {
-                // 四个文件要么全成，要么全回到原样 —— 不做「写到一半留个跨文件死链」
+                // 所有文件要么全成，要么全回到原样 —— 不做「写到一半留个跨文件死链」
                 const out = await saveDataFilesTransactional(dir, txFiles, silent ? 'auto' : 'manual');
                 if (out.ok === false) {
                     showToast(describeSaveFailure(out), 15000);
@@ -377,7 +409,7 @@ export const EditorApp: React.FC = () => {
                     setBackupWarn(warn);
                     console.warn('[自动保存] 备份未写成：' + (out.backupReason ?? '未知原因'));
                 }
-                showToast(`${warn}✅ 已写入 ${dir.name}/data/ 下的 4 个 JSON 数据文件${silent ? '（自动保存）' : ''}，`
+                showToast(`${warn}✅ 已写入 ${dir.name}/data/ 下的 ${dataFiles.length} 个 JSON 数据文件${silent ? '（自动保存）' : ''}，`
                     + `旧版本已留 3 代 .bak。\n`
                     + 'dev 服务器运行时游戏已自动热更新；双击版请运行「重新打包并试玩.bat」。', 8000);
                 return;
@@ -389,11 +421,11 @@ export const EditorApp: React.FC = () => {
             }
             markSaved();
             if (results.every(r => r === 'direct')) {
-                showToast('✅ 已写入 4 个 JSON 数据文件（events / unlocks / characters / locations）。\n'
+                showToast(`✅ 已写入 ${dataFiles.length} 个 JSON 数据文件（${dataFiles.map(f => f.name.replace('.json', '')).join(' / ')}）。\n`
                     + '请确认它们落在项目的 content/data/ 目录下；双击版请运行「重新打包并试玩.bat」。\n\n'
                     + '提示：点顶栏「连接目录」可以让以后每次保存都不用再选路径，还会自动留 .bak 备份。');
             } else {
-                showToast('已下载 4 个 JSON 数据文件，请将它们放入项目的 content/data/ 目录替换同名文件，然后重新打包。');
+                showToast(`已下载 ${dataFiles.length} 个 JSON 数据文件，请将它们放入项目的 content/data/ 目录替换同名文件，然后重新打包。`);
             }
         } catch (e) {
             if ((e as Error).name === 'AbortError') {
@@ -515,7 +547,7 @@ export const EditorApp: React.FC = () => {
         setHistoryMeta(listHistoryMeta(docRef.current));
         await refreshBackups();
         showToast(`已把磁盘上的 ${entry.name} 恢复为第 ${entry.gen} 代备份。\n`
-            + `编辑器内容已同步。确认无误后点「保存到项目」写回全部 4 个文件，`
+            + `编辑器内容已同步。确认无误后点「保存到项目」写回全部数据文件，`
             + `然后运行「重新打包并试玩.bat」让游戏读到新内容。`);
     };
 
@@ -578,7 +610,7 @@ export const EditorApp: React.FC = () => {
             : '本次会话内保存不用选路径，但没能记住它，下次打开要重新连接。';
         if (!r.hasEvents) {
             showToast(`已连接「${r.name}」，但这个目录里没找到 events.ts。\n`
-                + `如果选错了目录，保存时会在那里新建 4 个文件 —— 建议点「断开」后重选项目的 content 目录。`);
+                + `如果选错了目录，保存时会在那里新建一整套数据文件 —— 建议点「断开」后重选项目的 content 目录。`);
         } else {
             showToast(`已连接 content 目录「${r.name}」。\n${tail}`);
         }
@@ -920,7 +952,9 @@ export const EditorApp: React.FC = () => {
                                 <EventForm event={selectedEvent} allEvents={doc.events}
                                     characters={doc.characters} locations={doc.locations}
                                     combats={doc.combats}
-                                    onChange={updateEvent} onDelete={deleteEvent} onDuplicate={duplicateEvent}
+                                    tides={doc.tides}
+                                    onChange={updateEvent} onCreateFollowup={createFollowupEvent}
+                                    onDelete={deleteEvent} onDuplicate={duplicateEvent}
                                     onPlaytest={handlePlaytest}
                                     repeatPlaytest={repeatPlaytest}
                                     onToggleRepeat={() => setRepeatPlaytest(v => !v)} />
@@ -945,12 +979,17 @@ export const EditorApp: React.FC = () => {
                         calendar={doc.calendar}
                         unlocks={doc.unlocks}
                         clock={{ day: sandbox.day, hour: sandbox.hour, flags: sandbox.flags, completedEventIds: sandbox.completedEventIds }}
-                        onSchedulesChange={schedules => commit({ ...doc, calendar: { ...doc.calendar, schedules } })} />
+                        onSchedulesChange={schedules => commit({ ...doc, calendar: { ...doc.calendar, schedules } })}
+                        onCalendarChange={calendar => commit({ ...doc, calendar })}
+                        labels={doc.labels}
+                        onLabelsChange={labels => commit({ ...doc, labels })}
+                        chats={doc.chats}
+                        onChatsChange={chats => commit({ ...doc, chats })} />
                 )}
 
                 {tab === 'LOCATIONS' && (
                     <LocationPanel locations={doc.locations} characters={doc.characters}
-                        combats={doc.combats} events={doc.events}
+                        combats={doc.combats} tides={doc.tides} events={doc.events}
                         onChange={locations => commit({ ...doc, locations })}
                         onCombatsChange={combats => commit({ ...doc, combats })} />
                 )}
@@ -961,6 +1000,12 @@ export const EditorApp: React.FC = () => {
                         events={doc.events}
                         characters={doc.characters}
                         locations={doc.locations} />
+                )}
+
+                {tab === 'TIDES' && (
+                    <TidePanel tides={doc.tides} characters={doc.characters}
+                        onChange={tides => commit({ ...doc, tides })}
+                        onRosterChange={(characters, tides) => commit({ ...doc, characters, tides })} />
                 )}
 
                 {tab === 'SANDBOX' && (

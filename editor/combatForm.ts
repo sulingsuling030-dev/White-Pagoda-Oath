@@ -26,6 +26,7 @@
 
 import type {
     CombatData, CombatEncounter, CombatRewards, CombatEntry,
+    CombatGlobalConfig, CombatTier,
     GameLocation, GameEvent, LocationId, CharacterId,
 } from '../types.ts';
 import { encountersAtLocation } from '../engine/combatRoll.ts';
@@ -188,6 +189,83 @@ export const removeEncounter = (combats: CombatData, encounterId: string): Comba
     encounters: (combats.encounters ?? []).filter(e => e.id !== encounterId),
 });
 
+// ---------------------------------------------------------------
+// 结算收益（rewards 四结局块的数值字段）
+//
+// 【建模范围】每个结局块只建模 8 个数值字段（7 项增减 + timeCost 耗时）。
+// setFlags（剧情标记）与 nextEventId（后续剧情）暂不建模 —— 编辑器不碰它们，
+// 但 { ...块, [key]: v } 的写法会把它们原样带过去，手改 JSON 配的不会丢。
+//
+// 【输入护栏】与 patchCombatGlobal 同口径：空串 / 非数字 → 原样返回；
+// 合法数字取整并夹到区间。区间是防手滑，不是契约（契约只有「是数字」）。
+// ---------------------------------------------------------------
+
+export interface CombatRewardOutcomeMeta {
+    key: keyof CombatEncounter['rewards'];
+    label: string;
+    hint: string;
+}
+
+export const REWARD_OUTCOMES: readonly CombatRewardOutcomeMeta[] = [
+    { key: 'onWin', label: '胜利（压回冷静档）', hint: '疏导成功的结算' },
+    { key: 'onLoseSanity', label: '失败 · 理智耗尽', hint: '你的理智先归零的结算' },
+    { key: 'onLoseTimeout', label: '失败 · 回合耗尽', hint: '超过回合上限还没压回去的结算' },
+    { key: 'onRetreat', label: '撤退', hint: '主动撤退的结算（本场进度作废，pollutionDelta 不生效）' },
+];
+
+export interface CombatRewardFieldMeta {
+    key: 'pollutionDelta' | 'craving' | 'paranoia' | 'brutality'
+        | 'playerEmpathy' | 'playerShielding' | 'playerMerit' | 'timeCost';
+    label: string;
+    hint: string;
+    min: number;
+    max: number;
+}
+
+export const REWARD_FIELDS: readonly CombatRewardFieldMeta[] = [
+    { key: 'pollutionDelta', label: '他的侵蚀度增减', hint: '叠加在本场战斗的终值上；撤退块填了也不生效', min: -100, max: 100 },
+    { key: 'craving', label: '他的好感', hint: '正数加、负数减', min: -100, max: 100 },
+    { key: 'paranoia', label: '他的固执', hint: '纯剧情分叉用，不进战斗公式', min: -100, max: 100 },
+    { key: 'brutality', label: '他的戾气', hint: '戾气会加敌方伤害', min: -100, max: 100 },
+    { key: 'playerEmpathy', label: '你的疏导力', hint: '疏导力加疏导量', min: -100, max: 100 },
+    { key: 'playerShielding', label: '你的屏障', hint: '屏障提供减伤与防御回复', min: -100, max: 100 },
+    { key: 'playerMerit', label: '你的名望', hint: '名望是长线资源', min: -100, max: 100 },
+    { key: 'timeCost', label: '耗时（小时）', hint: '这场结局消耗几小时', min: 0, max: 24 },
+];
+
+/**
+ * 改某场战斗某个结局块的一个数值字段。raw 是输入框的字符串：
+ * 空串 / 非数字 → 原样返回；合法数字取整并夹到护栏区间。
+ * 结局块不存在时先补一个全 0 的块（容忍手改 JSON 删了某个结局块的数据）。
+ */
+export const patchEncounterReward = (
+    combats: CombatData, encounterId: string,
+    outcome: keyof CombatEncounter['rewards'],
+    field: CombatRewardFieldMeta['key'], raw: string,
+): CombatData => {
+    const meta = REWARD_FIELDS.find(f => f.key === field);
+    if (!meta) return combats;
+    const text = (raw ?? '').trim();
+    if (text === '') return combats;
+    const n = Number(text);
+    if (!Number.isFinite(n)) return combats;
+    const v = Math.min(meta.max, Math.max(meta.min, Math.round(n)));
+    return {
+        ...combats,
+        encounters: (combats.encounters ?? []).map(e => {
+            if (e.id !== encounterId) return e;
+            const prev = (e.rewards?.[outcome] ?? {}) as Record<string, unknown>;
+            return {
+                ...e,
+                rewards: {
+                    ...(e.rewards ?? {}),
+                    [outcome]: { ...prev, [field]: v },
+                } as CombatEncounter['rewards'],
+            };
+        }),
+    };
+};
+
 /** 某地点上的全部遭遇 —— 直接复用 engine 的实现（编辑器不写第二份） */
 export const listEncountersAt = (combats: CombatData, locationId: LocationId): CombatEncounter[] =>
     encountersAtLocation(combats?.encounters ?? [], locationId);
@@ -264,4 +342,91 @@ export const persistentActionDraftOf = (loc: GameLocation, enc: CombatEncounter)
         resultLog: '',
         startCombatId: enc.id,
     };
+};
+
+// ---------------------------------------------------------------
+// 全局系数与档位（combats.json 的 globals / tiers —— 所有战斗共用）
+//
+// 【键清单为什么写死】globals 的 16 个键是「全部必填、无缺省回退」的契约
+// （content/validateContent.ts 的 COMBAT_GLOBAL_KEYS）。键数变化必须四处同批改：
+// 这里 + validateContent + check-content 的 COMBAT_GLOBAL_KEYS_LITERAL
+// + verify-combat 的 G 参数表。
+//
+// 【min/max 是编辑器的输入护栏，不是契约】契约只有「是数字、除 guardReduce
+// 外是整数」；这里的区间是防手滑（把除数填成 0 会除零、把回合上限填成 0
+// 会永远打不赢），不影响校验层判定。
+// ---------------------------------------------------------------
+
+export interface CombatGlobalFieldMeta {
+    key: keyof CombatGlobalConfig;
+    label: string;
+    hint: string;
+    min: number;
+    max: number;
+    /** true = 只允许整数（契约：除 guardReduce 外全部整数） */
+    integer: boolean;
+}
+
+export const COMBAT_GLOBAL_FIELDS: readonly CombatGlobalFieldMeta[] = [
+    { key: 'roundLimit', label: '回合上限', hint: '超过这个回合数还没压回冷静档就判超时', min: 1, max: 50, integer: true },
+    { key: 'successLine', label: '胜利线（侵蚀度）', hint: '把他的侵蚀度压到这个数以下就赢。契约：必须恒等于第一档的上界', min: 0, max: 100, integer: true },
+    { key: 'sootheBase', label: '疏导·基础量', hint: '疏导量 = 基础 + ⌊疏导力/除数⌋ + ⌊好感/除数⌋ − ⌊心防/除数⌋', min: 0, max: 50, integer: true },
+    { key: 'empathyDiv', label: '疏导·疏导力除数', hint: '你的疏导力每满这个数，疏导量 +1', min: 1, max: 100, integer: true },
+    { key: 'cravingDiv', label: '疏导·好感除数', hint: '他的好感每满这个数，疏导量 +1', min: 1, max: 100, integer: true },
+    { key: 'shieldDiv', label: '疏导·心防除数', hint: '他的心防每满这个数，疏导量 −1（是角色心防，不是你的屏障）', min: 1, max: 100, integer: true },
+    { key: 'sootheMin', label: '疏导·下限', hint: '算出来再低也至少疏导这么多', min: 0, max: 20, integer: true },
+    { key: 'pacifyShieldCut', label: '安抚·剥心防', hint: '每次安抚把他的心防削掉这个数', min: 0, max: 100, integer: true },
+    { key: 'pacifyBase', label: '安抚·基础量', hint: '安抚量 = 基础 + ⌊好感/除数⌋', min: 0, max: 50, integer: true },
+    { key: 'pacifyCravingDiv', label: '安抚·好感除数', hint: '他的好感每满这个数，安抚量 +1', min: 1, max: 100, integer: true },
+    { key: 'guardReduce', label: '防御·减伤系数', hint: '防御时受到的伤害乘以这个系数（0.35 = 只受 35%）。唯一允许小数的系数', min: 0, max: 0.95, integer: false },
+    { key: 'guardRecoverBase', label: '防御·理智回复基础', hint: '防御成功挡下伤害时，理智回复 = 基础 + ⌊你的屏障/除数⌋（不超过挡下的伤害）', min: 0, max: 50, integer: true },
+    { key: 'guardRecoverShieldDiv', label: '防御·屏障除数', hint: '你的屏障每满这个数，防御理智回复 +1（是你的屏障，不是他的心防）', min: 1, max: 100, integer: true },
+    { key: 'damageBase', label: '敌方伤害·基础', hint: '敌方伤害 = 基础 + ⌊戾气/除数⌋，再乘（1 − 你的屏障/缩放）', min: 0, max: 50, integer: true },
+    { key: 'brutalityDiv', label: '敌方伤害·戾气除数', hint: '他的戾气每满这个数，伤害 +1', min: 1, max: 100, integer: true },
+    { key: 'shieldingDamageScale', label: '减伤·屏障缩放', hint: '你的屏障除以这个数就是减伤比例（屏障 100、缩放 200 = 减伤 50%）', min: 1, max: 1000, integer: true },
+];
+
+/**
+ * 改一个全局系数。raw 是输入框的字符串：
+ * 空串 / 非数字 → 原样返回（不把输入框的半成品变成数据）；
+ * 合法数字 → 按 meta 取整并夹到护栏区间。
+ */
+export const patchCombatGlobal = (
+    combats: CombatData, key: keyof CombatGlobalConfig, raw: string,
+): CombatData => {
+    const meta = COMBAT_GLOBAL_FIELDS.find(f => f.key === key);
+    const text = (raw ?? '').trim();
+    if (text === '') return combats;
+    const n = Number(text);
+    if (!Number.isFinite(n)) return combats;
+    let v = meta?.integer === false ? n : Math.round(n);
+    if (meta) v = Math.min(meta.max, Math.max(meta.min, v));
+    return { ...combats, globals: { ...(combats.globals ?? {}), [key]: v } as CombatGlobalConfig };
+};
+
+/** 改某一档的若干字段（maxPollution / regen / label） */
+export const patchCombatTier = (
+    combats: CombatData, index: number, p: Partial<CombatTier>,
+): CombatData => ({
+    ...combats,
+    tiers: (combats.tiers ?? []).map((t, i) => (i === index ? { ...t, ...p } : t)),
+});
+
+/**
+ * 档位问题的派生提示（不写回数据，只在界面上亮出来）。
+ * 与 validateContent 的 tiers 规则同口径：长度 = 4、maxPollution 严格递增、
+ * 末档上界 = 100。这里只做「看得见」，拦截交给保存前的 validateContentDoc。
+ */
+export const tierProblemsOf = (tiers: readonly CombatTier[]): string[] => {
+    const out: string[] = [];
+    if (tiers.length !== 4) out.push(`档位必须是 4 档（现在是 ${tiers.length} 档）—— 长度变了所有已配数值都会漂移`);
+    for (let i = 1; i < tiers.length; i++) {
+        if (!(tiers[i].maxPollution > tiers[i - 1].maxPollution)) {
+            out.push(`第 ${i + 1} 档的上界（${tiers[i].maxPollution}）必须大于第 ${i} 档（${tiers[i - 1].maxPollution}）`);
+        }
+    }
+    if (tiers.length > 0 && tiers[tiers.length - 1].maxPollution !== 100) {
+        out.push(`最后一档的上界必须是 100（现在是 ${tiers[tiers.length - 1].maxPollution}）`);
+    }
+    return out;
 };

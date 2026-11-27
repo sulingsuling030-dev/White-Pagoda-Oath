@@ -1,76 +1,49 @@
 {
   "version": 1,
-
   "globals": {
     "roundLimit": 12,
     "successLine": 40,
-
     "sootheBase": 2,
     "empathyDiv": 25,
     "cravingDiv": 15,
     "shieldDiv": 20,
     "sootheMin": 1,
-
     "pacifyShieldCut": 25,
     "pacifyBase": 1,
     "pacifyCravingDiv": 30,
-
     "guardReduce": 0.35,
     "guardRecoverBase": 2,
     "guardRecoverShieldDiv": 25,
-
     "damageBase": 8,
     "brutalityDiv": 10,
     "shieldingDamageScale": 200
   },
-
   "tiers": [
-    { "maxPollution": 40, "regen": 0, "label": "冷静" },
-    { "maxPollution": 60, "regen": 1, "label": "躁动" },
-    { "maxPollution": 80, "regen": 2, "label": "狂化" },
-    { "maxPollution": 100, "regen": 3, "label": "暴走" }
+    {
+      "maxPollution": 40,
+      "regen": 0,
+      "label": "冷静"
+    },
+    {
+      "maxPollution": 60,
+      "regen": 1,
+      "label": "躁动"
+    },
+    {
+      "maxPollution": 80,
+      "regen": 2,
+      "label": "狂化"
+    },
+    {
+      "maxPollution": 100,
+      "regen": 3,
+      "label": "暴走"
+    }
   ],
-
   "encounters": [
     {
-      "id": "combat_alex_01",
-      "title": "失控边缘：亚历克斯",
-      "characterId": "ALEX",
-      "startNarrative": "训练场的金属撞击声停了。他背对着你站着，肩膀在抖。精神域像一层烧红的铁皮，把整个房间烤得扭曲。你把手贴上他的后背——然后你就已经在他里面了。",
-      "entry": {
-        "locationId": "TRAINING_GROUND",
-        "chance": 0.5,
-        "minPollution": 55,
-        "minSanity": 35
-      },
-      "rewards": {
-        "onWin": {
-          "pollutionDelta": 0, "craving": 3, "paranoia": 0, "brutality": -2,
-          "playerEmpathy": 2, "playerShielding": 1, "playerMerit": 1,
-          "setFlags": { "combat_won_alex_01": true },
-          "nextEventId": null, "timeCost": 2
-        },
-        "onLoseSanity": {
-          "pollutionDelta": 8, "craving": 0, "paranoia": 2, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 2
-        },
-        "onLoseTimeout": {
-          "pollutionDelta": 4, "craving": 0, "paranoia": 0, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 2
-        },
-        "onRetreat": {
-          "pollutionDelta": 0, "craving": 0, "paranoia": 0, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 1
-        }
-      }
-    },
-
-    {
       "id": "combat_samuel_01",
-      "title": "秩序的裂缝：塞缪尔",
+      "title": "秩序的裂缝",
       "characterId": "SAMUEL",
       "startNarrative": "中央指挥部的全息数据流停在同一帧。他的心防厚得连空气都在响——完美的、无懈可击的、把你隔绝在外的墙。墙后面有人在发抖，那才是你要找的人。",
       "entry": {
@@ -80,29 +53,57 @@
       },
       "rewards": {
         "onWin": {
-          "pollutionDelta": 0, "craving": 3, "paranoia": 0, "brutality": -2,
-          "playerEmpathy": 2, "playerShielding": 1, "playerMerit": 1,
-          "setFlags": { "combat_won_samuel_01": true },
-          "nextEventId": null, "timeCost": 2
+          "pollutionDelta": 0,
+          "craving": 3,
+          "paranoia": 0,
+          "brutality": -2,
+          "playerEmpathy": 2,
+          "playerShielding": 1,
+          "playerMerit": 1,
+          "setFlags": {
+            "combat_won_samuel_01": true
+          },
+          "nextEventId": null,
+          "timeCost": 2
         },
         "onLoseSanity": {
-          "pollutionDelta": 8, "craving": 0, "paranoia": 2, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 2
+          "pollutionDelta": 8,
+          "craving": 0,
+          "paranoia": 2,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
         },
         "onLoseTimeout": {
-          "pollutionDelta": 4, "craving": 0, "paranoia": 0, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 2
+          "pollutionDelta": 4,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
         },
         "onRetreat": {
-          "pollutionDelta": 0, "craving": 0, "paranoia": 0, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 1
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
         }
       }
     },
-
     {
       "id": "combat_zero_01",
       "title": "暗域深处的眼睛：Z",
@@ -115,25 +116,238 @@
       },
       "rewards": {
         "onWin": {
-          "pollutionDelta": 0, "craving": 3, "paranoia": 0, "brutality": -2,
-          "playerEmpathy": 2, "playerShielding": 1, "playerMerit": 1,
-          "setFlags": { "combat_won_zero_01": true },
-          "nextEventId": null, "timeCost": 2
+          "pollutionDelta": 0,
+          "craving": 3,
+          "paranoia": 0,
+          "brutality": -2,
+          "playerEmpathy": 2,
+          "playerShielding": 1,
+          "playerMerit": 1,
+          "setFlags": {
+            "combat_won_zero_01": true
+          },
+          "nextEventId": null,
+          "timeCost": 2
         },
         "onLoseSanity": {
-          "pollutionDelta": 8, "craving": 0, "paranoia": 2, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 2
+          "pollutionDelta": 8,
+          "craving": 0,
+          "paranoia": 2,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
         },
         "onLoseTimeout": {
-          "pollutionDelta": 4, "craving": 0, "paranoia": 0, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 2
+          "pollutionDelta": 4,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
         },
         "onRetreat": {
-          "pollutionDelta": 0, "craving": 0, "paranoia": 0, "brutality": 0,
-          "playerEmpathy": 0, "playerShielding": 0, "playerMerit": 0,
-          "setFlags": {}, "nextEventId": null, "timeCost": 1
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
+        }
+      }
+    },
+    {
+      "id": "combat_alex_new",
+      "title": "训练",
+      "characterId": "ALEX",
+      "startNarrative": "",
+      "entry": {
+        "locationId": "TRAINING_GROUND",
+        "minPollution": 55,
+        "minSanity": 50
+      },
+      "rewards": {
+        "onWin": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseSanity": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onRetreat": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
+        }
+      }
+    },
+    {
+      "id": "combat_alex_new_2",
+      "title": "卡斯帕训练场1战斗",
+      "characterId": "SAMUEL",
+      "startNarrative": "你强行进入了卡斯帕的精神海。",
+      "entry": {
+        "locationId": "TRAINING_GROUND",
+        "minPollution": 70,
+        "minSanity": 35
+      },
+      "rewards": {
+        "onWin": {
+          "pollutionDelta": -15,
+          "craving": 2,
+          "paranoia": 1,
+          "brutality": -5,
+          "playerEmpathy": 5,
+          "playerShielding": 3,
+          "playerMerit": 3,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseSanity": {
+          "pollutionDelta": 10,
+          "craving": -5,
+          "paranoia": 5,
+          "brutality": 2,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": -3,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "pollutionDelta": 5,
+          "craving": -3,
+          "paranoia": 4,
+          "brutality": -2,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": -3,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onRetreat": {
+          "pollutionDelta": 0,
+          "craving": -1,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": -1,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
+        }
+      }
+    },
+    {
+      "id": "combat_alex_new_3",
+      "title": "新战斗",
+      "characterId": "ZERO",
+      "startNarrative": "",
+      "entry": {
+        "locationId": "ILLEGAL_CLINIC",
+        "chance": 0.25,
+        "minPollution": 55,
+        "minSanity": 35
+      },
+      "rewards": {
+        "onWin": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseSanity": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onLoseTimeout": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 2
+        },
+        "onRetreat": {
+          "pollutionDelta": 0,
+          "craving": 0,
+          "paranoia": 0,
+          "brutality": 0,
+          "playerEmpathy": 0,
+          "playerShielding": 0,
+          "playerMerit": 0,
+          "setFlags": {},
+          "nextEventId": null,
+          "timeCost": 1
         }
       }
     }

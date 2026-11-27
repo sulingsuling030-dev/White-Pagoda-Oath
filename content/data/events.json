@@ -58,149 +58,39 @@
             "value": 3
           }
         ],
-        "resultText": "你保持着距离。他垂下眼帘，似乎有些失落。【偏执 +3】"
+        "resultText": "你保持着距离。他垂下眼帘，似乎有些失落。【固执 +3】"
       }
     ],
     "conditions": {},
-    "once": false,
-    "stage": "初识"
-  },
-  {
-    "id": "MEET_ALEX",
-    "title": "铁锈与火星",
-    "characterId": "ALEX",
-    "trigger": {
-      "type": "ACTION",
-      "actionId": "chat_alex"
-    },
-    "narrative": "训练场的角落里，亚历克斯正把一具训练假人拆成一地零件。金属碰撞声在空旷的场地里回荡，Fenrir 蹲在他脚边，灰色的眼睛警惕地盯着你。\n\n“看够了没有？”他头也不回，声音沙哑，“新来的首席向导，跑这儿来是视察工作，还是来闻我的侵蚀度？”\n\n他终于转过身。汗水顺着他的下颌线滑落，眼神里是毫不掩饰的烦躁——但那烦躁底下，似乎藏着一点别的东西。",
-    "choices": [
-      {
-        "text": "“我只是想认识你。”",
-        "effectDescription": "坦率的善意。",
-        "effects": [
-          {
-            "target": "ALEX",
-            "stat": "craving",
-            "value": 8
-          },
-          {
-            "target": "ALEX",
-            "stat": "brutality",
-            "value": -5
-          }
-        ],
-        "resultText": "他愣了一下，嗤笑一声。“……认识我？行啊，那你可别后悔。”【好感 +8 / 戾气 -5】"
-      },
-      {
-        "text": "“你的侵蚀度有点高，需要疏导吗？”",
-        "effectDescription": "职业口吻，公事公办。",
-        "effects": [
-          {
-            "target": "ALEX",
-            "stat": "paranoia",
-            "value": 5
-          },
-          {
-            "target": "PLAYER",
-            "stat": "merit",
-            "value": 3
-          }
-        ],
-        "resultText": "“不用。”他转过身去，但没再赶你走。【偏执 +5 / 名望 +3】"
-      },
-      {
-        "text": "(站在原地，等他自己开口)",
-        "effectDescription": "沉默有时更有力量。",
-        "effects": [
-          {
-            "target": "ALEX",
-            "stat": "craving",
-            "value": 5
-          }
-        ],
-        "resultText": "沉默持续了很久。最后他烦躁地抓了把头发：“……随便你待多久。别碍事就行。”【好感 +5】"
-      },
-      {
-        "text": "加大训练强度",
-        "effectDescription": "把对抗强度往上推一档 —— 他的侵蚀度会涨，你的体力会掉。【侵蚀 +18 / 体力 -15】",
-        "effects": [
-          {
-            "target": "ALEX",
-            "stat": "pollution",
-            "value": 18
-          },
-          {
-            "target": "PLAYER",
-            "stat": "stamina",
-            "value": -15
-          }
-        ],
-        "resultText": "你把训练场的强度往上推了一档。两个小时之后他坐在地上喘气，眼里的红潮比进场时更浓了——你把向导素压到最低，任由那些东西翻上来。\n\n“……还行。”他抹了把脸，“至少不像他们那样嫌我脏。”【侵蚀 +18 / 体力 -15】\n\n（示例内容：这是目前唯一能让侵蚀度上涨的途径。可在编辑器「剧情事件 → MEET_ALEX」里改或删。）"
-      }
-    ],
-    "once": false,
+    "once": true,
     "stage": "初识"
   },
   {
     "id": "MEET_SAMUEL",
-    "title": "冰冷的触碰",
+    "title": "卡斯帕初遇",
     "characterId": "SAMUEL",
     "trigger": {
-      "type": "ACTION",
-      "actionId": "seek_resonance"
+      "type": "ENTER",
+      "locationId": "CENTRAL_COMMAND"
     },
-    "narrative": "你缓缓释放出自己的精神触梢，像雾气般在共鸣连廊的人群中弥漫开来，试探着寻找一丝回应。\n\n突然，你的精神力仿佛撞上了一堵无形的冰墙——冷静、光滑、且坚不可摧。一股强大的、带着审视意味的精神压力反向袭来，精准地锁定了你的位置。你看到不远处的塞缪尔指挥官缓缓回过头，他那双冰蓝色的眼睛毫无波澜地看着你。\n\n“有趣的尝试，”他的声音通过精神链接直接在你脑海中响起，清晰而冷漠，“疏导力不错，但控制力像个刚学步的孩童。告诉我，你这番不合规矩的试探，是想做什么？”",
+    "narrative": "前往中央指挥部报道的路上，白塔中央廊道的合金墙面泛着冷白的光，空气里浮着淡得发涩的消毒水味，四下静得只剩你自己的靴底蹭过地面纹路的轻响。\n\n一列沉稳的脚步声忽然从拐角传过来，步调齐整，带着肃杀感扑面而来。走在队伍最前的是卡斯帕・温特沃斯，一身作战常服熨得棱角分明，风纪扣扣到喉结，银灰色的首席星徽在灯下划出一点冷锐的光。他身形挺拔，侧脸线条冷硬，视线原本平直地落向前方，直到走近，才不紧不慢地落到你身上。\n\n你知道他 ，这张脸在向导和指挥官必修的手册里出现过无数次。\n\n卡斯帕・温特沃斯，白塔首席作战哨兵，军功世家温特沃斯的第三代嫡系。十七次高危虫潮清缴任务全胜，作战档案是军校必修范本，名字刻在荣誉墙最顶端。\n\n迎面走来的人冰灰色的眼瞳扫过你肩上的指挥官衔，他向你微微点头致意 —— 是同僚间最标准的致意，分寸卡得刚刚好，多一分敬意都没有。\n\n他脚步没停，带着小队径直擦过你身侧。风里掠过来一丝极淡的冷雪气，混着点若有若无的硝烟味，是常年在前线清缴虫潮才会沾染上的气息。\n\n卡斯帕 对你【好感-2】",
     "choices": [
       {
-        "text": "“非常抱歉，指挥官。”",
-        "effectDescription": "立刻道歉，表示尊敬。",
+        "text": "你感受到对方似乎对你并没有什么好感。",
         "effects": [
           {
             "target": "SAMUEL",
             "stat": "craving",
-            "value": 5
-          },
-          {
-            "target": "PLAYER",
-            "stat": "merit",
-            "value": 2
+            "value": -2
           }
         ],
-        "resultText": "他微微颔首，收敛了精神压力。【好感 +5 / 名望 +2】"
-      },
-      {
-        "text": "“我只是想看看谁在这里。”",
-        "effectDescription": "坦率地说明意图。",
-        "effects": [
-          {
-            "target": "SAMUEL",
-            "stat": "craving",
-            "value": 8
-          },
-          {
-            "target": "SAMUEL",
-            "stat": "craving",
-            "value": 3
-          }
-        ],
-        "resultText": "他眼中闪过一丝意外。“……坦率。这在白塔是稀缺品质。”【好感 +11】"
-      },
-      {
-        "text": "(收回精神触梢，保持沉默)",
-        "effectDescription": "不作回应，避免冲突。",
-        "effects": [
-          {
-            "target": "SAMUEL",
-            "stat": "paranoia",
-            "value": 3
-          }
-        ],
-        "resultText": "沉默在你们之间蔓延。他转过身去，但你能感觉到那道审视的目光并未真正离开。【偏执 +3】"
+        "resultText": "\n【卡斯帕 角色档案解锁】"
       }
     ],
     "stage": "初识",
-    "conditions": {}
+    "conditions": {
+      "locationId": "CENTRAL_COMMAND"
+    }
   },
   {
     "id": "MEET_ZERO",
@@ -227,7 +117,7 @@
             "value": 5
           }
         ],
-        "resultText": "阴影中的存在沉默了片刻。“……直接。我喜欢直接的人。”【偏执 -5 / 好感 +5】"
+        "resultText": "阴影中的存在沉默了片刻。“……直接。我喜欢直接的人。”【固执 -5 / 好感 +5】"
       },
       {
         "text": "“我只是想知道这里有什么。”",
@@ -270,9 +160,12 @@
           "comparison": "gte",
           "value": 50
         }
+      ],
+      "eventsCompleted": [
+        "MEET_JULIAN"
       ]
     },
-    "narrative": "你的终端震动了一下。是尤利安的加密通讯：\n\n“今晚的温室……只有我一个人。那些植物最近长得很好，尤其是你上次说好看的那株薄荷——它一直在等你。”\n\n信息末尾附着一张照片：藤蔓鹿温顺地卧在花丛中，而镜头的边缘，隐约可见他握着终端的、骨节分明的手指。",
+    "narrative": "你的终端震动了一下。是尤利安的加密通讯：\n\n“温室那些植物最近长得很好，尤其是你上次说好看的那株薄荷——它一直在等你。”\n\n信息末尾附着一张照片：藤蔓鹿温顺地卧在花丛中，而镜头的边缘，隐约可见他握着终端骨节分明的手指。",
     "choices": [
       {
         "text": "“我今晚过去。”",
@@ -281,178 +174,16 @@
           {
             "target": "JULIAN",
             "stat": "craving",
-            "value": 10
-          },
-          {
-            "target": "JULIAN",
-            "stat": "craving",
             "value": 8
-          },
-          {
-            "target": "JULIAN",
-            "stat": "craving",
-            "value": 5
           }
         ],
         "setFlags": {
           "julian_date_unlocked": true
         },
         "resultText": "终端几乎是立刻显示“已读”。【好感 +23】"
-      },
-      {
-        "text": "“最近太忙了，改天吧。”",
-        "effectDescription": "婉拒，保持距离。",
-        "effects": [
-          {
-            "target": "JULIAN",
-            "stat": "paranoia",
-            "value": 8
-          },
-          {
-            "target": "JULIAN",
-            "stat": "craving",
-            "value": -10
-          }
-        ],
-        "resultText": "“……好的，没关系。”那株薄荷的照片在他手里被攥出了褶皱。【偏执 +8 / 好感 -10】",
-        "nextEventId": "JULIAN_01"
       }
     ],
-    "stage": "羁绊"
-  },
-  {
-    "id": "ALEX_POLLUTION_80",
-    "title": "失控边缘",
-    "characterId": "ALEX",
-    "trigger": {
-      "type": "THRESHOLD"
-    },
-    "conditions": {
-      "stats": [
-        {
-          "target": "ALEX",
-          "stat": "pollution",
-          "comparison": "gte",
-          "value": 80
-        }
-      ]
-    },
-    "narrative": "刺耳的警报响彻训练场。亚历克斯的量子兽 Fenrir 双目赤红，灰色的毛发根根倒竖，训练假人被撕成了碎片。\n\n而他本人半跪在场中央，双手抱头，指缝间渗出鲜血——精神侵蚀已经超过了临界值，狂化就在眼前。\n\n周围的哨兵都在后退。作为向导，你是少数能靠近他的人。",
-    "choices": [
-      {
-        "text": "冲上去进行紧急疏导",
-        "effectDescription": "消耗大量体力（-30），把侵蚀一次性压掉 -40。⚠ 这个危机只出现一次：压到 40 之后，只剩训练场的「替他压一压侵蚀」能继续降（每次 -10）。",
-        "effects": [
-          {
-            "target": "PLAYER",
-            "stat": "stamina",
-            "value": -30
-          },
-          {
-            "target": "ALEX",
-            "stat": "pollution",
-            "value": -40
-          },
-          {
-            "target": "ALEX",
-            "stat": "craving",
-            "value": 10
-          },
-          {
-            "target": "ALEX",
-            "stat": "craving",
-            "value": 10
-          }
-        ],
-        "resultText": "你的精神触梢刺入狂暴的精神漩涡。他抓住你的手腕，力气大得生疼——但眼神逐渐清明。【侵蚀 -40 / 好感 +20 / 体力 -30】"
-      },
-      {
-        "text": "呼叫医疗中心处理",
-        "effectDescription": "按规章办事，安全但疏远。",
-        "effects": [
-          {
-            "target": "PLAYER",
-            "stat": "merit",
-            "value": 5
-          },
-          {
-            "target": "ALEX",
-            "stat": "pollution",
-            "value": -20
-          },
-          {
-            "target": "ALEX",
-            "stat": "craving",
-            "value": -10
-          }
-        ],
-        "resultText": "医疗队给他注射了三倍剂量的抑制剂。他被拖走时看了你一眼，那眼神说不上是恨还是别的什么。【侵蚀 -20 / 好感 -10 / 名望 +5】"
-      },
-      {
-        "text": "把手贴上去，进入他的精神域",
-        "effectDescription": "展开精神域疏导战（一次性入口）。⚠ 侵蚀 80 开打是必败局；打输侵蚀还会再涨，之后只能靠「替他压一压侵蚀」一步步压回可赢区间（67 以下）。",
-        "effects": [],
-        "startCombatId": "combat_alex_01",
-        "resultText": "你闭上眼，把手按在他滚烫的后颈上。世界塌缩成一片烧红的铁皮——你已经在他里面了。"
-      }
-    ],
-    "stage": "羁绊"
-  },
-  {
-    "id": "SAMUEL_COMPAT_30",
-    "title": "冰层裂隙",
-    "characterId": "SAMUEL",
-    "trigger": {
-      "type": "THRESHOLD"
-    },
-    "conditions": {
-      "stats": [
-        {
-          "target": "SAMUEL",
-          "stat": "craving",
-          "comparison": "gte",
-          "value": 30
-        }
-      ]
-    },
-    "narrative": "深夜的中央指挥部只剩你们两个人。塞缪尔站在全息屏前，忽然开口，声音比平时低了几分：\n\n“我的屏障，检测到一个长期共振源。”他转过身，冰蓝色的眼睛直直看向你，“匹配数据显示……是你。你什么时候开始的？”\n\n那堵完美无瑕的冰墙上，出现了一道几乎不可见的裂痕。",
-    "choices": [
-      {
-        "text": "“从第一次见面开始。”",
-        "effectDescription": "坦诚相待。",
-        "effects": [
-          {
-            "target": "SAMUEL",
-            "stat": "craving",
-            "value": 10
-          },
-          {
-            "target": "SAMUEL",
-            "stat": "craving",
-            "value": 10
-          }
-        ],
-        "resultText": "他沉默了很久。“……我知道了。”转身时，你似乎看到他的耳尖红了。【好感 +20】"
-      },
-      {
-        "text": "“这只是工作层面的好感。”",
-        "effectDescription": "官方口径，退回安全距离。",
-        "effects": [
-          {
-            "target": "SAMUEL",
-            "stat": "shielding",
-            "value": 5
-          },
-          {
-            "target": "SAMUEL",
-            "stat": "craving",
-            "value": 3
-          }
-        ],
-        "resultText": "“很好。”他恢复了平日的声调，但屏障的裂痕并没有合上。【屏障 +5 / 好感 +3】"
-      }
-    ],
-    "stage": "羁绊"
+    "stage": "初识"
   },
   {
     "id": "ZERO_RESONANCE_70",
@@ -508,7 +239,7 @@
             "value": 5
           }
         ],
-        "resultText": "乌鸦抖了抖羽毛，从你的图景中消失了。但你注意到，它没有走远。【偏执 +5】"
+        "resultText": "乌鸦抖了抖羽毛，从你的图景中消失了。但你注意到，它没有走远。【固执 +5】"
       }
     ],
     "stage": "羁绊"
@@ -577,10 +308,10 @@
     "stage": "试探"
   },
   {
-    "id": "JULIAN_01",
+    "id": "NEW_CHAR_1_01",
     "title": "新剧情事件",
-    "characterId": "JULIAN",
-    "narrative": "测试",
+    "characterId": "NEW_CHAR_1",
+    "narrative": "欢迎你，指挥官！\n\n请到白塔中央指挥部报道。",
     "choices": [
       {
         "text": "继续",
@@ -594,7 +325,127 @@
     "once": true,
     "stage": "初识",
     "conditions": {
-      "locationId": "CORRIDOR"
+      "stats": [
+        {
+          "target": "PLAYER",
+          "stat": "stamina",
+          "comparison": "gte",
+          "value": 1
+        }
+      ]
     }
+  },
+  {
+    "id": "SAMUEL_01",
+    "title": "训练场",
+    "characterId": "SAMUEL",
+    "narrative": "模拟训练场的合金门滑开时，裹挟着硝烟与臭氧味的气浪迎面扑来。全息投影的虫潮在训练区里嘶吼冲撞，能量枪的破空声接连响起，每一发都精准命中靶心 —— 站在队伍最前方的卡斯帕站姿稳如磐石，冰灰色的眼瞳里映着猩红色的虫影，连呼吸频率都没因高强度作战乱过半分。\n\n训练结束的提示音响起，全息影像骤然消散。他收枪转身，额角没有一丝汗意，只有作战服肩线处沾了点模拟虫液的荧光绿，下一秒就被他用手套利落地拭去。队员们的状态却差得多，有人扶着墙压低呼吸，耳后神经接口泛着不正常的潮红 —— 这是精神阈值逼近过载的征兆。\n\n你走上前，提出训练强度超出常规阈值，应当下调节奏、穿插精神安抚。\n\n卡斯帕闻言，目光平落在你身上，语调没有一丝波澜：“根据作战部训练 SOP 第 17 条，首席作战小队的训练阈值可上浮 40%。” 他顿了顿，目光扫过你胸前还没录入作战系统的新指挥官胸牌，补充道：“指挥官若没读过前线作战手册，我可以让副官发一份电子版给您。”\n\n\n队员们都沉默着，没人说话。整个训练场的空气都像被他的精神屏障压得沉了几分。",
+    "choices": [
+      {
+        "text": "不当众争执，等训练散场后单独约",
+        "effects": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": -3
+          }
+        ],
+        "resultText": ""
+      },
+      {
+        "text": "搬出指挥官权限，强制要求暂停训练",
+        "effects": []
+      },
+      {
+        "text": "进入精神疏导战",
+        "effects": [],
+        "startCombatId": "combat_alex_new_2",
+        "nextEventId": "SAMUEL_02"
+      }
+    ],
+    "trigger": {
+      "type": "ENTER",
+      "locationId": "TRAINING_GROUND"
+    },
+    "once": true,
+    "stage": "初识",
+    "conditions": {
+      "eventsCompleted": [
+        "MEET_SAMUEL"
+      ],
+      "stats": [
+        {
+          "target": "SAMUEL",
+          "stat": "pollution",
+          "comparison": "gte",
+          "value": 80
+        }
+      ]
+    }
+  },
+  {
+    "id": "SAMUEL_02",
+    "title": "训练场选3",
+    "characterId": "SAMUEL",
+    "narrative": "卡斯帕投来嘲弄的眼神",
+    "choices": [
+      {
+        "text": "继续",
+        "effects": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": -1
+          },
+          {
+            "target": "SAMUEL",
+            "stat": "craving",
+            "value": -1
+          }
+        ],
+        "resultText": ""
+      }
+    ],
+    "trigger": {
+      "type": "NONE"
+    },
+    "once": true,
+    "stage": "初识",
+    "conditions": {
+      "eventsCompleted": [
+        "SAMUEL_01"
+      ],
+      "stats": [
+        {
+          "target": "SAMUEL",
+          "stat": "pollution",
+          "comparison": "gte",
+          "value": 80
+        }
+      ]
+    }
+  },
+  {
+    "id": "TIDE_MAIN_MONTH1",
+    "title": "月末大潮 · 初一",
+    "characterId": "NONE",
+    "trigger": {
+      "type": "THRESHOLD"
+    },
+    "conditions": {
+      "minDay": 30
+    },
+    "narrative": "第三十个夜晚，潮声压过了塔里的所有交谈。值勤终端闪着红光——本月大潮已抵达外墙，防线正在等一个指挥官。\n\n今晚没有教学，只有守塔。",
+    "choices": [
+      {
+        "text": "集结哨兵，登塔迎潮",
+        "effectDescription": "进入月末主线虫潮战。",
+        "effects": [],
+        "startTideId": "tide_main_month1",
+        "resultText": "你按下总攻授权。塔顶的警报由蓝转红。"
+      }
+    ],
+    "once": true,
+    "stage": "试探"
   }
 ]

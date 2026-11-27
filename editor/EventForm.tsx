@@ -8,7 +8,7 @@
 import React from 'react';
 import {
     GameEvent, EventChoice, StatChange, Character, GameLocation,
-    CharacterId, LocationId, StoryStage, CombatData,
+    CharacterId, LocationId, StoryStage, CombatData, TideData,
 } from '../types';
 import {
     characterListOf, locationListOf, actionListOf, PLAYER_STATS, CHAR_STATS,
@@ -23,7 +23,11 @@ interface Props {
     locations: GameLocation[];
     /** 战斗数据（第 6 个文件）—— 一次性入口的写入点，列出所有 encounter 供挂载 */
     combats: CombatData;
+    /** 虫潮数据（第 9 个文件）—— 一次性虫潮入口的写入点，列出所有 tide 供挂载 */
+    tides: TideData;
     onChange: (ev: GameEvent) => void;
+    /** 选项旁「＋新建后续」：一键建后续剧情并回填该选项的 nextEventId */
+    onCreateFollowup: (choiceIndex: number) => void;
     onDelete: () => void;
     onDuplicate: () => void;
     onPlaytest: () => void;
@@ -42,10 +46,11 @@ const TRIGGER_TYPES = [
     { value: 'ACTION', label: '行动触发 — 玩家执行某个地点行动时弹出' },
     { value: 'THRESHOLD', label: '阈值触发 — 数值/条件达成时自动弹出（核心循环）' },
     { value: 'ENTER', label: '进入触发 — 玩家进入某个地点时弹出' },
+    { value: 'NONE', label: '仅由剧情链触发 — 不自动弹出（选项的后续剧情用这个）' },
 ] as const;
 
 export const EventForm: React.FC<Props> = ({
-    event, allEvents, characters, locations, combats, onChange, onDelete, onDuplicate,
+    event, allEvents, characters, locations, combats, tides, onChange, onCreateFollowup, onDelete, onDuplicate,
     onPlaytest, repeatPlaytest, onToggleRepeat,
 }) => {
     const patch = (p: Partial<GameEvent>) => onChange({ ...event, ...p });
@@ -160,6 +165,7 @@ export const EventForm: React.FC<Props> = ({
                         const t = e.target.value;
                         if (t === 'ACTION') patch({ trigger: { type: 'ACTION', actionId: actList[0]?.id ?? '' } });
                         else if (t === 'ENTER') patch({ trigger: { type: 'ENTER', locationId: locList[0]?.id as LocationId } });
+                        else if (t === 'NONE') patch({ trigger: { type: 'NONE' } });
                         else patch({ trigger: { type: 'THRESHOLD' } });
                     }}>
                     {TRIGGER_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -189,6 +195,12 @@ export const EventForm: React.FC<Props> = ({
                     <p className="text-xs text-slate-400">
                         阈值事件不需要绑定动作：下方「前置条件」满足时自动弹出。请至少配置一条前置条件，
                         否则它会立刻触发。
+                    </p>
+                )}
+                {event.trigger.type === 'NONE' && (
+                    <p className="text-xs text-slate-400">
+                        这条剧情不会自动弹出，只会在某个选项的「连锁触发下一剧情」或战斗收尾指向它时接着演，
+                        因此不需要配前置条件。适合当作上一段剧情的续场。
                     </p>
                 )}
             </div>
@@ -228,7 +240,9 @@ export const EventForm: React.FC<Props> = ({
                         otherEvents={otherEvents}
                         characters={charList}
                         combats={combats}
+                        tides={tides}
                         onChange={p => patchChoice(i, p)}
+                        onCreateFollowup={() => onCreateFollowup(i)}
                         onRemove={() => patch({ choices: event.choices.filter((_, idx) => idx !== i) })} />
                 ))}
             </div>
@@ -247,12 +261,15 @@ interface ChoiceEditorProps {
     characters: { id: CharacterId; name: string }[];
     /** 战斗数据：一次性入口（选项挂了战斗 = 一次性）的选择来源 */
     combats: CombatData;
+    /** 虫潮数据：一次性虫潮入口（选项挂了 startTideId = 一次性虫潮） */
+    tides: TideData;
     onChange: (p: Partial<EventChoice>) => void;
+    onCreateFollowup: () => void;
     onRemove: () => void;
 }
 
 const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
-    index, choice, otherEvents, characters, combats, onChange, onRemove,
+    index, choice, otherEvents, characters, combats, tides, onChange, onCreateFollowup, onRemove,
 }) => {
     const effects = choice.effects ?? [];
     const flagEntries: [string, boolean][] = Object.entries(choice.setFlags ?? {});
@@ -339,9 +356,15 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
             </div>
 
             {/* 结果文本 + 连锁事件 */}
-            <textarea className={`${inputClass} text-xs`} rows={2} value={choice.resultText ?? ''}
-                placeholder="选择后写入游戏日志的文本（可选）"
-                onChange={e => onChange({ resultText: e.target.value || undefined })} />
+            <div className="space-y-1">
+                <div className="text-xs font-bold text-slate-500">选完后写进日志的文字（可选）</div>
+                <textarea className={`${inputClass} text-xs`} rows={3} value={choice.resultText ?? ''}
+                    placeholder="例：他垂下眼帘，似乎有些失落。【固执 +3】"
+                    onChange={e => onChange({ resultText: e.target.value || undefined })} />
+                <div className="text-[11px] text-slate-400">
+                    日志会自动带上「你选择了：选项文本」前缀，这里只写后半段；留空则日志只显示选项文本。
+                </div>
+            </div>
             <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500 shrink-0">连锁触发下一剧情：</span>
                 <select className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"
@@ -352,6 +375,8 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
                         <option key={ev.id} value={ev.id}>{ev.title} · {ev.id}</option>
                     ))}
                 </select>
+                <button className={addBtnClass + ' shrink-0'} onClick={onCreateFollowup}
+                    title="一键新建后续剧情并自动连上，不用自己配触发条件">＋新建后续</button>
             </div>
             {/* 一次性战斗入口 —— 选项挂了 startCombatId = 一次性战斗。
                 留空 = 不进战斗（数据里删掉这个键，不是写成空串）。 */}
@@ -370,6 +395,25 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
                 <div className="text-[11px] text-slate-400 leading-relaxed">
                     选了之后，玩家点这个选项就直接开打 —— 这就是「一次性战斗」。
                     战斗本身在地点页的「此处战斗」里改。
+                </div>
+            )}
+            {/* 一次性虫潮入口 —— 选项挂 startTideId，与 startCombatId 并列、互不串。
+                引擎唯一分流 routeBattleIntent 虫潮优先；留空 = 删键，不写空串。 */}
+            <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500 shrink-0">进入虫潮：</span>
+                <select className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"
+                    value={choice.startTideId ?? ''}
+                    onChange={e => onChange({ startTideId: e.target.value || undefined })}>
+                    <option value="">（不进虫潮）</option>
+                    {(tides?.tides ?? []).map(t => (
+                        <option key={t.id} value={t.id}>{t.title || t.id} · {t.id}</option>
+                    ))}
+                </select>
+            </div>
+            {choice.startTideId && (
+                <div className="text-[11px] text-slate-400 leading-relaxed">
+                    玩家点这个选项直接进入虫潮战；强度 / 门槛在「虫潮配置」页签逐场改。
+                    id 在 tides.json 里查不到会被校验区标红（死链）。
                 </div>
             )}
         </div>

@@ -21,6 +21,8 @@ import {
     patchEncounterEntry, setEncounterChance, addEncounterAt, duplicateEncounter,
     removeEncounter, mountsOfEncounter, setActionStartCombatId, persistentActionDraftOf,
     orphanEncountersOf,
+    COMBAT_GLOBAL_FIELDS, patchCombatGlobal, patchCombatTier, tierProblemsOf,
+    REWARD_OUTCOMES, REWARD_FIELDS, patchEncounterReward,
 } from '../editor/combatForm.ts';
 
 let pass = 0, fail = 0;
@@ -359,10 +361,160 @@ console.log('\n=== 8. 所在地点（locationId）可挪 + 僵尸遭遇兜底 ==
         orphanEncountersOf(base, undefined).length === 3);
 }
 
+console.log('\n=== 全局系数与档位（globals / tiers 的编辑器写入点） ===');
+{
+    const base = mkCombats();
+
+    // --- 键清单锚定：契约是 16 个键，多一个少一个都必须红 ---
+    // 期望值写死字面量清单（不从被测模块的字段名 import 后再数长度）。
+    const EXPECTED_KEYS = [
+        'roundLimit', 'successLine',
+        'sootheBase', 'empathyDiv', 'cravingDiv', 'shieldDiv', 'sootheMin',
+        'pacifyShieldCut', 'pacifyBase', 'pacifyCravingDiv',
+        'guardReduce', 'guardRecoverBase', 'guardRecoverShieldDiv',
+        'damageBase', 'brutalityDiv', 'shieldingDamageScale',
+    ];
+    ok('全局系数表单覆盖且只覆盖契约的 16 个键',
+        JSON.stringify(COMBAT_GLOBAL_FIELDS.map(f => f.key)) === JSON.stringify(EXPECTED_KEYS),
+        COMBAT_GLOBAL_FIELDS.map(f => f.key).join(','));
+    ok('唯一允许小数的系数是 guardReduce（契约：其余全部整数）',
+        COMBAT_GLOBAL_FIELDS.filter(f => !f.integer).map(f => f.key).join(',') === 'guardReduce');
+    ok('每个系数都有中文名与说明（给用户看的，不能留空）',
+        COMBAT_GLOBAL_FIELDS.every(f => f.label.trim() !== '' && f.hint.trim() !== ''));
+
+    // --- patchCombatGlobal：输入解析与护栏 ---
+    const full = {
+        ...base,
+        globals: {
+            roundLimit: 12, successLine: 40, sootheBase: 2, empathyDiv: 25,
+            cravingDiv: 15, shieldDiv: 20, sootheMin: 1, pacifyShieldCut: 25,
+            pacifyBase: 1, pacifyCravingDiv: 30, guardReduce: 0.35,
+            guardRecoverBase: 2, guardRecoverShieldDiv: 25, damageBase: 8,
+            brutalityDiv: 10, shieldingDamageScale: 200, zzzProbe: 9,
+        },
+    };
+    const g1 = patchCombatGlobal(full, 'roundLimit', '20');
+    ok('填 20 → roundLimit 变成 20', g1.globals.roundLimit === 20, '实际 ' + g1.globals.roundLimit);
+    ok('改一个系数，其余 15 个与未建模字段原样存活',
+        g1.globals.successLine === 40 && g1.globals.shieldingDamageScale === 200 && g1.globals.zzzProbe === 9);
+    ok('tiers / encounters 不被碰',
+        g1.tiers === full.tiers && g1.encounters === full.encounters);
+
+    ok('整数字段填小数 12.7 → 取整 13',
+        patchCombatGlobal(full, 'roundLimit', '12.7').globals.roundLimit === 13);
+    ok('guardReduce 允许小数 0.5 原样保留',
+        patchCombatGlobal(full, 'guardReduce', '0.5').globals.guardReduce === 0.5);
+    ok('空串 → 原样返回（输入框半成品不落盘）',
+        patchCombatGlobal(full, 'roundLimit', '') === full);
+    ok('非数字 → 原样返回', patchCombatGlobal(full, 'roundLimit', 'abc') === full);
+    ok('除数填 0 → 夹到护栏下限 1（0 会除零）',
+        patchCombatGlobal(full, 'empathyDiv', '0').globals.empathyDiv === 1);
+    ok('回合上限填 999 → 夹到护栏上限 50',
+        patchCombatGlobal(full, 'roundLimit', '999').globals.roundLimit === 50);
+    ok('减伤系数填 2 → 夹到 0.95',
+        patchCombatGlobal(full, 'guardReduce', '2').globals.guardReduce === 0.95);
+
+    // --- patchCombatTier：只动目标档 ---
+    const t0 = {
+        ...base,
+        tiers: [
+            { maxPollution: 40, regen: 0, label: '冷静', zzzProbe: 1 },
+            { maxPollution: 60, regen: 1, label: '躁动' },
+            { maxPollution: 80, regen: 2, label: '狂化' },
+            { maxPollution: 100, regen: 3, label: '暴走' },
+        ],
+    };
+    const t1 = patchCombatTier(t0, 1, { regen: 5 });
+    ok('改第 2 档的 regen → 5，其余档原样',
+        t1.tiers[1].regen === 5 && t1.tiers[0].regen === 0 && t1.tiers[3].regen === 3);
+    ok('改档位时该档的未建模字段存活', patchCombatTier(t0, 0, { regen: 9 }).tiers[0].zzzProbe === 1);
+    ok('globals / encounters 不被碰', t1.globals === t0.globals && t1.encounters === t0.encounters);
+
+    // --- tierProblemsOf：与校验层同口径的派生提示 ---
+    ok('合法 4 档 → 无提示', tierProblemsOf(t0.tiers).length === 0);
+    ok('3 档 → 报长度', tierProblemsOf(t0.tiers.slice(0, 3)).some(p => p.includes('4 档')));
+    const badOrder = patchCombatTier(t0, 1, { maxPollution: 30 }).tiers;
+    ok('上界不递增 → 报出来', tierProblemsOf(badOrder).some(p => p.includes('必须大于')));
+    const badTop = patchCombatTier(t0, 3, { maxPollution: 99 }).tiers;
+    ok('末档上界不是 100 → 报出来', tierProblemsOf(badTop).some(p => p.includes('100')));
+}
+
+console.log('\n=== 9. 开场白与结算收益（编辑器写入点） ===');
+{
+    const base = mkCombats();
+
+    // --- 开场白：走 patchEncounterFields 通用通道，但不许动 rewards / entry ---
+    const withNarr = patchEncounterFields(base, 'combat_alex_01', { startNarrative: '新的开场白。' });
+    ok('改开场白 → startNarrative 落盘',
+        withNarr.encounters[0].startNarrative === '新的开场白。');
+    ok('改开场白不动 rewards / entry / 未建模字段',
+        withNarr.encounters[0].rewards === base.encounters[0].rewards
+        && withNarr.encounters[0].entry === base.encounters[0].entry
+        && withNarr.encounters[0][PROBE_KEY] === 7);
+
+    // --- 键清单锚定：4 个结局 × 8 个数值字段，期望值写死字面量 ---
+    ok('结局块清单锚定 = onWin / onLoseSanity / onLoseTimeout / onRetreat',
+        JSON.stringify(REWARD_OUTCOMES.map(o => o.key))
+        === JSON.stringify(['onWin', 'onLoseSanity', 'onLoseTimeout', 'onRetreat']),
+        REWARD_OUTCOMES.map(o => o.key).join(','));
+    ok('收益字段清单锚定 = 7 项增减 + timeCost（setFlags / nextEventId 明确不建模）',
+        JSON.stringify(REWARD_FIELDS.map(f => f.key))
+        === JSON.stringify(['pollutionDelta', 'craving', 'paranoia', 'brutality',
+            'playerEmpathy', 'playerShielding', 'playerMerit', 'timeCost']),
+        REWARD_FIELDS.map(f => f.key).join(','));
+    ok('每个结局与字段都有中文名（给用户看的，不能留空）',
+        REWARD_OUTCOMES.every(o => o.label.trim() !== '')
+        && REWARD_FIELDS.every(f => f.label.trim() !== ''));
+
+    // --- patchEncounterReward：解析 / 护栏 / 未建模字段存活 ---
+    const rich = mkCombats();
+    rich.encounters[0].rewards = {
+        onWin: { pollutionDelta: 0, craving: 3, timeCost: 2, setFlags: { flag_a: true }, nextEventId: 'EVT_X', zzzProbe: 5 },
+        onLoseSanity: { pollutionDelta: 8, timeCost: 2 },
+        onLoseTimeout: { pollutionDelta: 4, timeCost: 2 },
+        onRetreat: { pollutionDelta: 0, timeCost: 1 },
+    };
+    const r1 = patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'craving', '5');
+    ok('胜利块的好感 3 → 5', r1.encounters[0].rewards.onWin.craving === 5);
+    ok('同块的 setFlags / nextEventId / 未建模字段原样存活',
+        r1.encounters[0].rewards.onWin.setFlags.flag_a === true
+        && r1.encounters[0].rewards.onWin.nextEventId === 'EVT_X'
+        && r1.encounters[0].rewards.onWin.zzzProbe === 5);
+    ok('其余三个结局块不被碰',
+        r1.encounters[0].rewards.onLoseSanity === rich.encounters[0].rewards.onLoseSanity
+        && r1.encounters[0].rewards.onLoseTimeout === rich.encounters[0].rewards.onLoseTimeout
+        && r1.encounters[0].rewards.onRetreat === rich.encounters[0].rewards.onRetreat);
+    ok('别的遭遇不被碰', r1.encounters[1] === rich.encounters[1]);
+
+    ok('空串 → 原样返回（输入框半成品不落盘）',
+        patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'craving', '') === rich);
+    ok('非数字 → 原样返回',
+        patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'craving', 'abc') === rich);
+    ok('填 12.7 → 取整 13',
+        patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'craving', '12.7').encounters[0].rewards.onWin.craving === 13);
+    ok('填 -7 → 允许负数（减收益）',
+        patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'craving', '-7').encounters[0].rewards.onWin.craving === -7);
+    ok('填 999 → 夹到护栏上限 100',
+        patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'craving', '999').encounters[0].rewards.onWin.craving === 100);
+    ok('耗时填 99 → 夹到 24',
+        patchEncounterReward(rich, 'combat_alex_01', 'onWin', 'timeCost', '99').encounters[0].rewards.onWin.timeCost === 24);
+
+    // --- 坏形状兜底：结局块缺失 / rewards 整个缺失都不崩 ---
+    const noBlock = mkCombats();   // 夹具的 rewards 只有 onWin 一块
+    const r2 = patchEncounterReward(noBlock, 'combat_alex_01', 'onRetreat', 'timeCost', '3');
+    ok('撤退块不存在 → 补一块再写入，不崩',
+        r2.encounters[0].rewards.onRetreat.timeCost === 3
+        && r2.encounters[0].rewards.onWin.timeCost === 2);
+    const noRewards = mkCombats();
+    delete noRewards.encounters[0].rewards;
+    ok('rewards 整个缺失 → 补全再写入，不崩',
+        patchEncounterReward(noRewards, 'combat_alex_01', 'onWin', 'craving', '4').encounters[0].rewards.onWin.craving === 4);
+}
+
 console.log(`\n===== verify-combat-form 结果：${pass} 通过 / ${fail} 失败 =====`);
 if (fail > 0) {
     console.log('✘ 战斗表单断言失败 —— 「此处战斗」的表单更新逻辑有一条不合格，禁止放行本次构建。');
     process.exit(1);
 }
-console.log('✔ 战斗表单（概率五档 / 新建默认 / 未建模字段存活 / 徽标派生 / 增删改 / 常驻挂载）断言全部通过');
+console.log('✔ 战斗表单（概率五档 / 新建默认 / 未建模字段存活 / 徽标派生 / 增删改 / 常驻挂载 / 开场白与结算收益）断言全部通过');
 process.exit(0);

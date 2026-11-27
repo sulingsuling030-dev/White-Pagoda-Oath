@@ -1,0 +1,64 @@
+﻿=== 1. ensureTree：给没有树的角色造入口 ===
+  ✓ 新树带 initial 节点
+  ✓ initial 恰好 1 条占位选项  1
+  ✓ 占位选项 text / reply / nextState 写死核对  {"text":"你好。","reply":"……","nextState":"initial"}
+  ✓ initial 的 prompt 是「……」  ……
+  ✓ 纯函数：不就地修改原文档
+  ✓ 已有树时幂等（原样返回同一引用）
+
+=== 2. removeTree：整棵删除 ===
+  ✓ 删除后键消失
+  ✓ 其他角色的树原样保留
+  ✓ 对无树角色原样返回（同一引用）
+
+=== 3. rekeyTree：角色改 id 时树跟着换键 ===
+  ✓ 换键成功：新键在、旧键消失
+  ✓ 树内容跟着走（initial 还在）
+  ✓ 其他键原样保留
+  ✓ from 不存在 → 原样返回
+  ✓ to 已被占用 → 原样返回（避免两棵树合并丢数据）
+  ✓ from === to → 原样返回
+
+=== 4. addNode：新状态名避开现有 ===
+  ✓ 只有 initial 时新状态名是 state_2  initial,state_2
+  ✓ 已有 state_2 时跳过，生成 state_3  initial,state_2,state_3
+  ✓ 原有节点不受影响
+
+=== 5. removeNode：不级联改写，死链交给问题检测 ===
+  ✓ 删除后 state_2 消失
+  ✓ 其他选项的 nextState 悬空不改写（设计：不级联）  state_2
+  ✓ chatProblemsOf 报出死链（含「断线」或「不存在」）  ["状态「initial」选项 2：跳转的状态「state_2」不存在——玩家选完会断线"]
+  ✓ 删除不存在的状态 → 原样返回
+
+=== 6. renameNode：全树一致改写指向旧名的 nextState ===
+  ✓ 改名后旧键消失、新键出现
+  ✓ 指向旧名的 nextState 全部改写为新名  bond
+  ✓ 指向别处的 nextState 不动
+  ✓ 改名后不再有死链  []
+  ✓ 新名与现有状态冲突 → 原样返回
+  ✓ 新名为空白 → 原样返回
+  ✓ 旧名不存在 → 原样返回
+
+=== 7. patchNodePrompt / addOption / removeOption / patchOption ===
+  ✓ patchNodePrompt 只改 prompt
+  ✓ addOption 追加到末尾
+  ✓ 新选项默认留在当前状态（nextState === 所在状态名）  initial
+  ✓ 新选项占位文案写死核对
+  ✓ removeOption 按索引删（剩 1 条，原来的第 2 条顶上来）  [{"text":"深入聊聊","reply":"说吧。","nextState":"state_2"}]
+  ✓ patchOption 部分字段合并：reply 被改  改过的回复
+  ✓ patchOption 未提及字段保留（text / nextState / changes 都在）
+  ✓ patchOption 显式传 undefined = 删键（changes 键消失）  ["text","reply","nextState"]
+  ✓ 删键后其他字段不受影响
+
+=== 8. chatProblemsOf：玩家可见的问题提示 ===
+  ✓ 没有树的角色 → 无提示
+  ✓ 空树（0 个状态）→ 有提示  ["对话树是空的：至少加一个状态，或整棵删除"]
+  ✓ 缺 initial → 提示里含 initial  ["缺少入口状态 initial：玩家点开聊天会看到「暂无对话」。把入口状态命名为 initial"]
+  ✓ 状态 0 选项 → 提示含「卡住」  ["状态「initial」没有任何选项——玩家走到这里会卡住"]
+  ✓ text 空白 → 提示玩家消息为空  ["状态「initial」选项 1：玩家消息为空"]
+  ✓ reply 空白 → 提示角色回复为空  ["状态「initial」选项 1：角色回复为空"]
+  ✓ nextState 死链 → 提示（含「断线」或「不存在」）  ["状态「initial」选项 1：跳转的状态「ghost」不存在——玩家选完会断线"]
+
+===== verify-chats 结果：45 通过 / 0 失败 =====
+✔ 通讯对话树（chatForm）断言全部通过
+exit=0

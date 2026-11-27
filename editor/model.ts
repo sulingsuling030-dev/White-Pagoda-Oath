@@ -16,11 +16,15 @@ import {
     GameEvent, Character, GameLocation, CharacterId, LocationId,
     EventConditions, StatChange, EventChoice, StoryStage,
     CharacterClass, Affiliation, BindingStatus, CalendarData, CombatData,
+    StatLabelsData, ChatsData, TideData,
 } from '../types';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
 import { CALENDAR } from '../content/calendar';
 import { COMBATS } from '../content/combats';
+import { LABELS } from '../content/labels';
+import { CHATS } from '../content/chats';
+import { TIDES } from '../content/tides';
 import { UnlockRule } from '../content/progress';
 import { playerStatLabel, charStatLabel, statLabelOf } from '../content/labels';
 
@@ -164,6 +168,21 @@ export interface EditorDoc {
      * 永远不进结构校验。
      */
     combats: CombatData;
+    /**
+     * 数值显示名（第 7 个数据文件）。必填，且必须与 content/validateContent.ts 的
+     * ContentDocLike.labels 同批 —— 只加这里的话 tsc 完全不报错，而 labels.json
+     * 永远不进结构校验。
+     */
+    labels: StatLabelsData;
+    /** 通讯对话树（第 8 个数据文件）。同批道理同上，必须与 ContentDocLike.chats 一起加 */
+    chats: ChatsData;
+    /**
+     * 虫潮战（第 9 个数据文件）。必填，且必须与 content/validateContent.ts 的
+     * ContentDocLike.tides 同批 —— 只加一边的话 tsc 完全不报错，而 tides.json
+     * 永远不进结构校验。fillDoc 仍为老草稿兜底，projectDoc() 已补 tides 快照，
+     * 所以这里收回必填（轮次 D 收口）。
+     */
+    tides: TideData;
 }
 
 /** 新建一个角色的默认数据（可攻略角色模板） */
@@ -184,7 +203,6 @@ export const emptyCharacter = (id: string, name: string): Character => ({
     brutality: 20,
     craving: 10,
     bindingStatus: BindingStatus.UNBOUND,
-    memories: [],
     clearanceLevel: 3,
     condition: 'NORMAL',
     inhibitorEffect: 'NONE',
@@ -234,7 +252,7 @@ const toJson = (value: unknown): string => {
 };
 
 /**
- * 把编辑器文档转成要写入磁盘的 6 个数据文件（顺序 = 事务写顺序）。
+ * 把编辑器文档转成要写入磁盘的 9 个数据文件（顺序 = 事务写顺序）。
  * 顺序必须与 editor/backupStore.ts 的 DATA_FILES 一致（回滚按逆序进行）。
  */
 export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
@@ -244,6 +262,9 @@ export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
     { key: 'locations', path: 'data/locations.json', name: 'locations.json', json: toJson(doc.locations) },
     { key: 'calendar', path: 'data/calendar.json', name: 'calendar.json', json: toJson(doc.calendar) },
     { key: 'combats', path: 'data/combats.json', name: 'combats.json', json: toJson(doc.combats) },
+    { key: 'labels', path: 'data/labels.json', name: 'labels.json', json: toJson(doc.labels) },
+    { key: 'chats', path: 'data/chats.json', name: 'chats.json', json: toJson(doc.chats) },
+    { key: 'tides', path: 'data/tides.json', name: 'tides.json', json: toJson(doc.tides) },
 ];
 
 // ---------------------------------------------------------------
@@ -311,17 +332,48 @@ export const saveDraft = (doc: EditorDoc) => {
 /**
  * 给「后加的顶层键」补内置快照。
  *
- * 老草稿 / 老历史快照 / 老备份里没有 calendar（第 5 个）和 combats（第 6 个）这两个键，
- * 而 JSON.parse 的返回值是直接 cast 成 EditorDoc 的 —— 编译器管不到。
- * 缺键时第一次读 doc.combats.encounters 会抛 TypeError，用户看到的就是
+ * 老草稿 / 老历史快照 / 老备份里没有 calendar（第 5 个）、combats（第 6 个）、
+ * labels（第 7 个）、chats（第 8 个）这几个键，而 JSON.parse 的返回值是
+ * 直接 cast 成 EditorDoc 的 —— 编译器管不到。缺键时第一次读
+ * doc.combats.encounters 会抛 TypeError，用户看到的就是
  * 「打开编辑器白屏 / 保存崩」，且 npm test 全程全绿（编辑器不在断言网里）。
+ *
+ * ⚠️ 加任何新的顶层数据文件时，这里必须同批加一条 fallback ——
+ * 漏了不会报错，只会让老草稿在保存时报「整体不是对象」这类看不懂的结构错。
  */
-const fillDoc = (doc: unknown): EditorDoc => {
+const fillLabels = (raw: unknown): StatLabelsData => {
+    const l = (isPlainObj(raw) ? raw : {}) as Partial<StatLabelsData>;
+    return {
+        ...l,
+        version: typeof l.version === 'number' ? l.version : LABELS.version,
+        // 两个分区各自兜底：老版本没有 labels 时整块补；手删了某一分区时也只补那一块
+        player: (isPlainObj(l.player) ? l.player : LABELS.player) as StatLabelsData['player'],
+        characters: (isPlainObj(l.characters) ? l.characters : LABELS.characters) as StatLabelsData['characters'],
+    };
+};
+
+/** chats 兜底：整块缺失/坏形状 → 内置快照；chats 分区缺失 → 只补分区 */
+const fillChats = (raw: unknown): ChatsData => {
+    const c = (isPlainObj(raw) ? raw : {}) as Partial<ChatsData>;
+    return {
+        ...c,
+        version: typeof c.version === 'number' ? c.version : CHATS.version,
+        chats: (isPlainObj(c.chats) ? c.chats : CHATS.chats) as ChatsData['chats'],
+    };
+};
+
+/** 导出给断言脚本（scripts/verify-editor-model.mjs）——旧草稿迁移是回归高发区 */
+export const fillDoc = (doc: unknown): EditorDoc => {
     const d = doc as Record<string, unknown> | null;
     return {
         ...(doc as EditorDoc),
         calendar: (isPlainObj(d?.calendar) ? d.calendar : CALENDAR) as CalendarData,
         combats: (isPlainObj(d?.combats) ? d.combats : COMBATS) as CombatData,
+        labels: fillLabels(d?.labels),
+        chats: fillChats(d?.chats),
+        // 虫潮战（第 9 个数据文件）：老草稿没有 tides 键，整块补内置快照。
+        // 漏这条 = 老草稿保存报「tides: 整体不是对象」，tsc/npm test 全绿抓不到（D-03）。
+        tides: (isPlainObj(d?.tides) ? d.tides : TIDES) as TideData,
     };
 };
 
@@ -435,6 +487,37 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
                 });
             }
         });
+    }
+
+    // --- 虫潮入口死链（跨文件引用：结构由 content/validateContent.ts 查，这里只查引用）---
+    // startTideId 的读取点在 engine/tideEntry.ts（routeBattleIntent），写入点在
+    // EventForm（事件选项）与 LocationPanel（地点行动）。少了这一处检查，
+    // 用户在下拉里选不存在的 id（手改 JSON / 删了虫潮）会静默开不了战。
+    const tideIds = new Set((doc.tides?.tides ?? []).map(t => String(t.id)));
+    for (const ev of doc.events) {
+        ev.choices.forEach((c, i) => {
+            const tid = c.startTideId;
+            if (typeof tid !== 'string' || !tid.trim()) return;
+            if (!tideIds.has(tid)) {
+                issues.push({
+                    level: 'error',
+                    text: `【${ev.title}】选项 ${i + 1} 挂载的虫潮「${tid}」不存在于 tides.json —— 点了之后没有虫潮可进`,
+                    eventId: ev.id,
+                });
+            }
+        });
+    }
+    for (const loc of doc.locations) {
+        for (const a of (loc.actions ?? [])) {
+            const tid = a.startTideId;
+            if (typeof tid !== 'string' || !tid.trim()) continue;
+            if (!tideIds.has(tid)) {
+                issues.push({
+                    level: 'error',
+                    text: `【${loc.name}】行动「${a.label || a.id}」挂载的虫潮「${tid}」不存在于 tides.json`,
+                });
+            }
+        }
     }
 
     return issues;

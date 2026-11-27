@@ -187,7 +187,7 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                                 {isRetro ? 'PSYCHE_MODEL' : '心理模型 (Psyche)'}
                             </h4>
                             <div className="grid grid-cols-2 gap-x-8 gap-y-5">
-                                <StatBar label="偏执度" value={char.paranoia} color="bg-indigo-500" isRetro={isRetro} />
+                                <StatBar label="固执度" value={char.paranoia} color="bg-indigo-500" isRetro={isRetro} />
                                 <StatBar label="戾气" value={char.brutality} color="bg-red-500" isRetro={isRetro} />
                                 <StatBar label="好感" value={char.craving} color="bg-pink-500" isRetro={isRetro} />
                             </div>

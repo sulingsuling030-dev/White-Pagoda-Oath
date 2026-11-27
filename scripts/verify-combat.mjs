@@ -11,8 +11,15 @@
 //   1. 期望值**全部写成字面量**，来源只有 GDD v0.2 §8.8 的手算表与 §2.1 的参数终值表。
 //      绝不 import 被测模块的常量或函数当期望值 —— 从实现派生的断言，
 //      实现被改坏时跟着变绿，门禁形同虚设（verify-cooldown.mjs:37-42 的教训）。
-//   2. combats.json / characters.json 只用来做「数据锚定」（第 9 组），
-//      不拿它们当公式断言的期望值 —— 数据是可以改的，改了断言跟着变绿就是假绿。
+//   2. 数据锚定只钉「公式参数」与「手算表前提」，不钉开发者可改的内容数值：
+//      combats.json 的 globals / tiers / successLine 仍在第 11 组逐项锚定
+//      （它们是 §2.1 / §2.2 的参数终值表，改了手算表就对不上）；
+//      characters.json 只锚 ALEX 一条（现行 v1.0 §2.3 实跑手算表前提），
+//      其余角色的初始数值由开发者在可视化编辑器里自由配置，不逐位钉死。
+//      但「数值不许写坏」另有护栏（第 11 组负向断言）：全体角色的 5 个数值
+//      字段必须齐全、有限、整数且在 0–100 内 —— App.tsx 直接取这些值喂
+//      buildCombatContext、没有兜底，写坏了就是「断言全绿但游戏按错数算」。
+//      绝不拿数据当公式断言的期望值 —— 数据可以改，改了断言跟着变绿就是假绿。
 //
 // 用法：node --experimental-strip-types scripts/verify-combat.mjs
 //   （失败条数 > 0 时 exit 1；已接进 package.json 的 test 链）
@@ -61,9 +68,11 @@ const TIERS = [
     { maxPollution: 100, regen: 3, label: '暴走' },
 ];
 
-// 角色真实数值：GDD §8.1 通用换算表（也是 characters.json 里的值，第 9 组会锚定）
-//   ALEX 心防50 戾气60 好感40 · SAMUEL 心防95 戾气20 好感10
-//   JULIAN 心防60 戾气10 好感60 · ZERO 心防80 戾气50 好感5
+// 角色数值口径：只有 ALEX 的心防50 / 戾气60 / 好感40 是现行《战斗系统-完整方案-v1.0》
+//   §2.3 实跑手算表（入场 55 → 胜 5 回合 / 68 → 必败）的前提，第 11 组仍锚定它。
+//   SAMUEL / JULIAN / ZERO 及后续新增角色的初始数值由开发者在可视化编辑器里
+//   自由配置，不再逐位锚定；SAMPLES 里的 ctxOf 数值是脚本内写死的手算输入，
+//   不是 characters.json 的期望值。旧 GDD v0.2 §8.1 的四角色表已作废，仅 ALEX 有效。
 const P0 = { empathy: 60, playerShielding: 40, sanity: 100 };   // 玩家基础练度
 
 const ctxOf = (brutality, craving, over = {}) => ({
@@ -251,10 +260,10 @@ console.log('\n=== 6. B2 = A′：CombatState 不入存档，理智一次性写�
     ok('写回后 player.sanity = 56', next.player.sanity === 56, '实际 = ' + next.player.sanity);
     ok('写回后角色侵蚀度 = 本场终值 39（胜块 pollutionDelta = 0）', next.characters.ALEX.pollution === 39,
         '实际 = ' + next.characters.ALEX.pollution);
-    // §5.3 胜利收益：好感 +3 / 戾气 −2 / 偏执 0 / 疏导力 +2 / 屏障 +1 / 名望 +1
+    // §5.3 胜利收益：好感 +3 / 戾气 −2 / 固执 0 / 疏导力 +2 / 屏障 +1 / 名望 +1
     ok('胜利收益 · 角色好感 40 → 43', next.characters.ALEX.craving === 43, '实际 = ' + next.characters.ALEX.craving);
     ok('胜利收益 · 角色戾气 60 → 58', next.characters.ALEX.brutality === 58, '实际 = ' + next.characters.ALEX.brutality);
-    ok('胜利收益 · 角色偏执 30 → 30（赢了不该让他更疑心）', next.characters.ALEX.paranoia === 30,
+    ok('胜利收益 · 角色固执 30 → 30（赢了不该让他更疑心）', next.characters.ALEX.paranoia === 30,
         '实际 = ' + next.characters.ALEX.paranoia);
     ok('胜利收益 · 玩家疏导力 60 → 62', next.player.empathy === 62, '实际 = ' + next.player.empathy);
     ok('胜利收益 · 玩家屏障 40 → 41', next.player.shielding === 41, '实际 = ' + next.player.shielding);
@@ -382,8 +391,11 @@ console.log('\n=== 10. 模块准入（R1–R4）与纯函数性 ===');
 }
 
 // ===============================================================
-console.log('\n=== 11. 数据锚定：combats.json / characters.json 必须等于手算表用的数 ===');
-// 这一组是**数据的锚**（数据改了必须连手算表一起改），不是公式断言的期望值来源。
+console.log('\n=== 11. 数据锚定：combats.json 全局参数 + ALEX 手算表前提 / 全角色数值合法性 ===');
+// combats.json 的全局参数是公式参数终值表（§2.1 / §2.2），继续逐项锚定；
+// characters.json 只锚 ALEX 一条（现行 v1.0 §2.3 实跑手算表前提），其余角色
+// 的初始数值由开发者在可视化编辑器里自由配置，不逐位钉死。
+// 但「不许写坏」仍要守住：全体角色 5 个数值字段做负向断言（见组内 illegalCharStats）。
 // ===============================================================
 {
     const combats = JSON.parse(readFileSync(join(ROOT, 'content', 'data', 'combats.json'), 'utf8'));
@@ -402,19 +414,82 @@ console.log('\n=== 11. 数据锚定：combats.json / characters.json 必须等�
     ok('末档上界 = 100', combats.tiers[3].maxPollution === 100);
     ok('E6：数据里的 successLine === tiers[0].maxPollution', combats.globals.successLine === combats.tiers[0].maxPollution);
 
-    // §8.1 的角色真实值
+    // 现行《战斗系统-完整方案-v1.0》§2.3 实跑手算表（入场 55 → 胜 5 回合 /
+    // 68 → 必败）只用到 ALEX 这一组数，必须继续锚定；其余角色的初始数值
+    // 由开发者在可视化编辑器里自由配置，不再逐位钉死（旧 v0.2 §8.1 那三组
+    // 数出自 docs/_作废/，无现行手算场景）。
     const expect = {
         ALEX: { shielding: 50, brutality: 60, craving: 40 },
-        SAMUEL: { shielding: 95, brutality: 20, craving: 10 },
-        JULIAN: { shielding: 60, brutality: 10, craving: 60 },
-        ZERO: { shielding: 80, brutality: 50, craving: 5 },
     };
     for (const [id, e] of Object.entries(expect)) {
         const c = byId[id];
-        ok(`${id} 心防/戾气/好感 = ${e.shielding}/${e.brutality}/${e.craving}（§8.1 手算表用的数）`,
+        ok(`${id} 心防/戾气/好感 = ${e.shielding}/${e.brutality}/${e.craving}（现行 v1.0 §2.3 手算表前提）`,
             !!c && c.shielding === e.shielding && c.brutality === e.brutality && c.craving === e.craving,
             c ? `实际 = ${c.shielding}/${c.brutality}/${c.craving}` : '角色不存在');
     }
+
+    // -----------------------------------------------------------
+    // 负向护栏：characters.json 全体角色的 5 个数值字段必须
+    // 「齐全 + 有限 + 整数 + 0–100」。App.tsx:338/344/345 直接取
+    // char.shielding / brutality / craving 喂 buildCombatContext，没有兜底；
+    // 战斗公式拿这些数做 floor 与除法，缺字段 / NaN / Infinity / 小数 /
+    // 越界都会让战斗算错或卡死。字段名与阈值 0 / 100 全部写死字面量，
+    // 不 import 任何模块常量，也不引用被测模块的导出。
+    // -----------------------------------------------------------
+    const illegalCharStats = (chars) => {
+        const problems = [];
+        const FIELDS = ['shielding', 'pollution', 'paranoia', 'brutality', 'craving'];
+        const list = Array.isArray(chars) ? chars : [];
+        if (!Array.isArray(chars)) {
+            problems.push('(根节点) · characters.json · 实际值 非数组 · 角色列表必须是数组');
+        }
+        for (const c of list) {
+            const id = c && c.id !== undefined ? String(c.id) : '(缺 id)';
+            for (const f of FIELDS) {
+                const v = c ? c[f] : undefined;
+                let why = '';
+                if (v === undefined) why = '字段缺失';
+                else if (typeof v !== 'number' || !Number.isFinite(v)) why = '不是有限数（非 number / NaN / Infinity）';
+                else if (!Number.isInteger(v)) why = '不是整数';
+                else if (v < 0 || v > 100) why = '越界（须 0–100）';
+                if (why) problems.push(`${id} · ${f} · 实际值 ${String(v)} · ${why}`);
+            }
+        }
+        return problems;
+    };
+
+    // 磁盘数据：传的是 characters.json 全体角色（含后来新增的 NEW_CHAR_1），
+    // 不是只传上面锚定的那几个写死 id —— 以后再加角色也照样被覆盖。
+    const diskProblems = illegalCharStats(chars);
+    ok('全角色数值合法性：characters.json 全体角色 5 字段无非法值（期望 0 条问题）',
+        diskProblems.length === 0,
+        diskProblems.length ? `共 ${diskProblems.length} 条，逐条明细如下` : '');
+    // 失败时把「角色 id · 字段名 · 实际值 · 违规原因」逐条打出来，方便在编辑器里定位；
+    // 通过时 diskProblems 为空，一行都不会多打印。
+    for (const p of diskProblems) console.log('      · ' + p);
+
+    // 变异保护：JSON 文件里写不出 NaN / Infinity，坏样本只能用 JS 对象直接构造；
+    // 每条都断言检测器「恰抓到 1 条」，防止检测器空转（永远返回 [] 也会全绿）。
+    // 样本字段与期望计数全部写死字面量。
+    const BAD_SAMPLES = [
+        ['缺 craving',              { id: 'P1', shielding: 0, pollution: 0, paranoia: 0, brutality: 0 }],
+        ['craving = NaN',           { id: 'P2', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: NaN }],
+        ['craving = Infinity',      { id: 'P3', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: Infinity }],
+        ['craving = 1.5（非整数）', { id: 'P4', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: 1.5 }],
+        ['craving = -1（越下界）',  { id: 'P5', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: -1 }],
+        ['craving = 101（越上界）', { id: 'P6', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: 101 }],
+    ];
+    for (const [label, c] of BAD_SAMPLES) {
+        const problems = illegalCharStats([c]);
+        ok(`自检 · ${label} → 恰 1 条问题`, problems.length === 1, problems.join(' | '));
+    }
+    ok('自检 · 全合法样本（5 字段都是 0）→ 0 条问题',
+        illegalCharStats([{ id: 'P0', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: 0 }]).length === 0);
+    ok('自检 · 坏值出现在第 2 个角色也抓得到（遍历全体，不是只看首个 / 只认写死 id）',
+        illegalCharStats([
+            { id: 'P7', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: 0 },
+            { id: 'P8', shielding: 0, pollution: 0, paranoia: 0, brutality: 0, craving: 101 },
+        ]).length === 1);
 }
 
 // ===============================================================

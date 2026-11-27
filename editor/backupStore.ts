@@ -36,7 +36,7 @@ export const BUILD_TS: number = typeof __BUILD_TS__ === 'number' ? __BUILD_TS__ 
 // 常量
 // ---------------------------------------------------------------
 
-export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats';
+export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats' | 'labels' | 'chats' | 'tides';
 
 export interface DataFileMeta {
     key: DataFileKey;
@@ -49,7 +49,11 @@ export interface DataFileMeta {
 
 /**
  * 数据文件清单。**数组顺序 = 事务写的顺序**（回滚按逆序进行），
- * 备份轮转、sidecar 指纹、磁盘扫描全部按这张表遍历 —— 加第 6 个文件只需加一行。
+ * 备份轮转、sidecar 指纹、磁盘扫描全部按这张表遍历 —— 加新数据文件只需加一行。
+ *
+ * ⚠️ 加文件时记得同步 scripts/verify-backup.mjs §12/§13 的锚定字面量 ——
+ * 那里刻意写死（不引用本常量），就是为了在这张表被改坏时报警；
+ * 漏同步会造成「锚定还停在旧清单」的假红。
  */
 export const DATA_FILES: DataFileMeta[] = [
     { key: 'events', name: 'events.json', path: 'data/events.json', label: '剧情事件', shape: 'array' },
@@ -58,6 +62,9 @@ export const DATA_FILES: DataFileMeta[] = [
     { key: 'locations', name: 'locations.json', path: 'data/locations.json', label: '地点数据', shape: 'array' },
     { key: 'calendar', name: 'calendar.json', path: 'data/calendar.json', label: '历法作息', shape: 'object' },
     { key: 'combats', name: 'combats.json', path: 'data/combats.json', label: '疏导战', shape: 'object' },
+    { key: 'labels', name: 'labels.json', path: 'data/labels.json', label: '数值显示名', shape: 'object' },
+    { key: 'chats', name: 'chats.json', path: 'data/chats.json', label: '通讯对话', shape: 'object' },
+    { key: 'tides', name: 'tides.json', path: 'data/tides.json', label: '虫潮战', shape: 'object' },
 ];
 
 /** 保存成功后写的 sidecar：记录「编辑器上次写盘的内容指纹」。
@@ -614,6 +621,14 @@ export const substitutePart = (doc: EditorDoc, key: DataFileKey, value: unknown)
         // 读回来的是内置快照。表现是「用户在编辑器里改的战斗配置，每次打开都没了」，
         // 而 tsc 和 npm test 全程零报错。
         case 'combats': return { ...doc, combats: value as EditorDoc['combats'] };
+        // 与 combats 同批的道理：少了这个 case，磁盘上的 labels.json 会被静默丢弃、
+        // 读回来的是内置快照（「改的显示名每次打开都没了」），tsc 和 npm test 零报错。
+        case 'labels': return { ...doc, labels: value as EditorDoc['labels'] };
+        // 同批道理 ×3：少了这个 case，磁盘上的 chats.json 会被静默丢弃
+        case 'chats': return { ...doc, chats: value as EditorDoc['chats'] };
+        // 同批道理 ×4：少了这个 case，磁盘上的 tides.json 会被静默丢弃——
+        // 用户在编辑器里改的虫潮配置每次打开都没了，而 tsc/npm test 零报错。
+        case 'tides': return { ...doc, tides: value as EditorDoc['tides'] };
         default: return doc;
     }
 };

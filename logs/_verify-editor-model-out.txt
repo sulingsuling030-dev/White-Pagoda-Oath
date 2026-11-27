@@ -1,0 +1,56 @@
+﻿=== 1. 老草稿体检：labels 已就位，chats 缺键必须被如实报出来 ===
+  ✓ 未迁移的老草稿 labels 相关 error = 0（老草稿本身已带 labels）  []
+  ✓ 未迁移的老草稿确实有 chats 结构错误（且只有「整体不是对象」这一条）  ["error:chats:整体不是对象"]
+  ✓ 该错误被标成 error（会拦保存，不是 warn）
+
+=== 2. fillDoc 迁移后：labels 相关错误必须归零 ===
+  ✓ fillDoc 后 labels 是对象
+  ✓ fillDoc 后 labels 相关 error = 0  []
+  ✓ fillDoc 后 labels 相关 warn = 0  []
+  ✓ 补上来的内容 = 磁盘 labels.json（内置快照）
+  ✓ 写死字面量交叉核对：player.stamina 的显示名是「体力」  体力
+  ✓ 写死字面量交叉核对：characters.craving 的显示名是「好感」  好感
+  ✓ 迁移不动原有内容：events 条数保持  期望 11 / 实际 11
+  ✓ 迁移不动原有内容：calendar / combats 保持磁盘值
+
+=== 3. 用户改过的 labels 不能被内置快照盖掉 ===
+  ✓ 自定义 player 分区保留  耐力值
+  ✓ 自定义 characters 分区保留  眷恋
+  ✓ 自定义 version 保留  2
+  ✓ 只写了 player、缺 characters → 只补缺失的那一块  {"craving":"好感","paranoia":"固执","pollution":"侵蚀度","brutality":"戾气","shielding":"心防"}
+  ✓ version 不是数字 → 回落到内置版本号（1）  1
+
+=== 4. 坏形状兜底：不能让编辑器白屏 / 保存崩 ===
+  ✓ labels = 字符串 不抛错且补成内置快照  {"stamina":"体力","sanity":"理智","empathy":"疏导力","shielding":"屏障","merit":"名望","cleanliness":"清洁度","day":"天数"}
+  ✓ labels = 数组 不抛错且补成内置快照  {"stamina":"体力","sanity":"理智","empathy":"疏导力","shielding":"屏障","merit":"名望","cleanliness":"清洁度","day":"天数"}
+  ✓ labels = null 不抛错且补成内置快照  {"stamina":"体力","sanity":"理智","empathy":"疏导力","shielding":"屏障","merit":"名望","cleanliness":"清洁度","day":"天数"}
+  ✓ labels = 数字 不抛错且补成内置快照  {"stamina":"体力","sanity":"理智","empathy":"疏导力","shielding":"屏障","merit":"名望","cleanliness":"清洁度","day":"天数"}
+
+=== 5. chats：fillDoc 迁移后，chats 相关错误必须归零 ===
+  ✓ fillDoc 后 chats 是对象
+  ✓ fillDoc 后 chats 相关 error = 0  []
+  ✓ fillDoc 后 chats 相关 warn = 0  []
+  ✓ 补上来的内容 = 磁盘 chats.json（内置快照）
+  ✓ 写死字面量交叉核对：ALEX.initial.prompt = 「有事？」  有事？
+  ✓ 迁移不动原有内容：events 条数保持  期望 11 / 实际 11
+  ✓ 迁移不动原有内容：labels 保持磁盘值
+
+=== 6. chats：用户改过的树不被盖掉 / 坏形状兜底 ===
+  ✓ 自定义对话树保留（不被内置快照盖掉）  自定义的开场白
+  ✓ 自定义里没有的树不会被塞回来（SAMUEL 仍缺席）
+  ✓ chats = 字符串 不抛错且补成内置快照  ["ALEX","SAMUEL","JULIAN","ZERO"]
+  ✓ chats = 数组 不抛错且补成内置快照  ["ALEX","SAMUEL","JULIAN","ZERO"]
+  ✓ chats = null 不抛错且补成内置快照  ["ALEX","SAMUEL","JULIAN","ZERO"]
+  ✓ chats = 数字 不抛错且补成内置快照  ["ALEX","SAMUEL","JULIAN","ZERO"]
+
+=== 7. 空草稿 / 导出文件清单 ===
+  ✓ fillDoc({}) 四个后加键全部兜底（calendar / combats / labels / chats）
+  ✓ 导出文件数 = 8（第 8 个是 chats.json）  8
+  ✓ 导出清单里有 data/labels.json
+  ✓ 导出清单里有 data/chats.json
+  ✓ labels.json 文本可 JSON.parse，且 stamina 显示名 = 体力
+  ✓ chats.json 文本可 JSON.parse，且 ALEX.initial.prompt = 「有事？」
+
+===== verify-editor-model 结果：39 通过 / 0 失败 =====
+✔ 编辑器文档迁移（老草稿补键）断言全部通过
+exit=0

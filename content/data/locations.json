@@ -16,21 +16,27 @@
         "label": "深度睡眠",
         "description": "恢复全部体力，进入第二天",
         "staminaCost": 0,
-        "timeCost": 8,
-        "changes": [],
+        "timeCost": 7,
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "stamina",
+            "value": 100
+          }
+        ],
         "resultLog": "你睡得很沉。"
       },
       {
         "id": "rest_on_sofa",
         "label": "小憩",
-        "description": "恢复少量体力",
+        "description": "恢复少量理智",
         "staminaCost": 0,
-        "timeCost": 1,
+        "timeCost": 2,
         "changes": [
           {
             "target": "PLAYER",
-            "stat": "stamina",
-            "value": 10
+            "stat": "sanity",
+            "value": 20
           }
         ],
         "resultLog": "你在沙发上眯了一会儿。"
@@ -137,45 +143,6 @@
         "resultLog": "你记录下了哨兵们的战斗数据。"
       },
       {
-        "id": "guide_soothe",
-        "label": "尝试疏导",
-        "description": "为疲惫的哨兵进行简单的精神疏导。",
-        "staminaCost": 20,
-        "timeCost": 2,
-        "changes": [
-          {
-            "target": "PLAYER",
-            "stat": "merit",
-            "value": 5
-          },
-          {
-            "target": "PLAYER",
-            "stat": "empathy",
-            "value": 1
-          }
-        ],
-        "resultLog": "你的精神触梢抚平了他们的躁动。"
-      },
-      {
-        "id": "chat_alex",
-        "label": "找亚历克斯",
-        "description": "他大概又在训练场发泄多余的精力。",
-        "staminaCost": 5,
-        "timeCost": 1,
-        "changes": [],
-        "resultLog": "（触发剧情）"
-      },
-      {
-        "id": "enter_alex_mindscape",
-        "label": "进入亚历克斯的精神域",
-        "description": "把手贴上他的后背，展开一场精神域疏导战。",
-        "staminaCost": 20,
-        "timeCost": 1,
-        "changes": [],
-        "resultLog": "你把手按在他滚烫的后颈上。世界塌缩成一片烧红的铁皮。",
-        "startCombatId": "combat_alex_01"
-      },
-      {
         "id": "calm_alex",
         "label": "替他压一压侵蚀",
         "description": "把精神触梢探进去，替他把翻涌的侵蚀压下去一点。",
@@ -194,6 +161,16 @@
           }
         ],
         "resultLog": "你把精神触梢探进去，替他把翻涌的东西一寸一寸压回去。他的呼吸慢了下来。（侵蚀 -10 / 体力 -10）"
+      },
+      {
+        "id": "training_ground_enter_combat",
+        "label": "训练",
+        "description": "进入他的精神域，展开一场疏导战。",
+        "staminaCost": 0,
+        "timeCost": 0,
+        "changes": [],
+        "resultLog": "",
+        "startCombatId": "combat_alex_new"
       }
     ]
   },
@@ -273,8 +250,8 @@
       },
       {
         "id": "invite_samuel_dorm",
-        "label": "邀请塞缪尔去宿舍",
-        "description": "尝试邀请他去你的私人空间。",
+        "label": "邀请卡斯帕",
+        "description": "尝试邀请他去你的宿舍坐坐",
         "staminaCost": 20,
         "timeCost": 1,
         "changes": [],

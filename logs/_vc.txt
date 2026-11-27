@@ -1,0 +1,297 @@
+=== 1. §8.8 手算总表：11 个样本逐格对齐 ===
+  ✓ 战例 A（ALEX）结局 = WIN  实际 = WIN
+  ✓ 战例 A 回合数 = 5  实际 = 5
+  ✓ 战例 A 剩余理智 = 56  实际 = 56
+  ✓ 战例 A 全程侵蚀度非负（clamp 口径）  实际最小 = 39
+  ✓ 战例 B（ALEX）结局 = WIN  实际 = WIN
+  ✓ 战例 B 回合数 = 9  实际 = 9
+  ✓ 战例 B 剩余理智 = 12  实际 = 12
+  ✓ 战例 B 全程侵蚀度非负（clamp 口径）  实际最小 = 40
+  ✓ 战例 C（ALEX）结局 = LOSE·SANITY  实际 = LOSE·SANITY
+  ✓ 战例 C 回合数 = 10  实际 = 10
+  ✓ 战例 C 剩余理智 = 0  实际 = 0
+  ✓ 战例 C 全程侵蚀度非负（clamp 口径）  实际最小 = 52
+  ✓ 战例 C′（ALEX）结局 = WIN  实际 = WIN
+  ✓ 战例 C′ 回合数 = 7  实际 = 7
+  ✓ 战例 C′ 剩余理智 = 34  实际 = 34
+  ✓ 战例 C′ 全程侵蚀度非负（clamp 口径）  实际最小 = 35
+  ✓ 战例 D-0（SAMUEL）结局 = LOSE·TIMEOUT  实际 = LOSE·TIMEOUT
+  ✓ 战例 D-0 回合数 = 12  实际 = 12
+  ✓ 战例 D-0 剩余理智 = 4  实际 = 4
+  ✓ 战例 D-0 全程侵蚀度非负（clamp 口径）  实际最小 = 55
+  ✓ 战例 D-1（SAMUEL）结局 = WIN  实际 = WIN
+  ✓ 战例 D-1 回合数 = 10  实际 = 10
+  ✓ 战例 D-1 剩余理智 = 28  实际 = 28
+  ✓ 战例 D-1 全程侵蚀度非负（clamp 口径）  实际最小 = 40
+  ✓ 战例 D-2（SAMUEL）结局 = WIN  实际 = WIN
+  ✓ 战例 D-2 回合数 = 7  实际 = 7
+  ✓ 战例 D-2 剩余理智 = 52  实际 = 52
+  ✓ 战例 D-2 全程侵蚀度非负（clamp 口径）  实际最小 = 40
+  ✓ 战例 D-3（SAMUEL）结局 = WIN  实际 = WIN
+  ✓ 战例 D-3 回合数 = 4  实际 = 4
+  ✓ 战例 D-3 剩余理智 = 76  实际 = 76
+  ✓ 战例 D-3 全程侵蚀度非负（clamp 口径）  实际最小 = 40
+  ✓ 战例 E-1（JULIAN）结局 = WIN  实际 = WIN
+  ✓ 战例 E-1 回合数 = 3  实际 = 3
+  ✓ 战例 E-1 剩余理智 = 86  实际 = 86
+  ✓ 战例 E-1 全程侵蚀度非负（clamp 口径）  实际最小 = 37
+  ✓ 战例 E-2（ZERO）结局 = WIN  实际 = WIN
+  ✓ 战例 E-2 回合数 = 6  实际 = 6
+  ✓ 战例 E-2 剩余理智 = 50  实际 = 50
+  ✓ 战例 E-2 全程侵蚀度非负（clamp 口径）  实际最小 = 37
+  ✓ 战例 F（SAMUEL）结局 = WIN  实际 = WIN
+  ✓ 战例 F 回合数 = 11  实际 = 11
+  ✓ 战例 F 剩余理智 = 50  实际 = 50
+  ✓ 战例 F 全程侵蚀度非负（clamp 口径）  实际最小 = 34
+
+=== 2. 负向：不该触发的结局必须计数为 0 ===
+  ✓ 11 个样本里「胜」恰 9 场（其余 2 场是设计意图的明确「不行」）  实际 = 9
+  ✓ 11 个样本里「败」恰 2 场（C 理智耗尽 / D-0 回合耗尽）  实际 = 2
+  ✓ 11 个样本里「撤退」恰 0 场（没有任何样本按撤退）  实际 = 0
+  ✓ 「污染 > 胜利线却判 WIN」的次数 = 0  实际 = 0
+  ✓ 练度一项没动，只把好感 40 → 75：败 → 胜  好感40 = LOSE / 好感75 = WIN
+  ✓ 刷好感后不再出现「败」
+
+=== 3. 极值可达性：sootheMin 的「不死锁」保证 ===
+  ✓ 心防 100（最高）+ 疏导力 0 + 好感 0 → 疏导量 = 1（不是 0 / 不是负数）  实际 = 1
+  ✓ 任何配置下疏导量都 > 0（再高的心防也永远留着一条能推动的路）
+  ✓ SAMUEL（心防 95 / 好感 10）疏导量 = 1（§8.5 路线 D-0 的起点）  实际 = 1
+  ✓ 疏导力 100 / 好感 100 / 心防 0 → 疏导量 = 12  实际 = 12
+
+=== 4. 承伤与屏障（§8.1 通用换算表 + §4.2 封顶规则）===
+  ✓ ALEX（戾气 60）每回合承伤 = 11  实际 = 11
+  ✓ SAMUEL（戾气 20）每回合承伤 = 8  实际 = 8
+  ✓ JULIAN（戾气 10）每回合承伤 = 7  实际 = 7
+  ✓ ZERO（戾气 50）每回合承伤 = 10  实际 = 10
+  ✓ ALEX 屏障回合承伤 = 4（round(11.2 × 0.35) = round(3.92)）  实际 = 4
+  ✓ SAMUEL 屏障回合承伤 = 3  实际 = 3
+  ✓ JULIAN 屏障回合承伤 = 3  实际 = 3
+  ✓ ZERO 屏障回合承伤 = 4  实际 = 4
+  ✓ 屏障 100 时承伤 = 5（§8.7 战例 F）  实际 = 5
+  ✓ 屏障回复 = 3（min(2+⌊40/25⌋, 11)）  实际 = 3
+  ✓ 屏障回复永不超过本回合实际承伤（净收益恒 ≤ 0）  实际 = 2
+  ✓ 屏障回合结束时 sanity 不高于回合开始时（100 → 99，净 −1）  实际 = 99
+  ✓ 屏障的净收益恒 ≤ 0（它救的是命，不是进度）  实际净收益 = -1
+  ✓ 安抚输出（好感 10）= 1  实际 = 1
+  ✓ 安抚输出（好感 60）= 3  实际 = 3
+  ✓ 安抚输出（好感 45）= 2  实际 = 2
+
+=== 5. 分档与一致性（E6 结构性不变量）===
+  ✓ 侵蚀度 40 → 冷静档（回涨 0）  实际 = 0
+  ✓ 侵蚀度 55 → 躁动档（回涨 1）  实际 = 1
+  ✓ 侵蚀度 60 → 躁动档（回涨 1，区间 41–60 的闭区间上界）  实际 = 1
+  ✓ 侵蚀度 61 → 狂化档（回涨 2）  实际 = 2
+  ✓ 侵蚀度 81 → 暴走档（回涨 3）  实际 = 3
+  ✓ 侵蚀度 100 → 暴走档（回涨 3）  实际 = 3
+  ✓ 档位对象可取到（tierOf 命中上界）  实际 = 60
+  ✓ E6：successLine === tiers[0].maxPollution（40）  successLine = 40 / tiers[0] = 40
+  ✓ 达成胜利的那一回合敌人不出手（理智不减）  理智 = 100 / 结局 = WIN
+
+=== 6. B2 = A′：CombatState 不入存档，理智一次性写回 ===
+  ✓ SAVE_TOP_LEVEL_KEYS 里没有任何 combat 开头的键（战斗状态不入存档）
+  ✓ 删掉的 combatDaily 不在白名单里（v1.0 N5：不要次数限制）
+  ✓ 结算把战斗中累计的承伤一次性写回（playerSanity = 56）  实际 = 56
+  ✓ applyCombatResult 不就地修改入参（纯函数）
+  ✓ 写回后 player.sanity = 56  实际 = 56
+  ✓ 写回后角色侵蚀度 = 本场终值 39（胜块 pollutionDelta = 0）  实际 = 39
+  ✓ 胜利收益 · 角色好感 40 → 43  实际 = 43
+  ✓ 胜利收益 · 角色戾气 60 → 58  实际 = 58
+  ✓ 胜利收益 · 角色固执 30 → 30（赢了不该让他更疑心）  实际 = 30
+  ✓ 胜利收益 · 玩家疏导力 60 → 62  实际 = 62
+  ✓ 胜利收益 · 玩家屏障 40 → 41  实际 = 41
+  ✓ 胜利收益 · 玩家名望 10 → 11  实际 = 11
+  ✓ 胜利 flag 由数据给出并原样合入（combat_won_alex_01）
+  ✓ 结算后 GameState 里没有战斗计数器（不设次数限制）
+  ✓ 结算时间 = 2h，与回合数无关（§6-1：打 5 回合也是 2h）  实际 = 2
+  ✓ 打 9 回合的战例 B 结算时间同样是 2h
+
+=== 7. 撤退 / 败：收益块路由与「进度作废」闸门 ===
+  ✓ 结局 → 收益块路由：WIN → onWin（timeCost 2）
+  ✓ 结局 → 收益块路由：LOSE·SANITY → onLoseSanity
+  ✓ 结局 → 收益块路由：LOSE·TIMEOUT → onLoseTimeout
+  ✓ 结局 → 收益块路由：RETREAT → onRetreat（timeCost 1）
+  ✓ 撤退前已推进 2 回合（污染 49、理智 78）  污染 = 49 / 理智 = 78
+  ✓ 撤退立刻结束战斗，敌人本回合不行动（理智仍是 78）
+  ✓ 撤退：本场进度全部作废，侵蚀度回退到进场值 55  实际 = 55
+  ✓ 撤退：已承受的理智损失照算不退（78）  实际 = 78
+  ✓ 撤退：零收益 · 角色好感不变（40）  实际 = 40
+  ✓ 撤退：零收益 · 玩家疏导力不变（60）  实际 = 60
+  ✓ 撤退：零收益 · 不给任何 flag  {}
+  ✓ 撤退结算时间 = 1h（比胜/败快）  实际 = 1
+
+=== 8. 入场门槛：T2 / T3（v1.0 起没有 T4 额度）===
+  ✓ T2 侵蚀度不足（54 < 55）→ 不开战
+  ✓ T3 理智不足（34 < 35）→ 不开战
+  ✓ T2/T3 全满足 → 开战
+  ✓ 侵蚀度刚好卡在门槛（55）→ 能打（门槛是 ≥ 不是 >）
+  ✓ 理智刚好卡在门槛（35）→ 能打
+  ✓ 连打 5 场都能开（不设次数限制：第 2 场不会被额度拦住）
+
+=== 9. startCombatId 三件套（字段 / 读取点 / 断言）===
+  ✓ 选项是 undefined → null
+  ✓ 选项没挂 startCombatId → null
+  ✓ startCombatId 是非字符串（手改档）→ null
+  ✓ startCombatId 是空串 → null
+  ✓ startCombatId 全空白 → null
+  ✓ startCombatId 正常 → 原样返回
+
+=== 10. 模块准入（R1–R4）与纯函数性 ===
+  ✓ combat.ts 不 import content/（数据全部由参数传入）
+  ✓ combat.ts 不建 enum（指令与结局都用字符串字面量联合）
+  ✓ combat.ts 不碰 React / DOM
+  ✓ combat.ts 全文禁 Math.random / crypto / Date.now / performance.now（随机与时钟只准出现在 UI 层）
+  ✓ combat.ts 的 ../types.ts 导入全部带 import type（1 处）  import type { CombatCommand, CombatGlobalConfig, CombatTier, CombatState, CombatEncounter, CombatRewards, CombatOutcome, CombatLoseReason, CombatEntry, CharacterId, GameState, StatChange, } from '../types.ts'
+  ✓ combatEntry.ts 不 import content/（数据全部由参数传入）
+  ✓ combatEntry.ts 不建 enum（指令与结局都用字符串字面量联合）
+  ✓ combatEntry.ts 不碰 React / DOM
+  ✓ combatEntry.ts 全文禁 Math.random / crypto / Date.now / performance.now（随机与时钟只准出现在 UI 层）
+  ✓ combatEntry.ts 的 ../types.ts 导入全部带 import type（1 处）  import type { EventChoice, LocationAction, CombatEncounter, CombatGlobalConfig, CombatTier, CharacterId, LocationId, } from '../types.ts'
+  ✓ combatRoll.ts 不 import content/（数据全部由参数传入）
+  ✓ combatRoll.ts 不建 enum（指令与结局都用字符串字面量联合）
+  ✓ combatRoll.ts 不碰 React / DOM
+  ✓ combatRoll.ts 全文禁 Math.random / crypto / Date.now / performance.now（随机与时钟只准出现在 UI 层）
+  ✓ combatRoll.ts 的 ../types.ts 导入全部带 import type（1 处）  import type { CombatEncounter, LocationId } from '../types.ts'
+  ✓ actionGate.ts 不 import content/（数据全部由参数传入）
+  ✓ actionGate.ts 不建 enum（指令与结局都用字符串字面量联合）
+  ✓ actionGate.ts 不碰 React / DOM
+  ✓ actionGate.ts 全文禁 Math.random / crypto / Date.now / performance.now（随机与时钟只准出现在 UI 层）
+  ✓ actionGate.ts 的 ../types.ts 导入全部带 import type（0 处）
+  ✓ stepCombat 不改入参（返回新对象）
+  ✓ 一步之后：污染 51 / 理智 89 / 回涨后 52（§8.2 第 1 回合）  污染 = 52 / 理智 = 89
+  ✓ 战斗已结束后下指令不改变状态
+
+=== 11. 数据锚定：combats.json 全局参数 + ALEX 手算表前提 / 全角色数值合法性 ===
+  ✓ globals 恰 16 项（实际 16）
+  ✓ combats.json 的 globals 与 §2.1 终值表逐项一致
+  ✓ tiers 长度 = 4
+  ✓ tiers 与 §2.2 分档表逐档一致  [{"maxPollution":40,"regen":0,"label":"冷静"},{"maxPollution":60,"regen":1,"label":"躁动"},{"maxPollution":80,"regen":2,"label":"狂化"},{"maxPollution":100,"regen":3,"label":"暴走"}]
+  ✓ 末档上界 = 100
+  ✓ E6：数据里的 successLine === tiers[0].maxPollution
+  ✓ ALEX 心防/戾气/好感 = 50/60/40（现行 v1.0 §2.3 手算表前提）  实际 = 50/60/40
+  ✓ 全角色数值合法性：characters.json 全体角色 5 字段无非法值（期望 0 条问题）
+  ✓ 自检 · 缺 craving → 恰 1 条问题  P1 · craving · 实际值 undefined · 字段缺失
+  ✓ 自检 · craving = NaN → 恰 1 条问题  P2 · craving · 实际值 NaN · 不是有限数（非 number / NaN / Infinity）
+  ✓ 自检 · craving = Infinity → 恰 1 条问题  P3 · craving · 实际值 Infinity · 不是有限数（非 number / NaN / Infinity）
+  ✓ 自检 · craving = 1.5（非整数） → 恰 1 条问题  P4 · craving · 实际值 1.5 · 不是整数
+  ✓ 自检 · craving = -1（越下界） → 恰 1 条问题  P5 · craving · 实际值 -1 · 越界（须 0–100）
+  ✓ 自检 · craving = 101（越上界） → 恰 1 条问题  P6 · craving · 实际值 101 · 越界（须 0–100）
+  ✓ 自检 · 全合法样本（5 字段都是 0）→ 0 条问题
+  ✓ 自检 · 坏值出现在第 2 个角色也抓得到（遍历全体，不是只看首个 / 只认写死 id）
+
+=== 12. 开战门槛与快照构建（UI 侧唯一入口，不许另判一遍）===
+  ✓ startCombatId 死链（查不到遭遇）→ UNKNOWN_ENCOUNTER，且不带回遭遇
+  ✓ T2 侵蚀度不足 → LOW_POLLUTION
+  ✓ T3 理智不足 → LOW_SANITY
+  ✓ T2/T3 同时不满足 → 先报 T2（顺序固定）
+  ✓ 四门全过 → ok，且把遭遇带回给 UI 开场
+  ✓ buildCombatSetup：id 取自遭遇、数值取自实时档案（敌人强度 100% 读档案）  {"encounterId":"combat_alex_01","characterId":"ALEX","pollution":80,"shielding":50,"sanity":100}
+  ✓ buildCombatContext：戾气/好感/疏导力/屏障按位落槽（四槽互不相同，任一填反必红）
+  ✓ builders → createCombat → stepCombat 第 1 回合 = 侵蚀 54 / 理智 93（按 11/22/33/44 手算）  实际 = 54 / 93
+
+=== 13. UI 接线：startCombatId 的消费者真的存在 ===
+  ✓ engine 侧读取点：applyEventChoice 把 startCombatId 回传给调用方
+  ✓ UI 侧消费者（一次性入口）：App 读 result.startCombatId 后真的拿它去开战
+  ✓ UI 侧消费者（常驻入口）：App 用 combatIdFromAction 读行动上的战斗并真的去开战
+  ✓ UI 侧消费者（随机入口）：App 进地点时构造 pickEncounterOnEnter 调用，Math.random 在 UI 层产生
+  ✓ UI 侧消费者：App 真的渲染了战斗覆盖层与结算面板
+  ✓ A′ 落账：战斗结束走 applyCombatResult 一次性写回（战斗中不碰 GameState）
+  ✓ 覆盖层一律调 stepCombat，没在 UI 里另抄一份公式（无 floor/round）
+  ✓ 术语纪律：角色侧走 charStatLabel(心防)、玩家侧走 playerStatLabel(屏障)
+  ✓ 术语纪律：界面文本里没有裸写 shielding
+  ✓ events.json 至少挂了一个战斗入口（否则战斗永远不可达）  combat_alex_new_2
+  ✓ 挂上去的战斗全部指向 combats.json 里存在的遭遇  combat_alex_new_2
+
+=== 14. 随机入口：rollEncounter 四条边界（方案 §10）===
+  ✓ rollEncounter(0.35, 0.34) === true（0.34 落在 0.35 以内）
+  ✓ rollEncounter(0.35, 0.36) === false（0.36 超出 0.35）
+  ✓ rollEncounter(1, 0.99) === true（chance=1 必遇）
+  ✓ rollEncounter(1, 1) === true（必遇对 roll 取值域外的兜底）
+  ✓ chance 为负 → 不触发（非法配置不炸、不判中）
+  ✓ chance = 0 → 不触发（「概率 0」是非法配置，唯一合法表示是删掉字段）
+  ✓ chance = NaN → 不触发
+  ✓ chance 非数字（字符串 "0.5"）→ 不触发
+  ✓ roll = NaN → 不触发
+  ✓ roll 非数字（null）→ 不触发
+
+=== 15. locationId 的读取点：encountersAtLocation ===
+  ✓ 按地点取子集：TRAINING_GROUND 上恰 2 场（chance 挂不挂都算「挂在这」）  实际 = combat_alex_01,combat_alex_03
+  ✓ 按地点隔离：DORM 只取到挂在 DORM 的那 1 场（不含训练场的）  实际 = combat_alex_02
+  ✓ 整个列表没有的地点 → 空数组
+  ✓ encounters 非数组（半成品数据）→ 空数组不抛
+  ✓ 返回的是子集（不改原数组）
+
+=== 16. 三种入口收敛到同一道门（gateCombat / pickEncounterOnEnter）===
+  ✓ 随机入口「能打到」：roll 0.3 < chance 0.35 且门槛全过 → 带回遭遇
+  ✓ 随机入口「打不到」：roll 0.9 ≥ chance 0.35 → null（这次没撞见）
+  ✓ 随机入口「打不到」：掷中但侵蚀度 54 < 55 → null（同一道 gate 拦住）
+  ✓ 没挂 chance 的遭遇不参与随机（roll=0 也轮不到它）
+  ✓ 常驻入口「能打到」：combatIdFromAction 读出行动上的战斗 id
+  ✓ 常驻入口「打不到」：空串/空白 startCombatId → null（= 这条行动不挂战斗）
+  ✓ 常驻入口「打不到」：非字符串（手改档写成数字）→ null
+  ✓ 常驻入口「打不到」：行动没挂 startCombatId → null
+  ✓ 两种载体同一套容错：combatIdFromAction 与 combatIdFromChoice 对同一份坏数据判定一致
+
+=== 17. 数值边界（方案 §2.3，删次数限制后的可达域）===
+  ✓ 入场 55：胜 · 5 回合 · 理智剩 56（=战例 A）  实际 = WIN/5/56
+  ✓ 入场 55：终值侵蚀 39  实际 = 39
+  ✓ 入场 65：胜 · 9 回合 · 理智剩 12  实际 = WIN/9/12
+  ✓ 入场 66：胜 · 10 回合 · 理智剩 1（悬崖边最后一格可胜）  实际 = WIN/10/1
+  ✓ 入场 67：胜 · 10 回合 · 理智剩 1（悬崖边最后一格可胜）  实际 = WIN/10/1
+  ✓ 入场 68：必败 · 理智耗尽（SANITY）—— 纯疏导可达域的上界  实际 = LOSE·SANITY
+  ✓ 入场 80：必败（不许因为「高侵蚀」反而能赢）  实际 = LOSE·SANITY
+
+=== 18. N4：数值只随玩家的选择变（小时 Tick 零增减）===
+  ✓ N4：applyHourTick 存在且函数体可取到（守卫挂上钩子）
+  ✓ N4：玩家侧唯一的 Tick 写点是 cleanliness（清洁度衰减，既有设计保留）
+  ✓ N4：角色侧零写点（characters 不出现在任何赋值目标上）
+  ✓ N4：九个养成/战斗属性在 Tick 里零赋值（9 项逐一扫）
+
+=== 19. 三件套：三种入口的编辑器写入点已在位（Step 19-20 已落地）===
+  ✓ 写入点①：combatForm 有 setEncounterChance（概率五档落盘）
+  ✓ 写入点①：设「安全」是真的 delete 掉 chance 键，不是写成 0 或 null
+  ✓ 写入点①：概率下拉的 onChange 真的绑到 setEncounterChance（锚到「遇到它的概率」标签 → select → onChange）  onChange={e => {
+                                                                    const v = e.target.value;
+                                                                    const chance = v === 'SAFE' ? null : Number(v);
+                                                                    patchCombats(c => setEncounterChance(c, enc.id, chance));
+  ✓ 写入点①：概率只给五档预设（CHANCE_PRESETS），不给自由小数输入框
+  ✓ 写入点①：新建遭遇默认概率写死 0.5（默认 0 是非法值，会当场造出过不了校验的数据）
+  ✓ 写入点①：危险徽标由 chance 派生（dangerBadgeOf 是函数，不是数据字段）
+  ✓ 写入点②：LocationPanel 有行动级「进入战斗」下拉（常驻入口）
+  ✓ 写入点②：下拉的 onChange 真的绑到 setActionStartCombatId（锚到「进入战斗」标签 → select → onChange）  onChange={e => applyToSelected(loc => setActionStartCombatId(loc, a.id, e.target.value))}>
+  ✓ 写入点②：留空 = 删键（setActionStartCombatId 里 delete startCombatId），不是写空串
+  ✓ 写入点③：EventForm 选项上有「进入战斗」下拉，且 onChange 真绑到 startCombatId  onChange={e => onChange({ startCombatId: e.target.value || undefined })}>
+  ✓ 写入点③：留空走删键（patchChoice 里 delete 掉未定义的字段），与常驻入口同口径  delete next[k];
+  ✓ 写入点③：删键是通用的（对 p 的每个 undefined 键都删），不是只盯 startCombatId 一处  for (const k of Object.keys(p)) {
+                    if ((p as Record<string, unknown>)[k] === undefined) delete next[k]
+  ✓ 写入点④：「此处战斗」里有「所在地点」下拉，且 onChange 绑到 patchEncounterEntry 的 locationId  onChange={e => patchCombats(c => patchEncounterEntry(c, enc.id, { locationId: e.target.value as LocationId }))}>
+  ✓ 写入点④：LocationPanel 真的调用 orphanEncountersOf 取僵尸列表
+  ✓ 写入点④：僵尸遭遇是「标红 + 可改回」，不是只提示（有把 locationId 改回去的下拉）
+  ✓ combatForm 导出 orphanEncountersOf（判定逻辑在纯模块里，不在 JSX 里）
+  ✓ EditorApp 给 LocationPanel 传 combats 且 onCombatsChange 回写第 6 个文件
+  ✓ EditorApp 给 EventForm 传 combats（锚定到 EventForm 标签，不是全文搜同一串）
+  ✓ EditorApp 里 combats={doc.combats} 至少出现 2 处（两个面板各一）  实际 = 2
+  ✓ 数据侧：常驻入口（地点行动挂 startCombatId）至少 1 例
+  ✓ 数据侧：随机入口（encounter 挂 chance）至少 1 例
+  ✓ 数据侧：一次性入口（事件选项挂 startCombatId）至少 1 例
+
+=== 20. 覆盖层互斥闸（弹窗开着时不许执行行动）===
+  ✓ 什么都没开 → 覆盖层没开 → 行动可执行
+  ✓ 三个字段全是 null → 覆盖层没开
+  ✓ 剧情弹窗开着 → isOverlayOpen 为 true
+  ✓ 剧情弹窗开着 → 行动不可执行（canExecuteAction 为 false）
+  ✓ 战斗覆盖层开着 → 行动不可执行
+  ✓ 战斗结算页开着 → 行动不可执行
+  ✓ 三个覆盖层同时开着 → 行动不可执行
+  ✓ 弹窗关掉（null）→ 立刻放行
+  ✓ undefined 与 null 等价（useState 初值两种写法都能过）
+  ✓ falsy 但不是 null/undefined 的值（0）不视为「关」—— 口径与 null 判定一致
+  ✓ 空字符串同样不视为「关」
+  ✓ canExecuteAction 与 isOverlayOpen 恒为反相（两条路不能给出相反答案）
+  ✓ 【静态】行动入口 handleActionWithState 在 applyLocationAction 之前先过闸
+  ✓ 【静态】地点移动 handleLocationSelect 在 applyTravel 之前先过闸
+  ✓ 【静态】handleLocationSelect 的 useCallback 依赖里带上了三个覆盖层状态
+  ✓ 【静态】阈值事件那个 useEffect 用的是同一个 isOverlayOpen（两处不各写一遍）
+  ✓ 【静态】App 从 engine/actionGate 导入这两个函数（不是本地重写一份）
+
+===== verify-combat 结果：251 通过 / 0 失败 =====
+✔ 战斗（回合结算 / 结算写回 / 额度 / 入口）断言全部通过

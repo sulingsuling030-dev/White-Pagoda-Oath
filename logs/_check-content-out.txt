@@ -1,0 +1,13 @@
+﻿===== 鍐呭鏁版嵁浣撴 (check-content) =====
+鏁版嵁瑙勬ā锛?1 浜嬩欢 / 4 瑙掕壊 / 12 鍦扮偣 / 30 琛屽姩 / 7 flag
+A14 鏋氫妇瀵归綈锛歀ocationId锛歟num 12 鈫?JSON 12锛岀己浜?JSON 0 / 缂轰簬 enum 0锛汣haracterId锛歟num 5锛堝惈 1 鍝ㄥ叺锛?鈫?JSON 4锛岀己浜?JSON 0 / 缂轰簬 enum 0
+A15 鍒濆鐘舵€佽閰嶏細App.tsx锛氳蛋 buildInitialState锛屾墜鎶勯敋鐐瑰懡涓?1/3锛沞ditor/sandbox.ts锛氳蛋 buildInitialState锛屾墜鎶勯敋鐐瑰懡涓?0/3
+A16 琛屽姩 special锛歴pecial 浣跨敤 0 澶勶紙0 绉嶏級
+A17 鍘嗘硶浣滄伅锛歴easons 4 / festivals 1 / 浣滄伅瑙勫垯 4 鏉★紙鍏朵腑涓嶅湪鍦?1 鏉★級
+鎴樻枟锛坈ombats.json锛夛細encounters 4锛堢粨绠楀潡 16锛? tiers 4
+A19 閫氳瀵硅瘽锛坈hats.json锛夛細瀵硅瘽鏍?4 妫?/ 鐘舵€?4 涓?/ 閫夐」 9 鏉?
+鈿?3 涓彁閱掞細
+  [A11] engine/actions.ts 鈥?銆宼rade_inhibitor_started銆嶆槸 engine 鍐欐鐨?flag锛堟暟鎹晶鏃犵櫥璁帮紝宸茬煡鍊哄姟路绗笁鎵规暟鎹寲锛?  [W1] combats.encounters[2] combat_zero_01 鈥?瑙掕壊銆孼ERO銆嶉樀钀?鑱岄樁鏈煡 鈥斺€?璇风‘璁や粬纭疄鍙鐤忓锛堝綋鍓嶆寜鍙枏瀵煎鐞嗭級
+  [A13] constants.ts INITIAL_FURNITURE 鈥?瀹跺叿寮曠敤鐨勮鍔ㄣ€宨nvite_samuel_dorm銆嶄笉鍦ㄥ鑸?DORM)鐨?actions 閲屸€斺€旇瀹跺叿鎸夐挳姘歌繙涓嶄細娓叉煋
+
+鉁?鏃犻敊璇紙鏈夋彁閱掞紝涓嶉樆鏂瀯寤猴級

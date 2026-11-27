@@ -1,0 +1,131 @@
+
+=== 1. 概率五档：只有预设，落盘值逐档写死 ===
+  ✓ CHANCE_PRESETS 恰 5 档  实际 = 5
+  ✓ 五档的 value 字面量 = null / 0.25 / 0.5 / 0.75 / 1  [null,0.25,0.5,0.75,1]
+  ✓ 「安全」档：chance 键从对象上真的消失了（不是 0 / 不是 null）  实际 = undefined
+  ✓ 「偶遇 25%」档：落盘 chance = 0.25  实际 = 0.25
+  ✓ 「常见 50%」档：落盘 chance = 0.5  实际 = 0.5
+  ✓ 「高危 75%」档：落盘 chance = 0.75  实际 = 0.75
+  ✓ 「必遇 100%」档：落盘 chance = 1  实际 = 1
+  ✓ 必遇 → 安全 再切一次：chance 键仍然消失（不残留）
+  ✓ 安全 → 偶遇：chance 回来了且 = 0.25
+  ✓ chance = 2（越界）被夹到 1
+  ✓ chance = -1（负数）被夹到 0（校验层会再判 error，这里只保证不写出更怪的值）
+  ✓ chance = NaN → 视作「安全」，删键（不写出 NaN 进 JSON）
+  ✓ 改一场的概率不影响别的遭遇
+
+=== 2. 新建遭遇：默认概率硬锚 0.5 ===
+  ✓ 新增后 encounters 长度 3 → 4  实际 = 4
+  ✓ 新遭遇落在本地点（locationId = 夹具地点）
+  ✓ 新遭遇默认 chance 写死 0.5 —— 默认 0 是非法值，会当场造出过不了校验的数据  实际 = 0.5
+  ✓ 新遭遇的默认门槛 = minPollution 55 / minSanity 35（照现有内容的口径）
+  ✓ 新遭遇 id 唯一（不与既有的三场冲突）  combat_alex_new
+  ✓ 新遭遇 id 非空字符串
+  ✓ 新遭遇带完整四块结算（onWin/onLoseSanity/onLoseTimeout/onRetreat）
+  ✓ 新增不改动原有遭遇（前 3 场原样保留）
+  ✓ 连加两场后 id 仍然两两不同  combat_alex_01 / combat_alex_02 / combat_sam_01 / combat_alex_new / combat_alex_new_2
+
+=== 3. 未建模字段必须存活（编辑器不认识的字段不许被抹掉）===
+  ✓ 夹具确实带上了未建模字段 zzzProbe
+  ✓ 改标题后未建模字段存活
+  ✓ 改门槛后未建模字段存活
+  ✓ 改概率后未建模字段存活
+  ✓ 设成「安全」后未建模字段仍然存活（删的是 chance，不是整场重建）
+  ✓ entry 层的未建模字段在改概率后存活
+  ✓ entry 层的未建模字段在设「安全」后存活（delete 只删 chance）
+  ✓ 改 minPollution 后 chance 还在（0.5）
+  ✓ 改 title 后 entry 原地不动（对象身份之外，值必须一致）
+  ✓ combats 顶层的未建模字段在新增遭遇后存活
+  ✓ combats 顶层未建模字段在删除遭遇后存活
+
+=== 4. 危险徽标由 chance 派生（绝不做成独立开关）===
+  ✓ chance 缺席 → ⚪ 安全区  {"icon":"⚪","label":"安全区"}
+  ✓ chance = 0.25 → 🟢 偶遇
+  ✓ chance = 0.5 → 🟡 常见
+  ✓ chance = 0.75 → 🟡 常见
+  ✓ chance = 1 → 🔴 高危
+  ✓ 四档图标两两不同（⚪/🟢/🟡/🔴 是四个可区分状态）
+  ✓ 同一场战斗改概率后徽标跟着变（派生，不是两个字段）
+
+=== 5. 列表：直接复用 engine 的 encountersAtLocation（不写第二份 filter）===
+  ✓ 本地点取到 2 场  实际 = 2
+  ✓ 取到的两场 id = combat_alex_01 / combat_alex_02  combat_alex_01,combat_alex_02
+  ✓ 别的地点只取到 1 场
+  ✓ 没有遭遇的地点 → 空数组（界面据此显示「未布置战斗（安全区）」）
+  ✓ 地点 id 为空字符串 → 空数组（不抛）
+  ✓ encounters 缺失 → 空数组（不抛）
+
+=== 6. 删除 / 复制 ===
+  ✓ 删除后长度 3 → 2  实际 = 2
+  ✓ 被删的那场不在列表里
+  ✓ 删除不改动其它遭遇
+  ✓ 删一个不存在的 id → 原样返回（不抛、不误删）
+  ✓ 复制后长度 3 → 4
+  ✓ 复制后 4 个 id 两两不同  combat_alex_01 / combat_alex_01_copy / combat_alex_02 / combat_sam_01
+  ✓ 复制保留了原场（不是「改名」，是「多一场」）  combat_alex_01 / combat_alex_01_copy / combat_alex_02 / combat_sam_01
+  ✓ 副本带「（副本）」后缀标题  失控边缘：亚历克斯（副本）
+  ✓ 副本带上了原对象的未建模字段
+  ✓ 副本的 chance 与原对象一致（0.5）
+  ✓ 副本紧跟在原对象之后（用户能在列表里一眼找到）
+  ✓ 副本是深拷贝：改副本不改原对象
+  ✓ 复制一个不存在的 id → 原样返回（不抛）
+
+=== 7. 常驻入口：行动上的 startCombatId（挂上 / 摘掉）===
+  ✓ 挂上：a1.startCombatId = combat_alex_01
+  ✓ 挂上后行动的未建模字段存活
+  ✓ 挂上后地点的未建模字段存活
+  ✓ 挂上后别的行动不动
+  ✓ 挂上改的是 a1，a2 原样
+  ✓ 摘掉：startCombatId 键真的消失（不是变成空串）  实际 = undefined
+  ✓ 摘掉后行动其余字段原样（staminaCost 5 / id a1）
+  ✓ 只填空格 = 当作没填（不写出一个 id 为空格的战斗引用）
+  ✓ 挂一个不存在的行动 id → 原样返回（不抛）
+  ✓ 常驻草稿 id 不与既有行动撞  training_ground_enter_combat
+  ✓ 常驻草稿自带 startCombatId = 该场战斗
+  ✓ 常驻草稿有按钮文字（用户看得见）  进入「失控边缘：亚历克斯」
+  ✓ 常驻草稿 label 带上了战斗名
+  ✓ 同名战斗再挂一次，草稿 id 自动加后缀（不覆盖上一条）
+  ✓ mountsOfEncounter：查到常驻挂载（行动 a1）
+  ✓ mountsOfEncounter：查到随机（entry 有 chance）
+  ✓ mountsOfEncounter：查到一次性（事件 E1 的选项）
+  ✓ 没挂任何东西的战斗：常驻 null / 随机 false / 一次性 空
+
+=== 8. 所在地点（locationId）可挪 + 僵尸遭遇兜底 ===
+  ✓ 改 locationId 后不再出现在原地点列表里
+  ✓ 改 locationId 后出现在新地点列表里
+  ✓ 挪地点只动 locationId，chance / 门槛原样
+  ✓ 挪地点后未建模字段存活
+  ✓ 挪地点不动别的遭遇
+  ✓ 没有僵尸时（三场都挂真实地点）→ 空数组
+  ✓ locationId 挂到不存在的地点 → 被认成僵尸，列得出  combat_alex_01
+  ✓ 僵尸遭遇不出现在任何真实地点的列表里（所以它才叫僵尸）
+  ✓ 把僵尸挪回真实地点 → 从僵尸列表里消失（双向）
+  ✓ 治好后重新出现在该地点的列表里
+  ✓ locationId 为空串 → 也算僵尸（不是被当成「已指定」）
+  ✓ 地点列表为空 → 所有遭遇都是僵尸（不抛）
+  ✓ locations 为 undefined → 所有遭遇都是僵尸（不抛）
+
+=== 全局系数与档位（globals / tiers 的编辑器写入点） ===
+  ✓ 全局系数表单覆盖且只覆盖契约的 16 个键  roundLimit,successLine,sootheBase,empathyDiv,cravingDiv,shieldDiv,sootheMin,pacifyShieldCut,pacifyBase,pacifyCravingDiv,guardReduce,guardRecoverBase,guardRecoverShieldDiv,damageBase,brutalityDiv,shieldingDamageScale
+  ✓ 唯一允许小数的系数是 guardReduce（契约：其余全部整数）
+  ✓ 每个系数都有中文名与说明（给用户看的，不能留空）
+  ✓ 填 20 → roundLimit 变成 20  实际 20
+  ✓ 改一个系数，其余 15 个与未建模字段原样存活
+  ✓ tiers / encounters 不被碰
+  ✓ 整数字段填小数 12.7 → 取整 13
+  ✓ guardReduce 允许小数 0.5 原样保留
+  ✓ 空串 → 原样返回（输入框半成品不落盘）
+  ✓ 非数字 → 原样返回
+  ✓ 除数填 0 → 夹到护栏下限 1（0 会除零）
+  ✓ 回合上限填 999 → 夹到护栏上限 50
+  ✓ 减伤系数填 2 → 夹到 0.95
+  ✓ 改第 2 档的 regen → 5，其余档原样
+  ✓ 改档位时该档的未建模字段存活
+  ✓ globals / encounters 不被碰
+  ✓ 合法 4 档 → 无提示
+  ✓ 3 档 → 报长度
+  ✓ 上界不递增 → 报出来
+  ✓ 末档上界不是 100 → 报出来
+
+===== verify-combat-form 结果：110 通过 / 0 失败 =====
+✔ 战斗表单（概率五档 / 新建默认 / 未建模字段存活 / 徽标派生 / 增删改 / 常驻挂载）断言全部通过

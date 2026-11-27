@@ -3,9 +3,9 @@
 // 负责：清洁度衰减、天气轮转、随机加密邮件、污染警报
 // ============================================================
 
-import { GameState, WeatherType, LocationId, Character, CharacterClass, LogEntry } from '../types';
-import { LOCATIONS } from '../constants';
-import { formatTimeStr } from './time';
+import { GameState, WeatherType, LocationId, Character, CharacterClass, LogEntry } from '../types.ts';
+import { LOCATIONS } from '../constants.ts';
+import { formatTimeStr } from './time.ts';
 
 export const rollWeather = (): WeatherType => {
     const rand = Math.random();

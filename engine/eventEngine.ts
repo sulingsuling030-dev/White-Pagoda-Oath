@@ -6,10 +6,10 @@
 //      每次数值变化后由 App 调用检查 —— 核心循环的驱动器）
 // ============================================================
 
-import { GameState, GameEvent } from '../types';
+import type { GameState, GameEvent } from '../types.ts';
 // 走注册表而不是直接读 getAllEvents()：编辑器「试玩这条剧情」可在运行时替换整份剧情数据
-import { getAllEvents, findEventById } from '../content/eventRegistry';
-import { evalEventConditions } from './conditions';
+import { getAllEvents, findEventById } from '../content/eventRegistry.ts';
+import { evalEventConditions } from './conditions.ts';
 
 export { findEventById as getEventById };
 

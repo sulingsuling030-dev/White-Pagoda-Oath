@@ -9,14 +9,13 @@
     "build:game": "vite build",
     "build:editor": "vite build --config vite.config.editor.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-content.mjs && node --experimental-strip-types scripts/verify-saves.mjs && node --experimental-strip-types scripts/verify-backup.mjs && node --experimental-strip-types scripts/verify-locationform.mjs && node --experimental-strip-types scripts/verify-appearance.mjs && node --experimental-strip-types scripts/verify-cooldown.mjs && node --experimental-strip-types scripts/verify-combat.mjs && node --experimental-strip-types scripts/verify-combat-form.mjs",
+    "test": "node scripts/check-content.mjs && node --experimental-strip-types scripts/verify-saves.mjs && node --experimental-strip-types scripts/verify-backup.mjs && node --experimental-strip-types scripts/verify-locationform.mjs && node --experimental-strip-types scripts/verify-appearance.mjs && node --experimental-strip-types scripts/verify-cooldown.mjs && node --experimental-strip-types scripts/verify-combat.mjs && node --experimental-strip-types scripts/verify-combat-form.mjs && node --experimental-strip-types scripts/verify-conditions.mjs && node scripts/verify-engine.mjs && node --experimental-strip-types scripts/verify-chats.mjs && node scripts/verify-editor-model.mjs && node --experimental-strip-types scripts/verify-tidecombat.mjs",
     "build:log": "node scripts/build-with-log.mjs",
     "check": "node scripts/build-with-log.mjs --check-only",
     "check:strict": "node scripts/build-with-log.mjs --strict",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@google/genai": "^1.37.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3"
   },

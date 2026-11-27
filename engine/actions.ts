@@ -14,12 +14,12 @@
 import {
     GameState, LocationAction, StatChange, LogEntry, Character,
     CharacterId, LocationId, GameEvent
-} from '../types';
-import { SCENTS } from '../constants';
-import { formatTimeStr, advanceTime, getAbsoluteHour } from './time';
-import { getEventForAction } from './eventEngine';
-import { resolveCooldownHours } from './cooldown';
-import { combatIdFromChoice } from './combatEntry';
+} from '../types.ts';
+import { SCENTS } from '../constants.ts';
+import { formatTimeStr, advanceTime, getAbsoluteHour } from './time.ts';
+import { getEventForAction } from './eventEngine.ts';
+import { resolveCooldownHours } from './cooldown.ts';
+import { combatIdFromChoice } from './combatEntry.ts';
 
 // --- 冷却配置：行动 ID -> 冷却小时数 ---
 export const ACTION_COOLDOWNS: Record<string, number> = {
@@ -54,7 +54,7 @@ export const appendLog = (state: GameState, text: string, type: LogEntry['type']
 // 原样搬到了 engine/statChanges.ts。这里 re-export，既有调用方零改动。
 import {
     PLAYER_STAT_MIN, PLAYER_STAT_MAX, clampStat, applyStatChanges,
-} from './statChanges';
+} from './statChanges.ts';
 export { PLAYER_STAT_MIN, PLAYER_STAT_MAX, clampStat, applyStatChanges };
 
 export interface ActionResult {

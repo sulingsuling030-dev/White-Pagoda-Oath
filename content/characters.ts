@@ -36,7 +36,6 @@ export const NONE_CHARACTER: Character = {
     brutality: 0,
     craving: 0,
     bindingStatus: BindingStatus.UNBOUND,
-    memories: [],
     clearanceLevel: 0,
     condition: '',
     inhibitorEffect: 'NONE',

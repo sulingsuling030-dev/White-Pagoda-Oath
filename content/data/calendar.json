@@ -46,7 +46,13 @@
         "when": {
           "fromHour": 18,
           "toHour": 22,
-          "weekdays": [0, 1, 2, 3, 4]
+          "weekdays": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
         },
         "label": "工作日夜间值班"
       },
@@ -61,12 +67,15 @@
       {
         "locationId": "DORM",
         "when": {
-          "eventsCompleted": ["MEET_JULIAN"],
+          "eventsCompleted": [
+            "MEET_JULIAN"
+          ],
           "fromHour": 20,
           "toHour": 23
         },
         "label": "羁绊后夜访"
       }
-    ]
+    ],
+    "SAMUEL": []
   }
 }

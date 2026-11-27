@@ -1,0 +1,198 @@
+
+--- 1. 曜日派生（day 从 1 起，0=曜日一） ---
+  ✓ day=1 → 曜日一(0)  实际 0
+  ✓ day=7 → 曜日七(6)  实际 6
+  ✓ day=8 → 回到曜日一(0)  实际 0
+  ✓ day=0 不返回负数（取模负数是经典 bug）  实际 6
+  ✓ day=-6 不返回负数  实际 0
+  ✓ 曜日中文名 = 曜日一..曜日七  曜日一/曜日二/曜日三/曜日四/曜日五/曜日六/曜日七
+
+--- 2. 季节派生（4 季 × 30 天） ---
+  ✓ SEASON_COUNT 锚定 = 4  实际 4
+  ✓ DAYS_PER_MONTH 锚定 = 30  实际 30
+  ✓ MONTHS_PER_YEAR 锚定 = 12  实际 12
+  ✓ day=1 → 第 0 季  实际 0
+  ✓ day=30 → 仍是第 0 季（第 30 天是这一季最后一天）  实际 0
+  ✓ day=31 → 第 1 季  实际 1
+  ✓ day=121 → 轮回回第 0 季  实际 0
+  ✓ day=0 不返回负数  实际 3
+
+--- 3. 月 / 日派生 ---
+  ✓ day=1 → 1 月 1 日
+  ✓ day=30 → 1 月 30 日（月长 30）  1/30
+  ✓ day=31 → 2 月 1 日  2/1
+  ✓ absDayOf(1,1) = 0
+  ✓ absDayOf(1,30) = 29
+  ✓ absDayOf(3,15) = 74  实际 74
+
+--- 4. isHourInRange：语义原样取自 MapScreen，含跨午夜与全天 ---
+  ✓ 普通区间 [8,18)：hour=8 ✓
+  ✓ 普通区间 [8,18)：hour=18 ✗（右开）
+  ✓ 普通区间 [8,18)：hour=12 ✓
+  ✓ 跨午夜 from=22,to=2：hour=23 ✓
+  ✓ 跨午夜 from=22,to=2：hour=1 ✓
+  ✓ 跨午夜 from=22,to=2：hour=2 ✗（右开）
+  ✓ 跨午夜 from=22,to=2：hour=12 ✗
+  ✓ open===close 时恒真（全天开放）
+
+--- 5. 节日：跨月连办 ---
+  ✓ 起始日 day=30 ✓
+  ✓ 第 2 天 day=31（2 月 1 日）✓
+  ✓ 第 3 天 day=32（2 月 2 日）✓
+  ✓ 第 4 天 day=33 ✗
+  ✓ 前一日 day=29 ✗
+  ✓ 单日节日：第 75 天（3 月 15 日）✓
+  ✓ 单日节日：第 76 天 ✗
+  ✓ 未写 durationDays 时按 1 天
+  ✓ activeFestivalIdsOf 命中时返回 id
+  ✓ activeFestivalIdsOf 未命中返回空
+  ✓ festivalById 能按 id 找到
+
+--- 5b. durationDays 下界：0 / 负数必须钳到 ≥1 ---
+  ✓ festivalDuration(durationDays=0) 钳到 1  实际 1
+  ✓ festivalDuration(durationDays=-3) 钳到 1  实际 1
+  ✓ festivalDuration(durationDays=3) 保持 3
+  ✓ festivalDuration 未写 durationDays → 1
+  ✓ durationDays=0 的节日：当天仍然生效（不能静默永不命中）
+  ✓ durationDays=0 的节日：次日不生效（按 1 天，不是无限长）
+  ✓ durationDays=-3 的节日：当天仍然生效
+  ✓ durationDays=-3 的节日：次日不生效
+  ✓ activeFestivalIdsOf 也能列出 durationDays=0 的节日
+
+--- 6. 季节 id 解析 ---
+  ✓ day=1 → COLD_AWAKEN  COLD_AWAKEN
+  ✓ day=31 → GREEN_TIDE  GREEN_TIDE
+  ✓ day=61 → LONG_ASH  LONG_ASH
+  ✓ day=91 → DEEP_WHITE（第 91-120 天）  DEEP_WHITE
+  ✓ seasons 缺项时返回空串而非 undefined
+
+--- 7. when 判定与特异度 ---
+  ✓ when 不填 → 常驻命中
+  ✓ when 不填 → 特异度 0
+  ✓ 空 when 对象 → 命中且特异度 0
+  ✓ 时间段命中
+  ✓ 时间段不命中
+  ✓ weekdays 命中
+  ✓ weekdays 不命中
+  ✓ season 命中
+  ✓ season 不命中
+  ✓ festivalId 命中（ctx 里 activeFestivalIds 有）
+  ✓ festivalId 不命中
+  ✓ eventsCompleted 要求全部完成
+  ✓ eventsCompleted 缺一个就不成立
+  ✓ flags 按值比对
+  ✓ flags 值不符不成立
+  ✓ minDay 满足
+  ✓ minDay 不满足
+  ✓ 多维度必须全部成立（有一个不成立即失败）
+  ✓ 特异度 = 填了几个维度  实际 3
+  ✓ 多个维度命中 → 成立
+
+--- 8. 规则裁决：越具体越优先，同样具体则靠后的赢 ---
+  ✓ 两条都常驻命中（特异度相同）→ 取靠后的那条  实际 1
+  ✓ 第 2 条更具体 → 它赢
+  ✓ 第 1 条更具体 → 靠后但更不具体的赢不了
+  ✓ 都不命中 → -1
+  ✓ 空规则表 → -1
+  ✓ 夜里 + 已完成羁绊 → 命中最后一条（最具体的那条）  实际 2
+  ✓ 没完成羁绊 → 羁绊规则不成立，一条都不命中
+
+--- 9. resolveCharacterLocation：四种结果必须能区分 ---
+  ✓ 没配规则 → source=fallback  fallback
+  ✓ 没配规则 → locationId = 档案里的默认位置  GARDEN
+  ✓ 没配规则 → ruleIndex = -1
+  ✓ 没配规则 → absent = false
+  ✓ 命中 absent → locationId = null  null
+  ✓ 命中 absent → absent = true
+  ✓ 命中 absent → source = rule（不是 fallback！）  rule
+  ✓ 命中 absent → ruleIndex = 0
+  ✓ fallback 到「没有默认位置」的角色 → locationId 也是 null
+  ✓ 两者 locationId 都是 null，只能靠 absent+source 区分（裸 null 会混为一谈）
+  ✓ 命中规则 → source=rule
+  ✓ 命中规则 → locationId 来自规则（盖掉默认位置）  MEDICAL_CENTER
+  ✓ 命中规则 → absent=false
+  ✓ 没配过作息的角色 → fallback 到默认位置
+  ✓ 规则既无 locationId 也无 absent → locationId=null 但 absent=false（判定命中了，只是没说在哪）
+
+--- 10. 作息表单：未建模字段不许被抹掉 ---
+  ✓ 改 label 后 zzzProbe / note 还在
+  ✓ 改 locationId 后未建模字段还在
+  ✓ 改 when 后未建模字段还在
+  ✓ 改 when 不清掉其它维度
+  ✓ clearWhenKey 只删指定维度，其余 + 未建模字段都在
+  ✓ 删到最后一个维度时 when 整个去掉（不留空对象）
+  ✓ clearWhen 后未建模字段还在
+  ✓ setRuleAbsent 后未建模字段还在
+  ✓ setRuleLocation 后未建模字段还在
+  ✓ 上移后两条的未建模字段都还在
+  ✓ 下移后未建模字段都还在
+  ✓ 越界移动返回原对象（不动）
+  ✓ 复制后列表变 3 条，副本紧随原件且字段齐全
+  ✓ 删除后剩余条目的字段没被动过
+  ✓ 追加规则不影响已有条目
+  ✓ 原对象没被就地修改（纯函数）
+
+--- 11. 中文标签与预览 ---
+  ✓ 没写条件 → 一条 chip 都没有（空条件不占位）
+  ✓ 空 when 对象 → 也没有 chip
+  ✓ 7 个维度全启用 → 7 行  实际 7
+  ✓ 时间段标签  时间段 08:00–18:00
+  ✓ 跨夜时间段带「（跨夜）」
+  ✓ 工作日标签  仅在 工作日
+  ✓ 休沐日标签
+  ✓ 季节标签用中文名
+  ✓ 节日标签用中文名
+  ✓ 剧情标签用标题
+  ✓ minDay 标签
+  ✓ addableWhenKeys 只列没启用的
+  ✓ 全空时可添加全部 7 个维度
+  ✓ ruleSummary：条件 + 结论  时间段 08:00–18:00 → 他在【恒温花园】
+  ✓ ruleSummary：不在场
+  ✓ 预览命中白班规则  他在【恒温花园】
+  ✓ 预览头部含 天/时刻/曜日/季节  第 100 天 14:00 · 曜日二 · 深白
+  ✓ 夜里 + 已完成羁绊 → 命中第 2 条  {"header":"第 12 天 21:00 · 曜日五 · 寒醒","ok":true,"text":"他在【宿舍】","ruleIndex":1,"source":"rule","locationId":"DORM"}
+  ✓ 凌晨无人值班 → 回落默认位置  他在【MEDICAL_CENTER】（没配规则，用的是档案里的默认位置）
+  ✓ 回落文案说明「用的是默认位置」  他在【MEDICAL_CENTER】（没配规则，用的是档案里的默认位置）
+  ✓ 命中不在场 → 文案说「他不在场」  他不在场（命中了你写的「不在场」规则）
+
+--- 11b. 沙盒 hour → 预览 链路（滑块改小时，结论必须跟着变）---
+  ✓ hour=8 → 命中白班（恒温花园）  他在【恒温花园】
+  ✓ hour=21 → 命中夜班（医疗中心）  他在【医疗中心】
+  ✓ 同一角色同一规则集，hour 8→21 的结论确实变了
+  ✓ hour=3 → 都不命中，回落默认位置（宿舍）  他在【宿舍】（没配规则，用的是档案里的默认位置）
+  ✓ 引擎层同样：hour 变了 pickRuleIndex 就变  0 / 1
+  ✓ 预览的 ruleIndex 与引擎的 pickRuleIndex 一致（没有两套算法）
+  ✓ hour=0 不是「未设置」，仍按 0 点判定  他在【宿舍】（没配规则，用的是档案里的默认位置）
+
+--- 12. 契约锚定（改了必须红） ---
+  ✓ source 枚举 = [forced, rule, fallback]（顺序即优先级，forced 位先占好待剧情接入）  ["forced","rule","fallback"]
+  ✓ buildAppearanceContext 把 day 派生成 weekday / season / 生效节日（派生只有一份）
+
+--- 历法编辑（calendarForm：季节改名 / 节日增删改） ---
+  ✓ 季节改名生效
+  ✓ 改名不动其它季节与数量（长度恒 4）
+  ✓ 改名不动 seasons 之外的键（festivals / schedules 引用相等）
+  ✓ 给不存在的季节 id 改名 = 什么都没改
+  ✓ 新增节日落在列表末尾
+  ✓ 新增节日默认 1 月 1 日、持续 1 天
+  ✓ 新增节日 id 唯一（与既有不撞）
+  ✓ 连续新增 id 也互不重复
+  ✓ 改节日名生效
+  ✓ 改节日时未建模字段存活
+  ✓ 月份填 13 → 夹到 12
+  ✓ 日期填 0 → 夹到 1
+  ✓ 日期填 31 → 夹到 30（月长固定 30 天）
+  ✓ 持续天数填 2.7 → 取整 3
+  ✓ 日期填非数字 → 原样返回
+  ✓ 日期填空串 → 原样返回
+  ✓ 引用者查找：ALEX 的第 1 条规则在引用 F_SPRING
+  ✓ 没人引用的节日 → 空数组
+  ✓ 删除节日生效
+  ✓ 删除不做级联：引用它的作息规则还在（由校验报 warn，不静默改数据）
+  ✓ 合法节日表 → 无提示
+  ✓ id 重复 → 报出来
+  ✓ 月份越界 → 报出来
+  ✓ 日期越界 → 报出来
+
+===== verify-appearance 结果：165 通过 / 0 失败 =====
+✔ 时间系统 / 历法 / 角色出现判定断言全部通过

@@ -4,9 +4,9 @@
 // 判断角色/地点是否已解锁。未配置规则的 = 默认解锁。
 // ============================================================
 
-import { GameState, CharacterId, LocationId } from '../types';
-import { CHARACTER_UNLOCKS, LOCATION_UNLOCKS } from '../content/progress';
-import { evalEventConditions } from './conditions';
+import type { GameState, CharacterId, LocationId } from '../types.ts';
+import { CHARACTER_UNLOCKS, LOCATION_UNLOCKS } from '../content/progress.ts';
+import { evalEventConditions } from './conditions.ts';
 
 /** 角色是否已解锁（无规则 = 默认解锁） */
 export const isCharacterUnlocked = (state: GameState, charId: CharacterId): boolean => {

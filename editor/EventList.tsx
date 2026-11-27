@@ -25,6 +25,7 @@ const TRIGGER_BADGE: Record<string, { label: string; className: string }> = {
     ACTION: { label: '行动', className: 'bg-sky-100 text-sky-700 border-sky-200' },
     THRESHOLD: { label: '阈值', className: 'bg-amber-100 text-amber-700 border-amber-200' },
     ENTER: { label: '进入', className: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+    NONE: { label: '后续', className: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 
 const loadCollapsed = (): string[] => {

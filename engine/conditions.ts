@@ -5,7 +5,7 @@
 // 阈值触发器 (THRESHOLD) 共用。
 // ============================================================
 
-import { GameState, CharacterId, StatCondition, EventConditions, ActionCondition, ComparisonOp } from '../types';
+import type { GameState, CharacterId, StatCondition, EventConditions, ActionCondition, ComparisonOp } from '../types.ts';
 
 /** 读取玩家或某个角色的数值字段（不存在返回 0；{initial, current} 结构自动取 current） */
 export const getStatValue = (state: GameState, target: 'PLAYER' | CharacterId, stat: string): number => {

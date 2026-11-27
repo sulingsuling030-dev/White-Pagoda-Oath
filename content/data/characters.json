@@ -21,7 +21,7 @@
       "secret": "（未解锁）"
     },
     "shielding": 50,
-    "pollution": 20,
+    "pollution": 65,
     "quantumBeast": {
       "name": "Fenrir",
       "type": "狼",
@@ -32,7 +32,6 @@
     "brutality": 60,
     "craving": 40,
     "bindingStatus": "未结合",
-    "memories": [],
     "clearanceLevel": 5,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
@@ -40,12 +39,12 @@
   },
   {
     "id": "SAMUEL",
-    "name": "塞缪尔",
+    "name": "卡斯帕・温特沃斯",
     "class": "哨兵",
     "rank": "S",
     "affiliation": "白塔",
     "themeColor": "bg-blue-600",
-    "description": "高冷的执行官",
+    "description": "白塔作战部首席哨兵 / 温特沃斯家族嫡系 / 标准哨兵范本",
     "tags": [
       "冷静",
       "控制"
@@ -56,22 +55,21 @@
       "likes": "秩序、可预测的结果",
       "dislikes": "失控、未经报备的行动",
       "quote": "完美的屏障是抵御一切混乱的基础。",
-      "background": "白塔中央指挥部的执行官，精神屏障强度常年维持在95以上，被视为不可撼动的标杆。",
+      "background": "温特沃斯家族是白塔建塔之初的功勋家族，世代输出高阶哨兵与向导。卡斯帕从三岁起接受白塔标准启蒙，十二岁进入少年军校，十七岁登上战场。\n\n他执行过十七次高危虫潮清缴任务，作战成功率 100%，是白塔宣传手册、荣誉墙和军校教材中的 “标准哨兵” 范本。\n\n但这份完美并非来自天赋的放纵，而是来自长年的自我剥削。\n十五岁第一次大规模虫潮后，他经历了严重精神过载。家族告诉他：“哨兵失控就是废物。” 教官告诉他：“情绪是感官的敌人。”\n\n从那天起，他学会了把自己的一切异常都封进冰层。",
       "secret": "（未解锁）"
     },
     "shielding": 95,
-    "pollution": 5,
+    "pollution": 80,
     "quantumBeast": {
       "name": "Glacies",
       "type": "雪豹",
       "status": "静默",
       "description": "优雅的雪豹"
     },
-    "paranoia": 10,
+    "paranoia": 80,
     "brutality": 20,
     "craving": 10,
     "bindingStatus": "未结合",
-    "memories": [],
     "clearanceLevel": 9,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
@@ -108,9 +106,8 @@
     },
     "paranoia": 20,
     "brutality": 10,
-    "craving": 60,
+    "craving": 0,
     "bindingStatus": "未结合",
-    "memories": [],
     "clearanceLevel": 6,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
@@ -134,7 +131,7 @@
       "likes": "不被发现、观察白塔",
       "dislikes": "背叛、强光",
       "quote": "好奇心在底层活不长。",
-      "background": "游走在白塔底层暗域的暗网行者，精神体是一只融入阴影的乌鸦。偏执度极高。",
+      "background": "游走在白塔底层暗域的暗网行者，精神体是一只融入阴影的乌鸦。固执度极高。",
       "secret": "（未解锁）"
     },
     "shielding": 80,
@@ -149,10 +146,47 @@
     "brutality": 50,
     "craving": 5,
     "bindingStatus": "未结合",
-    "memories": [],
     "clearanceLevel": 0,
     "condition": "NORMAL",
     "inhibitorEffect": "NONE",
     "currentLocationId": "BLACK_MARKET"
+  },
+  {
+    "id": "NEW_CHAR_1",
+    "name": "白塔中央指挥部频段",
+    "class": "哨兵",
+    "rank": "A",
+    "affiliation": "白塔",
+    "themeColor": "bg-slate-500",
+    "description": "1",
+    "tags": [
+      "1"
+    ],
+    "profile": {
+      "age": "1",
+      "height": "1",
+      "birthday": "1",
+      "likes": "1",
+      "dislikes": "1",
+      "quote": "1",
+      "background": "1",
+      "secret": "1"
+    },
+    "shielding": 0,
+    "pollution": 0,
+    "quantumBeast": {
+      "name": "1",
+      "type": "1",
+      "status": "稳定",
+      "description": "1"
+    },
+    "paranoia": 0,
+    "brutality": 0,
+    "craving": 0,
+    "bindingStatus": "未结合",
+    "clearanceLevel": 10,
+    "condition": "NORMAL",
+    "inhibitorEffect": "NONE",
+    "currentLocationId": "TOWER_HALL"
   }
 ]

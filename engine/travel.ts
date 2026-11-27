@@ -2,14 +2,14 @@
 // engine/travel.ts — 地点移动结算（体力/时间/天气修正/进入事件）
 // ============================================================
 
-import { GameState, LocationId } from '../types';
-import { LOCATIONS } from '../constants';
-import { formatTimeStr, advanceTime } from './time';
-import { getTravelWeatherMod, getEntryWeatherMod, getWeatherLabel } from './tick';
-import { getEventForEntering } from './eventEngine';
-import { appendLog, clampStat } from './actions';
-import { isLocationUnlocked } from './unlocks';
-import { LOCATION_UNLOCKS } from '../content/progress';
+import { GameState, LocationId } from '../types.ts';
+import { LOCATIONS } from '../constants.ts';
+import { formatTimeStr, advanceTime } from './time.ts';
+import { getTravelWeatherMod, getEntryWeatherMod, getWeatherLabel } from './tick.ts';
+import { getEventForEntering } from './eventEngine.ts';
+import { appendLog, clampStat } from './actions.ts';
+import { isLocationUnlocked } from './unlocks.ts';
+import { LOCATION_UNLOCKS } from '../content/progress.ts';
 
 export interface TravelResult {
     state: GameState;

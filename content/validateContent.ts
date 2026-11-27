@@ -15,7 +15,7 @@
 // 因为它需要跨文件引用表，且要给 UI 跳转信息。
 // ============================================================
 
-import type { GameEvent, Character, GameLocation, EventConditions, CalendarData, CombatData } from '../types';
+import type { GameEvent, Character, GameLocation, EventConditions, CalendarData, CombatData, StatLabelsData, ChatsData, TideData } from '../types';
 import { ACTION_SPECIALS } from '../types';
 import type { ActionSpecial } from '../types';
 import type { UnlockRule } from './progress';
@@ -39,7 +39,7 @@ const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isActionSpecial = (v: unknown): v is ActionSpecial =>
     isStr(v) && (ACTION_SPECIALS as readonly string[]).includes(v);
 
-const TRIGGER_TYPES = new Set(['ACTION', 'THRESHOLD', 'ENTER']);
+const TRIGGER_TYPES = new Set(['ACTION', 'THRESHOLD', 'ENTER', 'NONE']);
 const COMPARISONS = new Set(['gte', 'lte', 'gt', 'lt', 'eq']);
 const STAGES = new Set(['初识', '试探', '羁绊', '亲密', '誓约']);
 
@@ -101,7 +101,7 @@ export function validateEvents(raw: unknown, refs?: CombatRefs): DataIssue[] {
         if (!isStr(e.narrative)) warn('narrative 不是字符串');
         if (e.characterId !== undefined && !isStr(e.characterId)) err('characterId 不是字符串');
         if (!isObj(e.trigger) || !isStr(e.trigger.type) || !TRIGGER_TYPES.has(e.trigger.type)) {
-            err('trigger.type 缺失或不是 ACTION/THRESHOLD/ENTER');
+            err('trigger.type 缺失或不是 ACTION/THRESHOLD/ENTER/NONE');
         } else {
             if (e.trigger.type === 'ACTION' && !isStr(e.trigger.actionId)) err('ACTION 触发器缺少 actionId');
             if (e.trigger.type === 'ENTER' && !isStr(e.trigger.locationId)) err('ENTER 触发器缺少 locationId');
@@ -594,6 +594,479 @@ export function sanitizeCombats(raw: unknown): unknown {
 }
 
 // ---------------------------------------------------------------
+// 虫潮战（tides.json —— 第 9 个数据文件）
+//
+// 与 combats.json 完全独立的结构体检。error = 不修就跑不了/玩法被破坏；
+// warn = 内容还没配齐（孤儿角色 id、区间外的建议值）。
+// 五条硬校验（用户点名）：
+//   ① bondTiers 每档只能有 minCraving/label/strengthScale 三字段，绝不含 obeyBonus
+//   ② 五收益块 perSentinelChanges 均无 pollution 变化（侵蚀走结束值写回）
+//   ③ tutorialOverrides 的键必须是非空角色 id 字符串（不绑 CharacterId 枚举）
+//   ④ 阈值越界（disableThreshold / obeyOverride / pollutionOverride 等）报错
+//   ⑤ 疏导窗口回合数须为整数 1–3，>3 报错（"回合不能太多"）
+// ---------------------------------------------------------------
+
+/** globals 的 14 个键，全部必填（base + 5 系数 + 2 阈值 + teamSize/roundLimit/lineInit/prepWindowDays + mastery 三键） */
+const TIDE_GLOBAL_KEYS = [
+    'base', 'kCraving', 'kEmpathy', 'kParanoia', 'kPollution',
+    'tierObey', 'tierDiscount', 'teamSize', 'roundLimit', 'lineInit', 'prepWindowDays',
+    'masteryOn', 'masteryW1', 'masteryW2',
+] as const;
+
+/** 允许小数的系数（倍率）；其余必须是整数 */
+const TIDE_GLOBAL_FLOATS = new Set(['kCraving', 'kEmpathy', 'kParanoia', 'kPollution', 'masteryW1', 'masteryW2']);
+
+const TIDE_COMMANDS = new Set(['STRIKE', 'GUARD', 'SOOTHE', 'RETREAT']);
+const TIDE_DEFY_KINDS = new Set(['WASTE', 'SELF_POLLUTION', 'FRIENDLY_FIRE']);
+const TIDE_PATTERNS = new Set(['BITE', 'MIST', 'SHRIEK']);
+const TIDE_POSITIONS = new Set(['FRONT', 'MID', 'REAR']);
+const TIDE_REWARD_BLOCKS = ['onWin', 'onLoseSanity', 'onLoseLine', 'onLoseTimeout', 'onRetreat'] as const;
+
+/** 引用表：现存角色 id（派生自 characters.json），不传则跳过孤儿检查 */
+export interface TideRefs {
+    characterIds?: Iterable<string>;
+}
+
+/** 检查一个 changes 数组里有没有 pollution 项（侵蚀禁止走收益块） */
+const hasPollutionChange = (changes: unknown): boolean =>
+    Array.isArray(changes) && changes.some(c => isObj(c) && c['stat'] === 'pollution');
+
+export function validateTides(raw: unknown, refs?: TideRefs): DataIssue[] {
+    if (!isObj(raw)) return [{ level: 'error', at: 'tides', text: '整体不是对象' }];
+    const issues: DataIssue[] = [];
+    const err = (at: string, text: string) => issues.push({ level: 'error', at, text });
+    const warn = (at: string, text: string) => issues.push({ level: 'warn', at, text });
+    const charIds = refs?.characterIds ? new Set(refs.characterIds) : null;
+
+    // --- version ---
+    if (!isNum(raw['version'])) err('tides.version', 'version 不是数字（应为 1）');
+
+    // --- globals（14 项，全部必填）---
+    const globals = raw['globals'];
+    if (!isObj(globals)) {
+        err('tides.globals', 'globals 不是对象（14 个参数全部必填，没有缺省回退）');
+    } else {
+        for (const key of TIDE_GLOBAL_KEYS) {
+            const v = globals[key];
+            const at = `tides.globals.${key}`;
+            if (key === 'masteryOn') {
+                if (!isBool(v)) err(at, 'masteryOn 缺失或不是布尔值');
+                continue;
+            }
+            if (!isNum(v)) { err(at, `${key} 缺失或不是数字`); continue; }
+            if (!TIDE_GLOBAL_FLOATS.has(key) && !Number.isInteger(v)) err(at, `${key}「${String(v)}」必须是整数`);
+        }
+        // 三档阈值必须 依令 > 打折 > 0
+        if (isNum(globals['tierObey']) && isNum(globals['tierDiscount'])
+            && globals['tierObey'] <= globals['tierDiscount']) {
+            err('tides.globals', `tierObey(${String(globals['tierObey'])}) 必须严格大于 tierDiscount(${String(globals['tierDiscount'])})`);
+        }
+    }
+
+    // --- bondTiers：只三字段，无 obeyBonus；minCraving 严格递增 ---
+    const bondTiers = raw['bondTiers'];
+    if (!Array.isArray(bondTiers)) {
+        err('tides.bondTiers', 'bondTiers 不是数组（羁绊分档表决定强度系数）');
+    } else {
+        if (bondTiers.length === 0) err('tides.bondTiers', 'bondTiers 为空（好感分档缺失，strengthOf 会读不到系数）');
+        let prev = -Infinity;
+        bondTiers.forEach((t, i) => {
+            const at = `tides.bondTiers[${i}]`;
+            if (!isObj(t)) { err(at, '分档不是对象'); return; }
+            // 硬校验①：羁绊服从加成已删除，出现该字段即报错（防止旧模板/手改带回）
+            if (Object.prototype.hasOwnProperty.call(t, 'obeyBonus')) {
+                err(at, '出现了 obeyBonus 字段——羁绊服从加成已在第五轮拍板删除，本档只能有 minCraving/label/strengthScale');
+            }
+            if (!isNum(t['minCraving'])) { err(at, 'minCraving 缺失或不是数字'); return; }
+            if (!isStr(t['label']) || !t['label'].trim()) err(at, 'label 缺失或不是非空字符串');
+            // strengthScale 必须落合法数字（验收 §4.3 C1：禁 undefined/NaN）
+            if (!isNum(t['strengthScale'])) err(at, `strengthScale「${String(t['strengthScale'])}」不是合法数字（禁 undefined/NaN）`);
+            if (t['minCraving'] <= prev) err(at, `minCraving「${String(t['minCraving'])}」必须严格大于上一档（${prev === -Infinity ? '无' : String(prev)}）`);
+            prev = t['minCraving'] as number;
+        });
+    }
+
+    // --- defyBehaviors：键为 COMMAND_TIER，值为 {kind, changes, log} ---
+    const defyBehaviors = raw['defyBehaviors'];
+    if (!isObj(defyBehaviors)) {
+        err('tides.defyBehaviors', 'defyBehaviors 不是对象（应为「指令_档 → 行为」表）');
+    } else {
+        for (const [key, b] of Object.entries(defyBehaviors)) {
+            const at = `tides.defyBehaviors.${key}`;
+            if (!/^(STRIKE|GUARD|SOOTHE|RETREAT)_(OBEY|DISCOUNT|DEFY)$/.test(key)) {
+                warn(at, `键「${key}」不是「指令_档」格式（STRIKE_OBEY 等），引擎按该格式查表，这条可能永远读不到`);
+            }
+            if (!isObj(b)) { err(at, '行为不是对象'); continue; }
+            if (!isStr(b['kind']) || !TIDE_DEFY_KINDS.has(b['kind'])) err(at, `kind「${String(b['kind'])}」不是 WASTE/SELF_POLLUTION/FRIENDLY_FIRE`);
+            if (!Array.isArray(b['changes'])) err(at, 'changes 不是数组');
+            if (!isStr(b['log'])) warn(at, 'log 不是字符串（抗命台词显示会为空）');
+        }
+    }
+
+    // --- sootheRules：窗口回合整数 1–3（硬上限 3）---
+    const sootheRules = raw['sootheRules'];
+    if (!isObj(sootheRules)) {
+        err('tides.sootheRules', 'sootheRules 不是对象（战场疏导规则表13缺失）');
+    } else {
+        const wr = sootheRules['sootheWindowRounds'];
+        // 硬校验⑤：整数 1–3，>3 报错
+        if (!isIntIn(wr, 1, 6)) {
+            err('tides.sootheRules.sootheWindowRounds', `sootheWindowRounds「${String(wr)}」必须是 1–6 的整数（硬上限 6，v2.1 放宽）`);
+        }
+        if (!isNum(sootheRules['soothePerRound']) || sootheRules['soothePerRound']! <= 0) {
+            err('tides.sootheRules.soothePerRound', 'soothePerRound 必须是正数（每回合降幅）');
+        } else if (sootheRules['soothePerRound']! < 8 || sootheRules['soothePerRound']! > 15) {
+            warn('tides.sootheRules.soothePerRound', `soothePerRound「${sootheRules['soothePerRound']}」不在建议区间 8–15`);
+        }
+        if (!isNum(sootheRules['sootheStaminaCost']) || sootheRules['sootheStaminaCost']! < 0) {
+            err('tides.sootheRules.sootheStaminaCost', 'sootheStaminaCost 必须是非负数（疏导体力成本）');
+        }
+        if (!isNum(sootheRules['sootheObeyBonus']) || sootheRules['sootheObeyBonus']! < 0) {
+            err('tides.sootheRules.sootheObeyBonus', 'sootheObeyBonus 必须是非负数（窗口期服从加成）');
+        }
+    }
+
+    // --- pollutionRising：阈值 0–100 ---
+    const pollutionRising = raw['pollutionRising'];
+    if (!isObj(pollutionRising)) {
+        err('tides.pollutionRising', 'pollutionRising 不是对象（侵蚀上升与失能阈值表14缺失）');
+    } else {
+        if (!isNum(pollutionRising['biteGain']) || pollutionRising['biteGain']! <= 0) {
+            err('tides.pollutionRising.biteGain', 'biteGain 必须是正数（撕咬侵蚀增幅）');
+        }
+        if (!isNum(pollutionRising['mistGain']) || pollutionRising['mistGain']! <= 0) {
+            err('tides.pollutionRising.mistGain', 'mistGain 必须是正数（侵蚀雾增幅）');
+        }
+        // 硬校验④：disableThreshold 越界报错
+        const dt = pollutionRising['disableThreshold'];
+        if (!isNum(dt) || dt < 0 || dt > 100) {
+            err('tides.pollutionRising.disableThreshold', `disableThreshold「${String(dt)}」越界（应为 0–100）`);
+        }
+        if (!isNum(pollutionRising['pollutionMin']) || !isNum(pollutionRising['pollutionMax'])) {
+            err('tides.pollutionRising', 'pollutionMin/pollutionMax 必须是数字（侵蚀上下限）');
+        } else if (pollutionRising['pollutionMin']! >= pollutionRising['pollutionMax']!) {
+            err('tides.pollutionRising', 'pollutionMin 必须小于 pollutionMax');
+        }
+    }
+
+    // --- forms（表15）：三阵齐全，系数缺一报 error ---
+    const forms = raw['forms'];
+    if (!Array.isArray(forms)) {
+        err('tides.forms', 'forms 不是数组（表15 战术阵系数缺失，两层指令无法结算）');
+    } else {
+        const FORM_KEYS = ['outputScale', 'outputRoleBonus', 'lineDamageScale', 'sanityScale', 'pollutionScale', 'defyDrag', 'defySanityScale', 'holdPollutionScale'];
+        const seenForms = new Set<string>();
+        forms.forEach((f, i) => {
+            const fat = `tides.forms[${i}]`;
+            if (!isObj(f)) { err(fat, '战术阵不是对象'); return; }
+            if (!isStr(f['formId']) || !['ASSAULT', 'AEGIS', 'SKIRMISH'].includes(f['formId'])) {
+                err(fat, `formId「${String(f['formId'])}」不是 ASSAULT/AEGIS/SKIRMISH`);
+            } else if (seenForms.has(f['formId'])) {
+                err(fat, `formId「${f['formId']}」重复`);
+            } else seenForms.add(f['formId']);
+            if (!isStr(f['name']) || !f['name'].trim()) err(fat, 'name 缺失（UI 阵按钮文案）');
+            if (!isBool(f['tutorialUnlocked'])) err(fat, 'tutorialUnlocked 缺失或不是布尔值');
+            for (const key of FORM_KEYS) {
+                if (!isNum(f[key]) || f[key]! <= 0) err(`${fat}.${key}`, `${key} 缺失或不是正数（战术阵效果数据化，缺了引擎回缺省）`);
+            }
+        });
+        for (const need of ['ASSAULT', 'AEGIS', 'SKIRMISH']) {
+            if (!seenForms.has(need)) err('tides.forms', `缺少战术阵 ${need} 的系数行`);
+        }
+    }
+
+    // --- roleThresholds（表15b）/ synergy（表16）：数值齐全 ---
+    const ROLE_KEYS = ['outputRoleMinBrutality', 'guardRoleMaxPollution', 'guardRoleMaxParanoia', 'synergyMinCraving'];
+    const roleThresholds = raw['roleThresholds'];
+    if (!isObj(roleThresholds)) {
+        err('tides.roleThresholds', 'roleThresholds 不是对象（表15b 定位阈值缺失）');
+    } else {
+        for (const key of ROLE_KEYS) {
+            const v = roleThresholds[key];
+            if (!isNum(v) || v! < 0 || v! > 100) err(`tides.roleThresholds.${key}`, `${key}「${String(v)}」缺失或越界（0–100）`);
+        }
+    }
+    const SYNERGY_KEYS = ['pincerScale', 'pincerSynergyBonus', 'doubleSootheMaxTargets', 'rotatePollutionScale', 'steadyReduce', 'steadyGuardBonus', 'soloLineHit'];
+    const synergy = raw['synergy'];
+    if (!isObj(synergy)) {
+        err('tides.synergy', 'synergy 不是对象（表16 协同战术配置缺失）');
+    } else {
+        for (const key of SYNERGY_KEYS) {
+            const v = synergy[key];
+            if (!isNum(v) || v! < 0) err(`tides.synergy.${key}`, `${key}「${String(v)}」缺失或为负数`);
+        }
+    }
+
+    // --- hpConfig（表17）：口径枚举 + perUnit 正数 ---
+    const hpConfig = raw['hpConfig'];
+    if (!isObj(hpConfig)) {
+        err('tides.hpConfig', 'hpConfig 不是对象（表17 总血条呈现配置缺失）');
+    } else {
+        if (!isStr(hpConfig['presentationMode']) || !['AGGREGATE', 'WAVE_LOCAL'].includes(hpConfig['presentationMode'])) {
+            err('tides.hpConfig.presentationMode', `presentationMode「${String(hpConfig['presentationMode'])}」不是 AGGREGATE/WAVE_LOCAL`);
+        }
+        if (!isNum(hpConfig['perUnit']) || hpConfig['perUnit']! <= 0) {
+            err('tides.hpConfig.perUnit', 'perUnit 必须是正数（剩余虫量折算分母）');
+        }
+        if (!isStr(hpConfig['waveBannerTemplate'])) err('tides.hpConfig.waveBannerTemplate', 'waveBannerTemplate 不是字符串');
+    }
+
+    // --- logConfig（表18）：两清单互斥 ---
+    const logConfig = raw['logConfig'];
+    if (!isObj(logConfig)) {
+        err('tides.logConfig', 'logConfig 不是对象（表18 日志层级配置缺失）');
+    } else {
+        const logEvents = logConfig['logEvents'];
+        const floatEvents = logConfig['floatEvents'];
+        if (!Array.isArray(logEvents) || logEvents.some(e => !isStr(e) || !e.trim())) {
+            err('tides.logConfig.logEvents', 'logEvents 必须是非空字符串数组');
+        }
+        if (!Array.isArray(floatEvents) || floatEvents.some(e => !isStr(e) || !e.trim())) {
+            err('tides.logConfig.floatEvents', 'floatEvents 必须是非空字符串数组');
+        }
+        if (Array.isArray(logEvents) && Array.isArray(floatEvents)) {
+            const dup = logEvents.filter(e => floatEvents.includes(e));
+            if (dup.length) err('tides.logConfig', `同一事件同时出现在 logEvents 与 floatEvents（两清单互斥）：${dup.join(' / ')}`);
+        }
+        if (!isNum(logConfig['logLineMaxLength']) || logConfig['logLineMaxLength']! <= 0) {
+            err('tides.logConfig.logLineMaxLength', 'logLineMaxLength 必须是正数');
+        }
+    }
+
+    // --- tides[] ---
+    const tides = raw['tides'];
+    if (!Array.isArray(tides)) {
+        err('tides.tides', 'tides 不是数组（每月虫潮配置列表）');
+    } else {
+        const seen = new Set<string>();
+        const disableThreshold = isObj(pollutionRising) && isNum(pollutionRising['disableThreshold'])
+            ? pollutionRising['disableThreshold'] as number : null;
+        tides.forEach((tide, i) => {
+            const at = `tides.tides[${i}]${isObj(tide) && isStr(tide['id']) ? ' ' + tide['id'] : ''}`;
+            if (!isObj(tide)) { err(at, '条目不是对象'); return; }
+            if (!isStr(tide['id']) || !tide['id'].trim()) err(at, '缺少 id');
+            else if (seen.has(tide['id'])) err(at, `id「${tide['id']}」重复（运行时只有第一条会被使用）`);
+            else seen.add(tide['id']);
+            if (!isStr(tide['title']) || !tide['title'].trim()) warn(at, '缺少 title');
+            for (const key of ['tutorial', 'isMain'] as const) {
+                if (!isBool(tide[key])) err(`${at}.${key}`, `${key} 缺失或不是布尔值`);
+            }
+            if (!isNum(tide['minDay']) || tide['minDay']! < 1) err(`${at}.minDay`, 'minDay 必须是 ≥1 的数字');
+
+            // strength：正数 + waveCount 与 waves[] 长度一致（warn）
+            const strength = tide['strength'];
+            if (!isObj(strength)) {
+                err(`${at}.strength`, 'strength 不是对象');
+            } else {
+                for (const key of ['waveCount', 'durabilityPerWave', 'attackScale'] as const) {
+                    if (!isNum(strength[key]) || strength[key]! <= 0) err(`${at}.strength.${key}`, `${key} 必须是正数`);
+                }
+            }
+            // eligibility：三项数值
+            const elig = tide['eligibility'];
+            if (!isObj(elig)) {
+                err(`${at}.eligibility`, 'eligibility 不是对象');
+            } else {
+                for (const key of ['minCraving', 'maxPollution', 'maxParanoia'] as const) {
+                    if (!isNum(elig[key])) err(`${at}.eligibility.${key}`, `${key} 必须是数字`);
+                }
+            }
+
+            // waves[]：pattern 合法
+            const waves = tide['waves'];
+            if (!Array.isArray(waves)) {
+                err(`${at}.waves`, 'waves 不是数组');
+            } else {
+                if (isObj(strength) && isNum(strength['waveCount']) && waves.length !== strength['waveCount']) {
+                    warn(`${at}.waves`, `waves 长度(${waves.length}) 与 strength.waveCount(${String(strength['waveCount'])}) 不一致`);
+                }
+                waves.forEach((w, j) => {
+                    const wat = `${at}.waves[${j}]`;
+                    if (!isObj(w)) { err(wat, '波次不是对象'); return; }
+                    if (!isStr(w['pattern']) || !TIDE_PATTERNS.has(w['pattern'])) {
+                        err(wat, `pattern「${String(w['pattern'])}」不是 BITE/MIST/SHRIEK`);
+                    }
+                    if (!isNum(w['durability'])) err(wat, 'durability 不是数字');
+                });
+            }
+
+            // eligibilityOverrides / tutorialOverrides / perSentinelChanges：角色 id 字符串键 + 孤儿 warn
+            const checkCharKeys = (map: unknown, label: string) => {
+                if (!isObj(map)) { err(`${at}.${label}`, `${label} 不是对象（应为「角色 id → 配置」）`); return; }
+                for (const [cid] of Object.entries(map)) {
+                    if (!cid.trim()) err(`${at}.${label}`, '出现了空的角色 id 键');
+                    if (charIds && !charIds.has(cid)) warn(`${at}.${label}.${cid}`, `角色「${cid}」在 characters.json 里不存在——这条配置是孤儿（角色被删时编辑器会级联清理）`);
+                }
+            };
+            checkCharKeys(tide['eligibilityOverrides'], 'eligibilityOverrides');
+
+            // 硬校验③：tutorialOverrides 按角色 id 字符串索引
+            const to = tide['tutorialOverrides'];
+            checkCharKeys(to, 'tutorialOverrides');
+            if (isObj(to)) {
+                for (const [cid, ov] of Object.entries(to)) {
+                    const oat = `${at}.tutorialOverrides.${cid}`;
+                    if (!isObj(ov)) { err(oat, '覆盖项不是对象'); continue; }
+                    if (ov['forceCommand'] !== undefined && (!isStr(ov['forceCommand']) || !TIDE_COMMANDS.has(ov['forceCommand']))) {
+                        err(oat, `forceCommand「${String(ov['forceCommand'])}」不是 STRIKE/GUARD/SOOTHE/RETREAT`);
+                    }
+                    // 硬校验④：obeyOverride / pollutionOverride 0–100
+                    if (ov['obeyOverride'] !== undefined && (!isNum(ov['obeyOverride']) || ov['obeyOverride']! < 0 || ov['obeyOverride']! > 100)) {
+                        err(oat, `obeyOverride「${String(ov['obeyOverride'])}」越界（应为 0–100）`);
+                    }
+                    if (ov['pollutionOverride'] !== undefined && (!isNum(ov['pollutionOverride']) || ov['pollutionOverride']! < 0 || ov['pollutionOverride']! > 100)) {
+                        err(oat, `pollutionOverride「${String(ov['pollutionOverride'])}」越界（应为 0–100）`);
+                    }
+                    // 联动：疏导教学目标须 pollutionOverride ≥ disableThreshold（否则开局不失能，教学演不成）
+                    if (ov['sootheTeachingTarget'] === true && isObj(pollutionRising)) {
+                        if (!isNum(ov['pollutionOverride']) || (disableThreshold !== null && ov['pollutionOverride']! < disableThreshold)) {
+                            err(oat, `标了 sootheTeachingTarget 但 pollutionOverride「${String(ov['pollutionOverride'])}」< disableThreshold(${String(disableThreshold)})——开局无法失能，疏导教学演不成`);
+                        }
+                    }
+                }
+            }
+
+            // tutorialSetup（教程战专用参数块）
+            if (tide['tutorial'] === true) {
+                const ts = tide['tutorialSetup'];
+                if (!isObj(ts)) {
+                    err(`${at}.tutorialSetup`, 'tutorial=true 但缺少 tutorialSetup（固定上场名单/必胜/教学三档）');
+                } else {
+                    if (!Array.isArray(ts['forcedRoster']) || ts['forcedRoster'].length === 0) {
+                        err(`${at}.tutorialSetup.forcedRoster`, 'forcedRoster 必须是非空的角色 id 数组');
+                    } else if (ts['forcedRoster'].length !== (isObj(globals) && isNum(globals['teamSize']) ? globals['teamSize'] : 3)) {
+                        warn(`${at}.tutorialSetup.forcedRoster`, `forcedRoster 长度(${ts['forcedRoster'].length}) 与 globals.teamSize 不一致`);
+                    }
+                    if (ts['guaranteedWin'] !== true) err(`${at}.tutorialSetup.guaranteedWin`, '教程战 guaranteedWin 必须为 true');
+                    if (!isNum(ts['teachingTiers']) || ts['teachingTiers'] !== 3) err(`${at}.tutorialSetup.teachingTiers`, '教程战 teachingTiers 必须为 3');
+                }
+            }
+
+            // tutorialSteps：渐进式教程步骤（v2.1 stepId 机器）
+            const steps = tide['tutorialSteps'];
+            if (Array.isArray(steps)) {
+                steps.forEach((s, j) => {
+                    if (!isObj(s)) { err(`${at}.tutorialSteps[${j}]`, '步骤不是对象'); return; }
+                    if (s['stepId'] !== undefined) {
+                        if (!isStr(s['stepId']) || !s['stepId'].trim()) {
+                            err(`${at}.tutorialSteps[${j}].stepId`, 'stepId 出现了但不是非空字符串');
+                            return;
+                        }
+                        const sat = `${at}.tutorialSteps[${j}]`;
+                        if (!isStr(s['hint']) || !s['hint'].trim()) warn(sat, `步骤 ${s['stepId']} 缺提示文案`);
+                        if (s['phase'] !== undefined && !['FORM', 'BATTLE', 'RESULT'].includes(s['phase'] as string)) {
+                            err(sat, `phase「${String(s['phase'])}」不是 FORM/BATTLE/RESULT`);
+                        }
+                        if (s['expectedAction'] !== undefined && (!isStr(s['expectedAction']) || !(s['expectedAction'] as string).trim())) {
+                            err(sat, 'expectedAction 出现了但不是非空字符串（步骤机的完成判定）');
+                        }
+                        if (s['phase'] === 'FORM' && isStr(s['expectedAction']) && /^(SELECT_FORM|SOOTHE|SYNERGY|ROUND_DONE):/.test(s['expectedAction'])) {
+                            err(sat, `步骤 ${s['stepId']} phase=FORM 但 expectedAction 是战斗期动作`);
+                        }
+                        if (!isStr(s['correctiveHint']) || !(s['correctiveHint'] as string).trim()) {
+                            warn(sat, `步骤 ${s['stepId']} 缺 correctiveHint（纠错提示；缺失时步骤机只能泛泛提示）`);
+                        }
+                    }
+                });
+            }
+
+            // 硬校验②：五收益块 perSentinelChanges 均无 pollution
+            const rewards = tide['rewards'];
+            if (!isObj(rewards)) {
+                err(`${at}.rewards`, 'rewards 不是对象（应为五结局块）');
+            } else {
+                for (const block of TIDE_REWARD_BLOCKS) {
+                    const b = rewards[block];
+                    const bat = `${at}.rewards.${block}`;
+                    if (!isObj(b)) { err(bat, `结算块 ${block} 缺失或不是对象`); continue; }
+                    const psc = b['perSentinelChanges'];
+                    if (!isObj(psc)) { err(`${bat}.perSentinelChanges`, 'perSentinelChanges 不是对象（应为「角色 id → changes」）'); }
+                    else {
+                        for (const [cid, changes] of Object.entries(psc)) {
+                            if (!cid.trim()) warn(`${bat}.perSentinelChanges`, '出现了空的角色 id 键');
+                            if (charIds && !charIds.has(cid)) warn(`${bat}.perSentinelChanges.${cid}`, `角色「${cid}」不存在——这组 changes 是孤儿`);
+                            if (hasPollutionChange(changes)) {
+                                err(`${bat}.perSentinelChanges.${cid}`, '收益块不得含 pollution 变化——侵蚀走战斗结束值写回，收益块再±就是二次改写');
+                            }
+                        }
+                    }
+                    if (hasPollutionChange(b['playerChanges'])) {
+                        err(`${bat}.playerChanges`, 'playerChanges 不得含 pollution 变化');
+                    }
+                    if (b['setFlags'] !== undefined && !isObj(b['setFlags'])) err(`${bat}.setFlags`, 'setFlags 不是对象');
+                    if (b['nextEventId'] !== undefined && b['nextEventId'] !== null && !isStr(b['nextEventId'])) err(`${bat}.nextEventId`, 'nextEventId 必须是字符串或 null');
+                    if (!isNum(b['timeCost'])) err(`${bat}.timeCost`, 'timeCost 不是数字');
+                }
+            }
+        });
+    }
+
+    // --- sentinelMeta：角色 id 字符串键 + 站位枚举 + 孤儿 warn ---
+    const sentinelMeta = raw['sentinelMeta'];
+    if (!isObj(sentinelMeta)) {
+        err('tides.sentinelMeta', 'sentinelMeta 不是对象（应为「角色 id → 站位元数据」）');
+    } else {
+        for (const [cid, meta] of Object.entries(sentinelMeta)) {
+            const mat = `tides.sentinelMeta.${cid}`;
+            if (charIds && !charIds.has(cid)) warn(mat, `角色「${cid}」不存在——这条编队元数据是孤儿`);
+            if (!isObj(meta)) { err(mat, '元数据不是对象'); continue; }
+            if (!isStr(meta['position']) || !TIDE_POSITIONS.has(meta['position'])) err(mat, `position「${String(meta['position'])}」不是 FRONT/MID/REAR`);
+            if (!Array.isArray(meta['tags'])) err(mat, 'tags 不是数组');
+            if (!isBool(meta['availableAtStart'])) err(mat, 'availableAtStart 不是布尔值');
+        }
+    }
+
+    // --- labels：值为非空字符串 ---
+    const labels = raw['labels'];
+    if (labels !== undefined && !isObj(labels)) {
+        err('tides.labels', 'labels 不是对象（应为「键 → 显示名」）');
+    } else if (isObj(labels)) {
+        for (const [k, v] of Object.entries(labels)) {
+            if (!isStr(v) || !v.trim()) err(`tides.labels.${k}`, '显示名缺失或不是非空字符串');
+        }
+    }
+
+    return issues;
+}
+
+/** 剔除会让解析崩掉的条目；其余字段原样保留（绝不按白名单重建对象，避免抹掉编辑器未建模的字段） */
+export function sanitizeTides(raw: unknown): unknown {
+    if (!isObj(raw)) {
+        return {
+            version: 1, globals: {}, bondTiers: [], defyBehaviors: {},
+            sootheRules: {}, pollutionRising: {}, tides: [], sentinelMeta: {}, labels: {},
+        };
+    }
+
+    const bondTiers = (Array.isArray(raw['bondTiers']) ? raw['bondTiers'] : [])
+        .filter((t): t is Record<string, unknown> =>
+            isObj(t) && isNum(t['minCraving']) && isStr(t['label']) && isNum(t['strengthScale']))
+        // obeyBonus 字段若混入（旧模板/手改），剔除它——羁绊服从加成已删除
+        .map(t => {
+            if (!Object.prototype.hasOwnProperty.call(t, 'obeyBonus')) return t;
+            const next = { ...t };
+            delete next.obeyBonus;
+            return next;
+        });
+
+    const tidesRaw = Array.isArray(raw['tides']) ? raw['tides'] : [];
+    const tides = tidesRaw
+        .filter((t): t is Record<string, unknown> => isObj(t) && isStr(t['id']) && !!t['id'].trim())
+        .map(t => {
+            const next: Record<string, unknown> = { ...t };
+            for (const key of ['strength', 'eligibility', 'rewards', 'tutorialSetup'] as const) {
+                if (next[key] !== undefined && !isObj(next[key])) delete next[key];
+            }
+            if (next['waves'] !== undefined && !Array.isArray(next['waves'])) next['waves'] = [];
+            if (next['eligibilityOverrides'] !== undefined && !isObj(next['eligibilityOverrides'])) next['eligibilityOverrides'] = {};
+            if (next['tutorialOverrides'] !== undefined && !isObj(next['tutorialOverrides'])) next['tutorialOverrides'] = {};
+            return next;
+        });
+
+    return { ...raw, bondTiers, tides };
+}
+
+// ---------------------------------------------------------------
 // 解锁规则
 // ---------------------------------------------------------------
 
@@ -613,6 +1086,141 @@ export function validateUnlocks(raw: unknown): DataIssue[] {
         }
     }
     return issues;
+}
+
+// ---------------------------------------------------------------
+// 数值显示名（labels.json —— 第 7 个数据文件）
+//
+// 显示名是「没读者就是死内容」的典型：key 必须对应一个真实的数值字段，
+// 多写一个谁都不认识的 key，用户会以为自己改名成功了，游戏里却毫无变化。
+// 所以：值不是非空字符串 = error（坏数据）；key 不在白名单 = warn（没读者）。
+// ---------------------------------------------------------------
+
+/** 白名单写死字面量（与 types.ts 的 PlayerStats / Character 数值字段一一对应） */
+const PLAYER_LABEL_KEYS = new Set(['stamina', 'sanity', 'empathy', 'shielding', 'merit', 'cleanliness', 'day']);
+const CHAR_LABEL_KEYS = new Set(['craving', 'paranoia', 'pollution', 'brutality', 'shielding']);
+
+export function validateLabels(raw: unknown): DataIssue[] {
+    if (!isObj(raw)) return [{ level: 'error', at: 'labels', text: '整体不是对象' }];
+    const issues: DataIssue[] = [];
+    for (const [section, whitelist] of [['player', PLAYER_LABEL_KEYS], ['characters', CHAR_LABEL_KEYS]] as const) {
+        const map = raw[section];
+        if (!isObj(map)) {
+            issues.push({ level: 'error', at: `labels.${section}`, text: '不是对象（应为「字段名 → 显示名」）' });
+            continue;
+        }
+        for (const [k, v] of Object.entries(map)) {
+            const at = `labels.${section}.${k}`;
+            if (!isStr(v) || !v.trim()) {
+                issues.push({ level: 'error', at, text: '显示名缺失或不是非空字符串——该条目被剔除（没填显示名就删掉这个键，回退为显示字段名）' });
+                continue;
+            }
+            if (!whitelist.has(k)) {
+                issues.push({ level: 'warn', at, text: `「${k}」不是已知的数值字段——这个显示名没有任何读者，改了游戏里也不会变（多半是写错了字段名）` });
+            }
+        }
+    }
+    return issues;
+}
+
+/** 剔除坏条目（值不是非空字符串的键）；未知键保留但校验会 warn（没读者） */
+export function sanitizeLabels(raw: unknown): unknown {
+    if (!isObj(raw)) return { version: 1, player: {}, characters: {} };
+    const clean = (m: unknown): Record<string, string> => {
+        if (!isObj(m)) return {};
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(m)) {
+            if (isStr(v) && v.trim()) out[k] = v;
+        }
+        return out;
+    };
+    return { ...raw, player: clean(raw['player']), characters: clean(raw['characters']) };
+}
+
+// ---------------------------------------------------------------
+// 通讯对话树（chats.json，第 8 个数据文件）
+//
+// 低耦合设计：树按「角色 id 字符串」挂，不认识 CharacterId 枚举。
+// 角色被删 → 树变孤儿 = warn（游戏忽略，不炸）；角色没有树 = 合法（游戏显示「暂无对话」）。
+// 真正的硬错误只有两类：结构坏（会让 UI 崩）、nextState 死链（玩家选完断线）。
+// ---------------------------------------------------------------
+
+export interface ChatsRefs {
+    /** 现存角色 id 集合（从 characters.json 派生）。不传则跳过孤儿树检查 */
+    characterIds?: Iterable<string>;
+}
+
+export function validateChats(raw: unknown, refs?: ChatsRefs): DataIssue[] {
+    if (!isObj(raw)) return [{ level: 'error', at: 'chats', text: '整体不是对象' }];
+    const trees = raw.chats;
+    if (!isObj(trees)) {
+        return [{ level: 'error', at: 'chats.chats', text: '不是对象（应为「角色id → 对话树」）' }];
+    }
+    const charIds = refs?.characterIds ? new Set(refs.characterIds) : null;
+    const issues: DataIssue[] = [];
+    for (const [cid, tree] of Object.entries(trees)) {
+        const at = `chats.${cid}`;
+        if (charIds && !charIds.has(cid)) {
+            issues.push({ level: 'warn', at, text: `角色「${cid}」在 characters.json 里不存在——这棵树是孤儿，游戏会忽略它（角色被删时编辑器会级联清理，看到这条说明是手改的 JSON）` });
+        }
+        if (!isObj(tree)) { issues.push({ level: 'error', at, text: '对话树不是对象——整棵剔除' }); continue; }
+        const stateNames = Object.keys(tree);
+        if (stateNames.length === 0) { issues.push({ level: 'warn', at, text: '对话树是空的（没有任何状态）——游戏里等同没有树' }); continue; }
+        if (!('initial' in tree)) {
+            issues.push({ level: 'warn', at, text: '缺少 initial 状态——聊天入口固定从 initial 开始，缺了它玩家点进来会显示「暂无对话」。把入口节点命名为 initial 即可' });
+        }
+        for (const [state, node] of Object.entries(tree)) {
+            const nat = `${at}.${state}`;
+            if (!isObj(node)) { issues.push({ level: 'error', at: nat, text: '节点不是对象——被剔除' }); continue; }
+            if (node.prompt !== undefined && !isStr(node.prompt)) {
+                issues.push({ level: 'error', at: nat, text: 'prompt 不是字符串' });
+            }
+            if (!Array.isArray(node.options)) { issues.push({ level: 'error', at: nat, text: 'options 不是数组——节点被剔除' }); continue; }
+            node.options.forEach((o, j) => {
+                const oat = `${nat} 选项${j + 1}`;
+                if (!isObj(o)) { issues.push({ level: 'error', at: oat, text: '选项不是对象——被剔除' }); return; }
+                if (!isStr(o.text) || !o.text.trim()) issues.push({ level: 'error', at: oat, text: '玩家消息 text 缺失或为空——被剔除' });
+                if (!isStr(o.reply) || !o.reply.trim()) issues.push({ level: 'error', at: oat, text: '角色回复 reply 缺失或为空——被剔除' });
+                if (!isStr(o.nextState) || !o.nextState.trim()) {
+                    issues.push({ level: 'error', at: oat, text: 'nextState 缺失或为空——被剔除' });
+                } else if (!stateNames.includes(o.nextState)) {
+                    issues.push({ level: 'error', at: oat, text: `nextState「${o.nextState}」在这棵树里不存在——玩家选完会断线（显示「连接已中断」），必须先修好再保存` });
+                }
+                if (o.changes !== undefined) {
+                    if (!Array.isArray(o.changes)) {
+                        issues.push({ level: 'error', at: oat, text: 'changes 不是数组' });
+                    } else {
+                        o.changes.forEach((ef, k) => {
+                            if (!isObj(ef) || !isStr(ef.target) || !isStr(ef.stat) || !isNum(ef.value)) {
+                                issues.push({ level: 'error', at: `${oat} 效果${k + 1}`, text: 'change 需要 {target, stat, value:number}' });
+                            }
+                        });
+                    }
+                }
+            });
+        }
+    }
+    return issues;
+}
+
+/** 剔除会让 UI 崩的条目（坏树 / 坏节点 / 字段不全的选项）；孤儿树保留（无害，校验层已 warn） */
+export function sanitizeChats(raw: unknown): unknown {
+    if (!isObj(raw) || !isObj(raw.chats)) return { version: 1, chats: {} };
+    const outTrees: Record<string, unknown> = {};
+    for (const [cid, tree] of Object.entries(raw.chats)) {
+        if (!isObj(tree)) continue;
+        const outNodes: Record<string, unknown> = {};
+        for (const [state, node] of Object.entries(tree)) {
+            if (!isObj(node) || !Array.isArray(node.options)) continue;
+            const options = node.options.filter(o =>
+                isObj(o) && isStr(o.text) && !!o.text.trim()
+                && isStr(o.reply) && !!o.reply.trim()
+                && isStr(o.nextState) && !!o.nextState.trim());
+            outNodes[state] = { ...node, options };
+        }
+        outTrees[cid] = outNodes;
+    }
+    return { ...raw, chats: outTrees };
 }
 
 // ---------------------------------------------------------------
@@ -655,6 +1263,21 @@ export interface ContentDocLike {
      * 而 combats.json 会永远不进结构校验 —— 零报错的静默失效。
      */
     combats: unknown;
+    /**
+     * 数值显示名（第 7 个数据文件）。与 combats 同批的道理：
+     * 必须与 editor/model.ts 的 EditorDoc.labels 同批加，否则 labels.json
+     * 永远不进结构校验 —— 零报错的静默失效。
+     */
+    labels: unknown;
+    /** 通讯对话树（第 8 个数据文件）。同批道理同上，必须与 EditorDoc.chats 一起加 */
+    chats: unknown;
+    /**
+     * 虫潮战（第 9 个数据文件）。必须与 editor/model.ts 的 EditorDoc.tides 同批：
+     * 只加一边的话 tsc 不报错，而 tides.json 会永远不进结构校验 —— 零报错的静默失效。
+     * 轮次 D：编辑器 projectDoc() 已补 tides 快照，EditorDoc.tides 同步收回必填。
+     * validateTides(undefined) 仍会如实报「整体不是对象」，老草稿先过 fillDoc 即可。
+     */
+    tides: unknown;
 }
 
 /**
@@ -671,6 +1294,15 @@ const combatEncounterIds = (raw: unknown): string[] => {
         .filter(id => id !== '');
 };
 
+/** 从 characters 原始文档里抽出角色 id 集合（给 chats 的孤儿树检查喂引用；按 raw 容错读） */
+const characterIdsOf = (raw: unknown): string[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter((c): c is Record<string, unknown> => isObj(c))
+        .map(c => (isStr(c['id']) ? c['id'] : ''))
+        .filter(id => id !== '');
+};
+
 export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarRefs): DataIssue[] {
     // 战斗入口横跨三个文件（events / locations / combats），死链检查必须由
     // 同时握有全部文件的一方把引用喂进去 —— 不传的话两个载体只做结构校验，
@@ -683,6 +1315,9 @@ export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarR
         ...validateUnlocks(doc.unlocks),
         ...validateCalendar(doc.calendar, calendarRefs),
         ...validateCombats(doc.combats),
+        ...validateLabels(doc.labels),
+        ...validateChats(doc.chats, { characterIds: characterIdsOf(doc.characters) }),
+        ...validateTides(doc.tides, { characterIds: characterIdsOf(doc.characters) }),
     ];
 }
 
@@ -728,6 +1363,21 @@ export function loadCalendar(raw: unknown): CalendarData {
 export function loadCombats(raw: unknown): CombatData {
     reportIssues('combats.json', validateCombats(raw));
     return sanitizeCombats(raw) as unknown as CombatData;
+}
+
+export function loadLabels(raw: unknown): StatLabelsData {
+    reportIssues('labels.json', validateLabels(raw));
+    return sanitizeLabels(raw) as unknown as StatLabelsData;
+}
+
+export function loadChats(raw: unknown): ChatsData {
+    reportIssues('chats.json', validateChats(raw));
+    return sanitizeChats(raw) as unknown as ChatsData;
+}
+
+export function loadTides(raw: unknown): TideData {
+    reportIssues('tides.json', validateTides(raw));
+    return sanitizeTides(raw) as unknown as TideData;
 }
 
 export interface UnlocksData {

@@ -1,0 +1,34 @@
+  ✓ 教程 15 步：S1–S14 + S6e  S1,S2,S3,S4,S5,S6,S6e,S7,S8,S9,S10,S11,S12,S13,S14
+  ✓ S5 用强攻阵 SELECT_FORM:ASSAULT
+  ✓ S6 疏导目标萨缪尔 SOOTHE:SAMUEL
+  ✓ S6e 纠错步：同判定 SOOTHE:SAMUEL + 独立 correctiveHint
+  ✓ S9 抗命回合 ROUND_DONE（观察步）
+  ✓ S11 夹击 SYNERGY:PINCER
+  ✓ S14 收束 END_TUTORIAL
+  ✓ S6e 不计入进度 pips（round 与 S6 相同=1，UI 以 stepId 过滤）
+  ✓ 教程固定 3 人上场  ["ALEX","JULIAN","SAMUEL"]
+  ✓ 教程覆盖 obey：ALEX=76/JULIAN=66/SAMUEL=36
+  ✓ 疏导教学目标 = SAMUEL（开局侵蚀覆盖 ≥ 阈值 80 → 失能）  覆盖=80 阈值=75
+  开局：编队 ALEX/JULIAN/SAMUEL · 第一波耐久 40 · 疏导窗口 4 回合
+  ✓ 教学目标开局即失能
+  ✓ S6 选错目标 → 纠错步 S6e 接管（同判定 corrective 步存在）
+  ✓ S6e 提示后选对 → notify(correct) 通过  SOOTHE:ALEX → SOOTHE:SAMUEL
+  ✓ S6 窗口内疏导：80 → 40（−10/回合 ×4）
+  ✓ S6 压到阈值下 → 失能解除，本轮可行动
+  回合1（S5/S6/S7）：阵=ASSAULT 协同=— 血条=40 波=2/7 理智=100 防线=100
+  回合2（S8）：阵=ASSAULT 协同=— 血条=40 波=3/7 理智=100 防线=100
+  回合3（S9）：阵=ASSAULT 协同=— 血条=40 波=4/7 理智=100 防线=100
+  回合4（S10）：阵=AEGIS 协同=— 血条=40 波=5/7 理智=99 防线=100
+  回合5（S11）：阵=ASSAULT 协同=PINCER 血条=40 波=6/7 理智=89 防线=100
+  回合6（S12）：阵=ASSAULT 协同=— 血条=40 波=7/7 理智=89 防线=100
+  回合7（S13）：阵=ASSAULT 协同=— 血条=-130 波=7/7 理智=89 防线=100
+  ✓ 教程战按剧本打完 → 胜（S14 结算屏）  WIN
+  ✓ S11 夹击确实发动（ALEX 依令 + JULIAN 打折，两枚输出位在场）  回合5 协同=PINCER
+  ✓ 波次节点文案进日志（表17 模板）  [波次] 第2波虫潮涌来！ | [波次] 第3波虫潮涌来！ | [波次] 第4波虫潮涌来！ | [波次] 第5波虫潮涌来！ | [波次] 第6波虫潮涌来！ | [波次] 第7波虫潮涌来！
+  ✓ S9 抗命演示：日志含 [抗命]（DEFY 覆盖 36 生效过）
+  ✓ 结算带 tutorial=true（教程覆盖不写回档案）
+  ✓ S14 教程侵蚀覆盖值不写回档案（档案仍 20）  SAMUEL.pollution=20
+  ✓ S14 教程理智照常写回（结束快照）  finalSanity=89 档案=89
+  ✓ A′：战斗态不入 GameState
+
+推演通过 24 / 失败 0
