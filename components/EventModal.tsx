@@ -2,6 +2,7 @@
 import React from 'react';
 import { GameEvent, Character } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
+import { RichText } from './RichText';
 
 interface EventModalProps {
   event: GameEvent;
@@ -53,7 +54,7 @@ export const EventModal: React.FC<EventModalProps> = ({ event, character, onChoi
                     <span className={`w-16 h-[1px] ${isRetro ? 'bg-[#334155]' : 'bg-slate-300'}`}></span>
                 </div>
                 <h2 className={`text-3xl font-bold tracking-wide leading-tight ${isRetro ? 'font-mono uppercase text-white' : 'font-serif'}`}>
-                    {event.title}
+                    <RichText text={event.title} inline />
                 </h2>
             </div>
              <div className="hidden sm:block text-right">
@@ -80,11 +81,11 @@ export const EventModal: React.FC<EventModalProps> = ({ event, character, onChoi
             )}
 
             <div className="prose prose-slate max-w-none">
-                {event.narrative.split('\n').map((para, idx) => (
-                     <p key={idx} className={`mb-4 leading-8 text-[1.05rem] ${isRetro ? 'font-mono text-gray-300 text-sm' : 'font-serif text-slate-700'}`}>
-                        {para}
-                     </p>
-                ))}
+                <RichText
+                    text={event.narrative}
+                    inline={false}
+                    paragraphClassName={`mb-4 leading-8 text-[1.05rem] ${isRetro ? 'font-mono text-gray-300 text-sm' : 'font-serif text-slate-700'}`}
+                />
             </div>
             
             <div className="mt-8 flex justify-center">
@@ -104,12 +105,12 @@ export const EventModal: React.FC<EventModalProps> = ({ event, character, onChoi
                     <div className="relative z-10 flex flex-col gap-0.5">
                         <span className={`block font-bold text-base transition-colors ${isRetro ? 'group-hover:text-[#F59E0B]' : 'group-hover:text-white'}`}>
                             <span className={`mr-2 text-xs font-mono font-normal ${isRetro ? 'text-[#22d3ee]' : 'text-slate-400 group-hover:text-slate-500'}`}>0{idx + 1}.</span>
-                            {choice.text}
+                            <RichText text={choice.text} inline />
                         </span>
                         {choice.effectDescription && (
                             <span className={`block text-xs font-medium pl-7 transition-colors flex items-center gap-1 ${isRetro ? 'text-gray-500 group-hover:text-[#F59E0B]' : 'text-cyan-700 group-hover:text-cyan-300'}`}>
-                                <svg className="w-2.5 h-2.5 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
-                                {choice.effectDescription}
+                                <svg className="w-2.5 h-2.5 opacity-70 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                                <RichText text={choice.effectDescription} inline />
                             </span>
                         )}
                     </div>

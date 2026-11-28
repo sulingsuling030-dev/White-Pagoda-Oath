@@ -252,12 +252,6 @@ export interface LocationAction {
    *   ③ 编辑器写入点 —— editor/combatForm.ts，UI 在「地图地点 → 此处战斗」
    */
   startCombatId?: string;
-  /**
-   * 点这条行动直接进入的虫潮战（第 9 数据文件，与疏导战完全隔离）。
-   * 与 startCombatId 并列、互不串：分流由 engine/tideEntry.ts 的 routeBattleIntent 唯一判定。
-   * 读取点：tideIdFromAction（纯模块，node 装得进来）。虫潮 UI/编辑器写入点在后续轮次接。
-   */
-  startTideId?: string;
 }
 
 export interface GameLocation {
@@ -554,9 +548,7 @@ export interface GameState {
   npcTargetFurnitureId: string | null;
   flags: Record<string, boolean>; // General purpose flags
   completedEventIds: string[]; // 已完成（已触发并作出选择）的剧情事件 ID，用于 once 事件防重复
-  // combatDaily 已删除（v1.0 N5）：不保留 null / 缺省值占位。
-  // 删字段是**丢弃式**的 —— 老存档里那份由 saveSchema 的顶层白名单自然剥掉，
-  // 不发明任何兼容分支（v3 从未对外发布，没有需要兼容的老档）。
+  completedEvaluationIds: string[]; // 已结算过的月度考核节点 ID（格式如 planId#day），防重复触发
 }
 
 export type TimeOfDay = string;
@@ -614,12 +606,6 @@ export interface EventChoice {
    * 能不能真的开打（T2/T3 两道门槛）由 gateCombat 判，不是这个字段的事。
    */
   startCombatId?: string;
-  /**
-   * 选了它就进入这场虫潮战（第 9 数据文件，与疏导战完全隔离）。
-   * 与 startCombatId 并列、互不串：分流由 engine/tideEntry.ts 的 routeBattleIntent 唯一判定。
-   * 读取点：tideIdFromChoice（纯模块，node 装得进来）。
-   */
-  startTideId?: string;
 }
 
 /** 一个完整的剧情事件（数据） */
@@ -699,477 +685,113 @@ export interface GrayNetPost {
 }
 
 // ============================================================
-// 虫潮战斗数据契约（第 9 个数据文件 content/data/tides.json）
+// 月度考核框架（第 9 个数据文件 content/data/evaluations.json）
 //
-// 规则内核与精神域疏导战完全隔离：独立引擎 tideCombat.ts / tideEntry.ts，
-// 独立入口字段 startTideId，独立 A′ 快照 TideCombatState（只活内存、不入 GameState）。
-//
-// 【R2】所有指令 / 结局 / 档位 / 攻击模式都是字符串字面量联合，不用 enum ——
-//       enum 在 node --experimental-strip-types 下装不进来（verify-combat 已钉死）。
-// 【角色增删低耦合】凡按角色索引的配置一律 Record<string, …>，键为角色 id 字符串，
-//       不绑 CharacterId 枚举：加角色无配置=合法缺省，删角色孤儿 warn，改名迁键。
+// 低耦合设计：所有周期规则、考核维度、分档条件、奖惩与剧情衔接
+// 全部数据驱动，由编辑器维护；engine/evaluations.ts 不硬编码任何数值或字段名。
 // ============================================================
 
-/** 虫潮四条指令（疏导语义=稳住友军，不是攻击；FOCUS 集火为可砍进阶项，P1 不启用） */
-export type TideCommand = 'STRIKE' | 'GUARD' | 'SOOTHE' | 'RETREAT';
+export type EvaluationCriterionType =
+  | 'PLAYER_STAT'
+  | 'CHAR_STAT'
+  | 'GROUP_STAT'
+  | 'FLAG'
+  | 'EVENT_COMPLETED';
 
-/** 服从度三档 */
-export type ObeyTier = 'OBEY' | 'DISCOUNT' | 'DEFY';
+export type EvaluationGroupAggregate = 'ALL' | 'ANY' | 'AVG' | 'MAX' | 'MIN' | 'COUNT';
 
-/** 虫潮攻击模式（侵蚀上升的触发源全部来自它） */
-export type AttackPattern = 'BITE' | 'MIST' | 'SHRIEK';
-
-/** 抗命行为类型：浪费行动 / 自身侵蚀↑ / 误伤友军 */
-export type TideDefyKind = 'WASTE' | 'SELF_POLLUTION' | 'FRIENDLY_FIRE';
-
-/** 胜 / 败（三成因）/ 撤退 */
-export type TideOutcome = 'WIN' | 'LOSE' | 'RETREAT';
-
-/** 「败」的三种成因，决定走哪个收益块 */
-export type TideLoseReason = 'SANITY' | 'LINE' | 'TIMEOUT';
-
-/**
- * 「胜」的两种成因（v2.2 教程必胜保底）：
- *   CLEARED  = 清完虫潮（⑩ 正常判胜）
- *   HELD_OUT = 教程战回合耗尽判胜（guaranteedWin=true 时 round>roundLimit 的兜底，
- *              教学目标已全部展示完毕，不该因「没打死」在教学关失败）
- */
-export type TideWinReason = 'CLEARED' | 'HELD_OUT';
-
-/** 哨兵站位（P2 才生效，P1 退化为无站位平均承伤） */
-export type TidePosition = 'FRONT' | 'MID' | 'REAR';
-
-/** 门槛过滤的写死原因码，UI 查 labels 显示中文 */
-export type TideReasonCode = 'CRAVING_TOO_LOW' | 'POLLUTION_TOO_HIGH' | 'PARANOIA_TOO_HIGH';
-
-/** gateTide 的开战门槛失败原因码 */
-export type TideGateReason =
-    | 'UNKNOWN_TIDE'   // startTideId 在 tides.json 里查不到（数据死链）
-    | 'NOT_UNLOCKED'   // 未解锁（每月事件 once / unlocks 条件）
-    | 'LOW_SANITY'     // 玩家理智不够撑
-    | 'OUT_OF_WINDOW'; // 不在备战窗口内
-
-/** 表1：全局配置（BASE + 5 系数 + 三档阈值 + 编队位 + 回合上限 + 防线初值 + 备战窗口 + 增强公式开关） */
-export interface TideGlobalConfig {
-    base: number;
-    kCraving: number;
-    kEmpathy: number;
-    kParanoia: number;
-    kPollution: number;
-    tierObey: number;
-    tierDiscount: number;
-    teamSize: number;
-    roundLimit: number;
-    lineInit: number;
-    prepWindowDays: number;
-    masteryOn: boolean;
-    masteryW1: number;
-    masteryW2: number;
+export interface EvaluationGroupFilter {
+  /** true = 只统计当前已解锁角色；false/未填 = 全部角色 */
+  unlockedOnly?: boolean;
+  /** 按职阶筛选（如 哨兵 / 向导），留空不限 */
+  characterClass?: string;
+  /** 按阵营筛选（如 白塔），留空不限 */
+  affiliation?: string;
+  /** 排除指定角色 ID */
+  excludeCharacterIds?: string[];
 }
 
-/** 虫潮三档战术阵（v2.0 两层指令·第一层：全队战术阵，每回合三选一） */
-export type TideFormId = 'ASSAULT' | 'AEGIS' | 'SKIRMISH';
-
-/** 数值→定位映射（v2.0 §2.3.4：输出位/护塔位/协同位；判定优先级 OUTPUT > GUARD > SYNERGY） */
-export type TideRole = 'OUTPUT' | 'GUARD' | 'SYNERGY';
-
-/** 协同战术四条（v2.0 §2.3.5） */
-export type TideSynergyId = 'PINCER' | 'DOUBLE_SOOTHE' | 'ROTATE' | 'STEADY';
-
-/** 表15：战术阵配置（系数全部可配，效果只乘在指令效果层、绝不进服从度公式） */
-export interface TideFormConfig {
-    formId: TideFormId;
-    name: string;
-    outputScale: number;        // 全队输出系数（强攻1.2 / 守护0.6 / 游猎0.9）
-    outputRoleBonus: number;    // 输出位在该阵的额外系数（强攻1.2，其余1.0）
-    lineDamageScale: number;    // 防线承伤系数（强攻1.1 / 守护0.6）
-    sanityScale: number;        // 理智冲击系数（守护0.7，其余1.0）
-    pollutionScale: number;     // 全队侵蚀增幅系数（游猎0.6，其余1.0）
-    defyDrag: number;           // 抗命拖累系数（强攻0.8；游猎1.0=不拖累全阵）
-    defySanityScale: number;    // 该阵有人抗命时的理智冲击系数（守护0.8）
-    holdPollutionScale: number; // 专守(HOLD)者本回合侵蚀增幅系数（0.5）
-    tutorialUnlocked: boolean;  // 教程关是否解锁（formsLocked：教程只开强攻/守护）
+export interface EvaluationCriterion {
+  id: string;
+  /** 考核报告中展示给玩家的条目名称 */
+  label: string;
+  type: EvaluationCriterionType;
+  /** PLAYER_STAT 固定 'PLAYER'；CHAR_STAT 填角色 id */
+  target?: string;
+  /** 数值字段名（来自 PlayerStats 或 Character） */
+  stat?: string;
+  comparison?: ComparisonOp;
+  value?: number;
+  /** GROUP_STAT 群体筛选与聚合方式 */
+  filter?: EvaluationGroupFilter;
+  aggregate?: EvaluationGroupAggregate;
+  /** FLAG 检查 */
+  flagName?: string;
+  flagValue?: boolean;
+  /** EVENT_COMPLETED 检查 */
+  eventId?: string;
+  /** 通过该项获得的权重分（用于按分数分档，默认 1） */
+  weight?: number;
+  /** 是否为一票否决项（true 时若未通过，标有 requireAllRequired 的高档位不可命中） */
+  required?: boolean;
 }
 
-/** 表15b：定位阈值（v2.0 §2.3.4，全部可配） */
-export interface TideRoleThresholds {
-    outputRoleMinBrutality: number; // 戾气 ≥ 此值 → 输出位（建议 60，区间 50–70）
-    guardRoleMaxPollution: number;  // 侵蚀 ≤ 此值 → 护塔位候选（建议 40，区间 30–50）
-    guardRoleMaxParanoia: number;   // 且固执 ≤ 此值（建议 70）
-    synergyMinCraving: number;      // 全队最高好感且 ≥ 此值 → 协同位（建议 50）
+export type EvaluationTierTone = 'emerald' | 'cyan' | 'amber' | 'rose' | 'slate';
+
+export interface EvaluationTier {
+  id: string;
+  label: string;
+  tone?: EvaluationTierTone;
+  summary: string;
+  /** 至少达到多少加权分 */
+  minScore?: number;
+  /** 至少通过多少项考核条目 */
+  minPassed?: number;
+  /** 是否要求所有标记 required=true 的条目全部通过（默认 true） */
+  requireAllRequired?: boolean;
+  /** 通用数值变化（与事件选项/行动同构） */
+  changes?: StatChange[];
+  /** 可选：调整玩家评级 */
+  setRank?: PlayerStats['rank'];
+  /** 可选：设置剧情 flag */
+  setFlags?: Record<string, boolean>;
+  /** 可选：结算确认后紧接着拉起的剧情/任务事件 ID */
+  nextEventId?: string | null;
 }
 
-/** 表16：协同战术配置 + 单哨兵脆弱性 */
-export interface TideSynergyConfig {
-    pincerScale: number;            // 夹击：两名输出位伤害合计 ×1.3（1.2–1.5）
-    pincerSynergyBonus: number;     // 协同位在场发动夹击时全队输出再 +N（0.05）
-    doubleSootheMaxTargets: number; // 双导：同时疏导目标数（2），体力成本自然 ×2
-    rotatePollutionScale: number;   // 交替掩护：行动者侵蚀增幅 ×0.7（0.6–0.8）
-    steadyReduce: number;           // 全阵稳压：守护阵减伤额外 +N（0.10）
-    steadyGuardBonus: number;       // 协同位在守护阵：护塔位减伤再 +N（0.03）
-    soloLineHit: number;            // 单哨兵失能 → 防线直接吃一次冲击（建议 10，区间 5–15）
+export type EvaluationScheduleMode = 'RECURRING' | 'FIXED_DAYS';
+
+export interface EvaluationSchedule {
+  mode: EvaluationScheduleMode;
+  /** RECURRING: 周期天数（如 30 表示每 30 天） */
+  intervalDays?: number;
+  /** RECURRING: 首次考核天数（如第 30 天） */
+  startDay?: number;
+  /** RECURRING: 最多考核次数（0 或不填 = 无限循环） */
+  maxOccurrences?: number;
+  /** FIXED_DAYS: 固定触发天数列表（如 [15, 30, 60]） */
+  days?: number[];
+  /** 提前几天在侧栏/日志提醒（0 = 不提前，仅当天） */
+  remindDaysBefore?: number;
 }
 
-/** 表17：虫潮血条呈现配置 */
-export interface TideHpConfig {
-    presentationMode: 'AGGREGATE' | 'WAVE_LOCAL';
-    perUnit: number;             // 剩余虫量折算：N = ceil(总剩余耐久 / perUnit)
-    waveBannerTemplate: string;  // 波次节点文案模板，{N} = 波号
+export interface EvaluationPlan {
+  id: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  schedule: EvaluationSchedule;
+  criteria: EvaluationCriterion[];
+  tiers: EvaluationTier[];
+  /** 侧栏倒计时短标题（未填则用 title） */
+  sidebarLabel?: string;
+  /** 临近提醒文案模板，支持 {title}、{days} */
+  reminderText?: string;
 }
 
-/** 表18：日志信息层级配置（§5.4：必进日志清单 / 只飘字清单，两清单互斥） */
-export interface TideLogConfig {
-    logEvents: string[];
-    floatEvents: string[];
-    logLineMaxLength: number;    // 每条 ≤1 行的截断长度（字符数）
+export interface EvaluationsData {
+  version: number;
+  enabled: boolean;
+  plans: EvaluationPlan[];
 }
 
-/** 表2：羁绊分档 —— 只有 minCraving / label / strengthScale 三字段，绝无 obeyBonus（第五轮拍板删除） */
-export interface TideBondTier {
-    minCraving: number;
-    label: string;
-    strengthScale: number;
-}
-
-/** 表3：抗命行为（指令×三档 → 行为类型 / 效果 / 文案） */
-export interface TideDefy {
-    kind: TideDefyKind;
-    changes: StatChange[];
-    log: string;
-}
-/** 键 = `${command}_${tier}`，如 STRIKE_OBEY / STRIKE_DEFY */
-export type TideDefyTable = Record<string, TideDefy>;
-
-/** 表13：战场疏导规则（指定目标 + 限时窗口 + 有限降幅 + 成本） */
-export interface TideSootheRules {
-    sootheWindowRounds: number;   // 窗口回合数，整数 1–3（硬上限 3）
-    soothePerRound: number;       // 每回合对目标侵蚀 −D
-    sootheStaminaCost: number;    // 体力成本 C
-    sootheObeyBonus: number;      // 窗口期该目标服从度 +B（另一机制，非羁绊加成）
-}
-
-/** 表14：侵蚀上升与失能阈值 */
-export interface TidePollutionRising {
-    biteGain: number;        // BITE 单体侵蚀增幅
-    mistGain: number;        // MIST 全队侵蚀增幅
-    disableThreshold: number;// 侵蚀 ≥ 此值 → 本场失能（≠ 抗命）
-    pollutionMin: number;    // 侵蚀下限（0）
-    pollutionMax: number;    // 侵蚀上限（100）
-}
-
-/** 表5c：每场强度 */
-export interface TideStrength {
-    waveCount: number;
-    durabilityPerWave: number;
-    attackScale: number;
-}
-
-/** 表5b：每场上场门槛 */
-export interface TideEligibility {
-    minCraving: number;
-    maxPollution: number;
-    maxParanoia: number;
-}
-
-/** 表6：波次脚本 */
-export interface TideWave {
-    index: number;
-    durability: number;
-    pattern: AttackPattern;
-    scale: number;
-    announce: string;
-}
-
-/** 表7：一个结算块（五块字段一致）。perSentinelChanges 禁止 pollution 项（侵蚀走结束值写回） */
-export interface TideRewardBlock {
-    perSentinelChanges: Record<string, StatChange[]>;
-    playerChanges: StatChange[];
-    lineDelta: number;
-    setFlags: Record<string, boolean>;
-    nextEventId: string | null;
-    timeCost: number;
-}
-
-/** 五结局收益块 */
-export interface TideRewards {
-    onWin: TideRewardBlock;
-    onLoseSanity: TideRewardBlock;
-    onLoseLine: TideRewardBlock;
-    onLoseTimeout: TideRewardBlock;
-    onRetreat: TideRewardBlock;
-}
-
-/** 表12：教程覆盖（按角色 id 字符串索引）——独立参数块，不读当前档案值 */
-export interface TideTutorialOverride {
-    forceCommand?: TideCommand;
-    obeyOverride?: number;
-    statOverrides?: Record<string, number>;
-    pollutionOverride?: number;      // 教程侵蚀覆盖值：≥ disableThreshold → 开局失能
-    sootheTeachingTarget?: boolean;  // 疏导教学目标：强制引导【疏导】该兵
-}
-
-/** 教程战专用参数块：固定 3 人强制上场、必胜、教学三档 */
-export interface TideTutorialSetup {
-    forcedRoster: string[];
-    guaranteedWin: boolean;
-    teachingTiers: number;
-}
-
-/** 表9：教程分步脚本（v2.0 渐进式：S1–S14 + S6e 纠错步；旧"每回合提示"字段保留兼容） */
-export interface TideTutorialStep {
-    round?: number;              // 旧口径：绑定回合（新口径步骤可缺省）
-    hint: string;                // 提示语原文（玩法案 §3.4）
-    forceCommand?: TideCommand;
-    /** v2.0 新增：步骤 id（S1…S14 / S6e），呈现层与完成判定用 */
-    stepId?: string;
-    /** 步骤时点：FORM 战前编队 / BATTLE 回合内 / RESULT 结算 */
-    phase?: 'FORM' | 'BATTLE' | 'RESULT';
-    /** 界面只亮什么：区域键（roster/cards/forms/orders/synergy/log/hp/continue/result/stat:<id>:<key>） */
-    target?: string;
-    /** 完成判定（字段化）：CONFIRM_ROSTER / CLICK_HIGHLIGHT / SELECT_FORM:<id> /
-     *  SOOTHE:<targetId> / CONTINUE / ROUND_DONE / SYNERGY:<id> / END_TUTORIAL */
-    expectedAction?: string;
-    /** 纠错提示：完成判定失败时就地显示、不报错不跳步（S6e 等纠错步必填） */
-    correctiveHint?: string;
-}
-
-/** 表8：哨兵编队元数据（按角色 id 字符串索引） */
-export interface TideSentinelMeta {
-    position: TidePosition;
-    tags: string[];
-    availableAtStart: boolean;
-}
-
-/** 一场虫潮（表5+6+7+9+12） */
-export interface TideEncounter {
-    id: string;
-    title: string;
-    tutorial: boolean;
-    isMain: boolean;
-    minDay: number;
-    startNarrative: string;
-    strength: TideStrength;
-    eligibility: TideEligibility;
-    eligibilityOverrides: Record<string, Partial<TideEligibility>>;
-    sootheRulesOverride?: Partial<TideSootheRules>;
-    pollutionRisingOverride?: Partial<TidePollutionRising>;
-    tutorialOverrides: Record<string, TideTutorialOverride>;
-    tutorialSetup?: TideTutorialSetup;
-    waves: TideWave[];
-    rewards: TideRewards;
-    tutorialSteps: TideTutorialStep[];
-}
-
-/** tides.json 顶层 object（第 9 个数据文件） */
-export interface TideData {
-    version: number;
-    globals: TideGlobalConfig;
-    bondTiers: TideBondTier[];
-    defyBehaviors: TideDefyTable;
-    sootheRules: TideSootheRules;
-    pollutionRising: TidePollutionRising;
-    tides: TideEncounter[];
-    sentinelMeta: Record<string, TideSentinelMeta>;
-    labels: Record<string, string>;
-    /** 表15：战术阵配置（v2.0 新增；引擎对缺失数据有合法缺省） */
-    forms?: TideFormConfig[];
-    /** 表15b：定位阈值 */
-    roleThresholds?: TideRoleThresholds;
-    /** 表16：协同战术 + soloLineHit */
-    synergy?: TideSynergyConfig;
-    /** 表17：虫潮血条呈现 */
-    hpConfig?: TideHpConfig;
-    /** 表18：日志层级 */
-    logConfig?: TideLogConfig;
-}
-
-// ---- 战斗运行时（A′：TideCombatState 只活内存，不入 GameState / 存档）----
-
-/** 玩家快照。shielding = 玩家屏障（减伤，不是角色心防） */
-export interface TidePlayerSnapshot {
-    empathy: number;
-    sanity: number;
-    stamina: number;
-    shielding: number;
-}
-
-/** 哨兵战斗内快照。刻意不含角色 shielding —— 心防休眠，断言检查快照无该字段 */
-export interface TideSentinelSnapshot {
-    characterId: string;        // 角色 id 字符串，引擎零具体 id 字面量
-    craving: number;
-    paranoia: number;
-    brutality: number;
-    pollution: number;          // 战斗内侵蚀副本，结束值写回源
-    obey: number;               // 本回合服从度
-    disabled: boolean;          // 本场失能（侵蚀 ≥ 阈值），跳过服从判定与输出
-    obeyBonus: number;          // 疏导窗口期服从加成（sootheObeyBonus），回合结束清零
-    /**
-     * 教程专用：覆盖表给的固定服从度。每回合从它重算 obey（叠加窗口加成），
-     * 避免上一回合算出的 obey 被当成下一回合的覆盖值，导致三档逐轮漂移。
-     * 非教程战不写这个键（合法缺省）。
-     */
-    tutorialForcedObey?: number;
-}
-
-/** 开战快照：roster 的每名哨兵数值来自教程覆盖或当前档案（由调用方组装） */
-export interface TideSetup {
-    tideId: string;
-    tutorial: boolean;
-    /** 教程战的必胜保底（由调用方从 tutorialSetup.guaranteedWin 传入，引擎不写死） */
-    guaranteedWin: boolean;
-    roster: TideSentinelSnapshot[];
-    player: TidePlayerSnapshot;
-    /** 战前理智快照（撤退回滚用；与侵蚀 startPollution 同构） */
-    startSanity: number;
-    line: number;               // 白塔防线初值
-    /** 第一波耐久（由调用方从 waves[0].durability 传入，引擎不 import content） */
-    firstWaveDurability: number;
-}
-
-/** 一场战斗里不变的规则上下文（全部由参数传入，引擎不 import content） */
-export interface TideContext {
-    g: TideGlobalConfig;
-    bondTiers: TideBondTier[];
-    defyBehaviors: TideDefyTable;
-    sootheRules: TideSootheRules;
-    pollutionRising: TidePollutionRising;
-    waves: TideWave[];
-    /** v2.0：表15 战术阵（缺失时引擎用内置合法缺省，不崩） */
-    forms?: TideFormConfig[];
-    /** v2.0：表15b 定位阈值 */
-    roleThresholds?: TideRoleThresholds;
-    /** v2.0：表16 协同战术 + soloLineHit */
-    synergy?: TideSynergyConfig;
-    /** v2.0：表17 血条呈现 */
-    hpConfig?: TideHpConfig;
-    /** v2.0：表18 日志层级 */
-    logConfig?: TideLogConfig;
-}
-
-/** 第二层·个别指令（v2.0：每回合至多 2 条；疏导 SOOTHE / 专守 HOLD） */
-export interface TideIndividualOrder {
-    command: 'SOOTHE' | 'HOLD';
-    targetId: string;
-    /**
-     * v2.1 独立疏导窗口：窗口内已按操作回合结算过的疏导（侵蚀/体力/窗口回合都在
-     * 弹窗期走 sootheInBattle 扣完）。带此标记的指令，回合 ④ 只恢复被 ② 清零的
-     * 窗口服从加成，不再二次扣侵蚀/体力——"提前结束=已压降幅生效，无零损失分支"。
-     */
-    appliedRounds?: number;
-}
-
-/** 一回合的指令（含可选的疏导目标，缺省由 UI 算好传入） */
-export interface TideOrder {
-    command: TideCommand;
-    targetId?: string;
-    /** v2.0 两层指令·第一层：全队战术阵（给出时走两层结算；缺省按 command 旧口径兼容映射） */
-    form?: TideFormId;
-    /** v2.0 两层指令·第二层：个别指令（至多 2 条） */
-    orders?: TideIndividualOrder[];
-    /** v2.0：本回合要发动的协同战术（null = 不发动） */
-    synergy?: TideSynergyId | null;
-    /** 抗命花样随机的骰值由 UI 传入，引擎默认不读 —— 保持零随机 */
-    dice?: number;
-}
-
-/** A′ 内存态：整场只改它，结算时一次性写回；撤退用 start 快照回滚 */
-export interface TideCombatState {
-    tideId: string;
-    tutorial: boolean;
-    /** 教程战必胜保底（来自 tutorialSetup.guaranteedWin，参数传入） */
-    guaranteedWin: boolean;
-    sentinels: TideSentinelSnapshot[];
-    player: TidePlayerSnapshot;
-    line: number;
-    waveIndex: number;          // 当前波次下标（0-based），指向 waves[]
-    waveDurability: number;     // 当前波剩余耐久（本波清空后置入下一波耐久）
-    round: number;              // 当前回合序号，从 1 开始
-    /** 疏导窗口状态：targetId 为当前疏导目标，roundsLeft 为剩余窗口回合 */
-    soothe: { targetId: string; roundsLeft: number } | null;
-    /** v2.0：本回合战术阵（两层指令第一层）；null = 旧口径未选阵 */
-    form: TideFormId | null;
-    /** v2.0：本回合实际发动的协同战术（未发动 = null） */
-    synergyUsed: TideSynergyId | null;
-    /** v2.0：本回合个别指令（至多 2 条） */
-    individualOrders: TideIndividualOrder[];
-    /** 开战时的哨兵侵蚀快照，撤退回滚用（键 = 角色 id 字符串） */
-    startPollution: Record<string, number>;
-    /** 开战时的玩家理智快照，撤退回滚用（与 startPollution 同构） */
-    startSanity: number;
-    /** 战前的完整玩家快照，撤退回滚用 */
-    startPlayer: TidePlayerSnapshot;
-    outcome: TideOutcome | null;
-    loseReason: TideLoseReason | null;
-    /** 仅 outcome === 'WIN' 时有意义：CLEARED=清完虫潮 / HELD_OUT=教程回合耗尽判胜 */
-    winReason: TideWinReason | null;
-    logs: string[];             // 战斗日志（抗命台词等）
-}
-
-/** 虫潮总血条视图（v2.0 §2.4.1：引擎唯一口径，UI 只消费不算数） */
-export interface TideHpView {
-    currentWaveRemain: number;   // 本波剩余耐久
-    futureWavesTotal: number;    // 未到波耐久合计
-    total: number;               // 全场总耐久（各波耐久合计 = 满值）
-    waveIndex: number;           // 当前波下标（0-based）
-    waveCount: number;           // 总波数
-    /** 主血条当前值：AGGREGATE = 本波剩余+未到波合计；WAVE_LOCAL = 本波剩余 */
-    hp: number;
-    /** 主血条满值：AGGREGATE = total；WAVE_LOCAL = 本波满值 */
-    maxHp: number;
-    bugsLeft: number;            // 剩余虫量 = ceil(hp / perUnit)
-    /** 分段刻度：每波 {durability 满值, remain 剩余}，UI 按比例画分格 */
-    perWave: Array<{ durability: number; remain: number }>;
-}
-
-/** 结算结果：finalPollution / finalSanity 分别是侵蚀与理智写回的唯一来源（结束快照，撤退=战前） */
-export interface TideResolution {
-    tideId: string;
-    tutorial: boolean;
-    outcome: TideOutcome;
-    loseReason: TideLoseReason | null;
-    /** 可选：区分「清完虫潮」与「守到天黑」（教程回合耗尽判胜）；非胜局为 null */
-    winReason?: TideWinReason | null;
-    /** 结束快照各兵侵蚀（键 = 角色 id 字符串）—— 侵蚀写回唯一来源 */
-    finalPollution: Record<string, number>;
-    /** 结束快照玩家理智 —— 理智写回唯一来源（撤退=战前；教程照常写回） */
-    finalSanity: number;
-    /** 除侵蚀与理智外的全部改动，走 StatChange 口径（0-100 截断） */
-    changes: StatChange[];
-    lineDelta: number;
-    setFlags: Record<string, boolean>;
-    nextEventId: string | null;
-    timeCost: number;
-}
-
-/** 编队界面读到的角色数值视图（由调用方从 GameState.characters 投影而来） */
-export interface TideCharacterView {
-    characterId: string;
-    craving: number;
-    pollution: number;
-    paranoia: number;
-    brutality: number;
-}
-
-/** eligibleSentinels 的输出：可上场名单 + 每人不符合原因 */
-export interface TideEligibilityResult {
-    eligibleIds: string[];
-    rejected: Array<{ characterId: string; reasons: TideReasonCode[] }>;
-}
-
-/** gateTide 的输入输出 */
-export interface TideGateInput {
-    tide: TideEncounter | null;
-    playerSanity: number;
-    unlockedIds: Iterable<string>;
-    today: number;
-}
-export interface TideGateResult {
-    ok: boolean;
-    reason: TideGateReason | null;
-    tide: TideEncounter | null;
-}
-
-/** 唯一分流判定的输出：虫潮 / 疏导战 / 无战斗 */
-export type TideBattleIntent =
-    | { kind: 'TIDE'; id: string }
-    | { kind: 'SOLO'; id: string };

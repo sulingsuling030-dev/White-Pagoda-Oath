@@ -36,7 +36,7 @@ export const BUILD_TS: number = typeof __BUILD_TS__ === 'number' ? __BUILD_TS__ 
 // 常量
 // ---------------------------------------------------------------
 
-export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats' | 'labels' | 'chats' | 'tides';
+export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats' | 'labels' | 'chats' | 'evaluations';
 
 export interface DataFileMeta {
     key: DataFileKey;
@@ -64,7 +64,7 @@ export const DATA_FILES: DataFileMeta[] = [
     { key: 'combats', name: 'combats.json', path: 'data/combats.json', label: '疏导战', shape: 'object' },
     { key: 'labels', name: 'labels.json', path: 'data/labels.json', label: '数值显示名', shape: 'object' },
     { key: 'chats', name: 'chats.json', path: 'data/chats.json', label: '通讯对话', shape: 'object' },
-    { key: 'tides', name: 'tides.json', path: 'data/tides.json', label: '虫潮战', shape: 'object' },
+    { key: 'evaluations', name: 'evaluations.json', path: 'data/evaluations.json', label: '月度考核', shape: 'object' },
 ];
 
 /** 保存成功后写的 sidecar：记录「编辑器上次写盘的内容指纹」。
@@ -626,9 +626,7 @@ export const substitutePart = (doc: EditorDoc, key: DataFileKey, value: unknown)
         case 'labels': return { ...doc, labels: value as EditorDoc['labels'] };
         // 同批道理 ×3：少了这个 case，磁盘上的 chats.json 会被静默丢弃
         case 'chats': return { ...doc, chats: value as EditorDoc['chats'] };
-        // 同批道理 ×4：少了这个 case，磁盘上的 tides.json 会被静默丢弃——
-        // 用户在编辑器里改的虫潮配置每次打开都没了，而 tsc/npm test 零报错。
-        case 'tides': return { ...doc, tides: value as EditorDoc['tides'] };
+        case 'evaluations': return { ...doc, evaluations: value as EditorDoc['evaluations'] };
         default: return doc;
     }
 };

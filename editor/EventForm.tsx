@@ -8,13 +8,14 @@
 import React from 'react';
 import {
     GameEvent, EventChoice, StatChange, Character, GameLocation,
-    CharacterId, LocationId, StoryStage, CombatData, TideData,
+    CharacterId, LocationId, StoryStage, CombatData,
 } from '../types';
 import {
     characterListOf, locationListOf, actionListOf, PLAYER_STATS, CHAR_STATS,
     eventLabel, generateEventId, STAGES,
 } from './model';
 import { ConditionBuilder } from './ConditionBuilder';
+import { RichTextField } from './RichTextInput';
 
 interface Props {
     event: GameEvent;
@@ -23,8 +24,6 @@ interface Props {
     locations: GameLocation[];
     /** 战斗数据（第 6 个文件）—— 一次性入口的写入点，列出所有 encounter 供挂载 */
     combats: CombatData;
-    /** 虫潮数据（第 9 个文件）—— 一次性虫潮入口的写入点，列出所有 tide 供挂载 */
-    tides: TideData;
     onChange: (ev: GameEvent) => void;
     /** 选项旁「＋新建后续」：一键建后续剧情并回填该选项的 nextEventId */
     onCreateFollowup: (choiceIndex: number) => void;
@@ -50,7 +49,7 @@ const TRIGGER_TYPES = [
 ] as const;
 
 export const EventForm: React.FC<Props> = ({
-    event, allEvents, characters, locations, combats, tides, onChange, onCreateFollowup, onDelete, onDuplicate,
+    event, allEvents, characters, locations, combats, onChange, onCreateFollowup, onDelete, onDuplicate,
     onPlaytest, repeatPlaytest, onToggleRepeat,
 }) => {
     const patch = (p: Partial<GameEvent>) => onChange({ ...event, ...p });
@@ -219,10 +218,15 @@ export const EventForm: React.FC<Props> = ({
 
             {/* 剧情正文 */}
             <div className={cardClass}>
-                <label className={labelClass}>剧情正文（弹窗中展示的叙述文字）</label>
-                <textarea className={`${inputClass} font-serif leading-relaxed`} rows={8}
-                    value={event.narrative} placeholder="在这里写剧情……&#10;&#10;换行会直接反映到游戏里。"
-                    onChange={e => patch({ narrative: e.target.value })} />
+                <label className={labelClass}>剧情正文（弹窗中展示的叙述文字，支持选中上色/加粗）</label>
+                <RichTextField
+                    multiline
+                    rows={8}
+                    inputClassName={`${inputClass} font-serif leading-relaxed`}
+                    value={event.narrative}
+                    placeholder="在这里写剧情……&#10;&#10;换行会直接反映到游戏里。选中任意文字后可点上方工具栏加粗或变色。"
+                    onChange={val => patch({ narrative: val })}
+                />
             </div>
 
             {/* 选项 */}
@@ -240,7 +244,6 @@ export const EventForm: React.FC<Props> = ({
                         otherEvents={otherEvents}
                         characters={charList}
                         combats={combats}
-                        tides={tides}
                         onChange={p => patchChoice(i, p)}
                         onCreateFollowup={() => onCreateFollowup(i)}
                         onRemove={() => patch({ choices: event.choices.filter((_, idx) => idx !== i) })} />
@@ -261,15 +264,13 @@ interface ChoiceEditorProps {
     characters: { id: CharacterId; name: string }[];
     /** 战斗数据：一次性入口（选项挂了战斗 = 一次性）的选择来源 */
     combats: CombatData;
-    /** 虫潮数据：一次性虫潮入口（选项挂了 startTideId = 一次性虫潮） */
-    tides: TideData;
     onChange: (p: Partial<EventChoice>) => void;
     onCreateFollowup: () => void;
     onRemove: () => void;
 }
 
 const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
-    index, choice, otherEvents, characters, combats, tides, onChange, onCreateFollowup, onRemove,
+    index, choice, otherEvents, characters, combats, onChange, onCreateFollowup, onRemove,
 }) => {
     const effects = choice.effects ?? [];
     const flagEntries: [string, boolean][] = Object.entries(choice.setFlags ?? {});
@@ -294,11 +295,20 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
                 <button className={removeBtnClass} title="删除此选项" onClick={onRemove}>×</button>
             </div>
 
-            <input className={inputClass} value={choice.text} placeholder="选项文本（按钮上显示）"
-                onChange={e => onChange({ text: e.target.value })} />
-            <input className={inputClass} value={choice.effectDescription ?? ''}
+            <RichTextField
+                compact
+                inputClassName={inputClass}
+                value={choice.text}
+                placeholder="选项文本（按钮上显示，支持加粗/变色）"
+                onChange={val => onChange({ text: val })}
+            />
+            <RichTextField
+                compact
+                inputClassName={inputClass}
+                value={choice.effectDescription ?? ''}
                 placeholder="效果提示（按钮下方的小字，可选）"
-                onChange={e => onChange({ effectDescription: e.target.value || undefined })} />
+                onChange={val => onChange({ effectDescription: val || undefined })}
+            />
 
             {/* 数值效果 */}
             <div className="space-y-2">
@@ -358,9 +368,15 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
             {/* 结果文本 + 连锁事件 */}
             <div className="space-y-1">
                 <div className="text-xs font-bold text-slate-500">选完后写进日志的文字（可选）</div>
-                <textarea className={`${inputClass} text-xs`} rows={3} value={choice.resultText ?? ''}
+                <RichTextField
+                    multiline
+                    compact
+                    rows={3}
+                    inputClassName={`${inputClass} text-xs`}
+                    value={choice.resultText ?? ''}
                     placeholder="例：他垂下眼帘，似乎有些失落。【固执 +3】"
-                    onChange={e => onChange({ resultText: e.target.value || undefined })} />
+                    onChange={val => onChange({ resultText: val || undefined })}
+                />
                 <div className="text-[11px] text-slate-400">
                     日志会自动带上「你选择了：选项文本」前缀，这里只写后半段；留空则日志只显示选项文本。
                 </div>
@@ -395,25 +411,6 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
                 <div className="text-[11px] text-slate-400 leading-relaxed">
                     选了之后，玩家点这个选项就直接开打 —— 这就是「一次性战斗」。
                     战斗本身在地点页的「此处战斗」里改。
-                </div>
-            )}
-            {/* 一次性虫潮入口 —— 选项挂 startTideId，与 startCombatId 并列、互不串。
-                引擎唯一分流 routeBattleIntent 虫潮优先；留空 = 删键，不写空串。 */}
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 shrink-0">进入虫潮：</span>
-                <select className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"
-                    value={choice.startTideId ?? ''}
-                    onChange={e => onChange({ startTideId: e.target.value || undefined })}>
-                    <option value="">（不进虫潮）</option>
-                    {(tides?.tides ?? []).map(t => (
-                        <option key={t.id} value={t.id}>{t.title || t.id} · {t.id}</option>
-                    ))}
-                </select>
-            </div>
-            {choice.startTideId && (
-                <div className="text-[11px] text-slate-400 leading-relaxed">
-                    玩家点这个选项直接进入虫潮战；强度 / 门槛在「虫潮配置」页签逐场改。
-                    id 在 tides.json 里查不到会被校验区标红（死链）。
                 </div>
             )}
         </div>

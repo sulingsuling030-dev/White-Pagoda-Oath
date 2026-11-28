@@ -20,9 +20,9 @@ import { LOCATIONS } from '../content/locations';
 import { CHARACTER_UNLOCKS, LOCATION_UNLOCKS } from '../content/progress';
 import { CALENDAR } from '../content/calendar';
 import { COMBATS } from '../content/combats';
-import { TIDES } from '../content/tides';
 import { LABELS } from '../content/labels';
 import { CHATS } from '../content/chats';
+import { EVALUATIONS } from '../content/evaluations';
 import {
     EditorDoc, emptyEvent, emptyCharacter, generateEventId, generateCharacterId,
     docToDataFiles,
@@ -42,8 +42,8 @@ import { GraphView } from './GraphView';
 import { CharacterPanel } from './CharacterPanel';
 import { UnlockPanel } from './UnlockPanel';
 import { LocationPanel } from './LocationPanel';
+import { EvaluationPanel } from './EvaluationPanel';
 import { SandboxPanel } from './SandboxPanel';
-import { TidePanel } from './TidePanel';
 import { HistoryPanel } from './HistoryPanel';
 import { MoreMenu } from './MoreMenu';
 import {
@@ -59,7 +59,7 @@ import {
 } from './backupStore';
 import { BackupPanel } from './BackupPanel';
 
-type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'TIDES' | 'SANDBOX';
+type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'EVALUATIONS' | 'SANDBOX';
 
 /** 目录连接状态：unknown=启动检测中 / none=未连接 / connected=可用 / need-auth=已记住但需重新授权 */
 type DirState = 'unknown' | 'none' | 'connected' | 'need-auth';
@@ -72,7 +72,7 @@ const TABS: { id: Tab; label: string }[] = [
     { id: 'CHARACTERS', label: '角色档案' },
     { id: 'LOCATIONS', label: '地图地点' },
     { id: 'UNLOCKS', label: '解锁管理' },
-    { id: 'TIDES', label: '虫潮配置' },
+    { id: 'EVALUATIONS', label: '月度考核' },
     { id: 'SANDBOX', label: '测试沙盒' },
 ];
 
@@ -86,7 +86,7 @@ const projectDoc = (): EditorDoc => ({
     combats: COMBATS,
     labels: LABELS,
     chats: CHATS,
-    tides: TIDES,
+    evaluations: EVALUATIONS,
 });
 
 export const EditorApp: React.FC = () => {
@@ -698,6 +698,7 @@ export const EditorApp: React.FC = () => {
         push(d.locations.changed.length, '修改', '地点');
         push(d.locations.removed.length, '删除', '地点');
         if (d.unlocks) parts.push('解锁规则有调整');
+        if (d.evaluations) parts.push('考核方案有调整');
         return parts.join('　');
     };
 
@@ -952,7 +953,6 @@ export const EditorApp: React.FC = () => {
                                 <EventForm event={selectedEvent} allEvents={doc.events}
                                     characters={doc.characters} locations={doc.locations}
                                     combats={doc.combats}
-                                    tides={doc.tides}
                                     onChange={updateEvent} onCreateFollowup={createFollowupEvent}
                                     onDelete={deleteEvent} onDuplicate={duplicateEvent}
                                     onPlaytest={handlePlaytest}
@@ -989,7 +989,7 @@ export const EditorApp: React.FC = () => {
 
                 {tab === 'LOCATIONS' && (
                     <LocationPanel locations={doc.locations} characters={doc.characters}
-                        combats={doc.combats} tides={doc.tides} events={doc.events}
+                        combats={doc.combats} events={doc.events}
                         onChange={locations => commit({ ...doc, locations })}
                         onCombatsChange={combats => commit({ ...doc, combats })} />
                 )}
@@ -1002,10 +1002,11 @@ export const EditorApp: React.FC = () => {
                         locations={doc.locations} />
                 )}
 
-                {tab === 'TIDES' && (
-                    <TidePanel tides={doc.tides} characters={doc.characters}
-                        onChange={tides => commit({ ...doc, tides })}
-                        onRosterChange={(characters, tides) => commit({ ...doc, characters, tides })} />
+                {tab === 'EVALUATIONS' && (
+                    <EvaluationPanel evaluations={doc.evaluations}
+                        characters={doc.characters}
+                        events={doc.events}
+                        onChange={evaluations => commit({ ...doc, evaluations })} />
                 )}
 
                 {tab === 'SANDBOX' && (

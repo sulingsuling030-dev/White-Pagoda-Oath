@@ -4,11 +4,14 @@ import { PlayerStats, WeatherType } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatTimeStr as formatTime } from '../engine/time';
 
+import type { UpcomingEvaluation } from '../engine/evaluations';
+
 interface StatsPanelProps {
   player: PlayerStats;
   currentHour: number;
   weather: WeatherType;
   onLogout?: () => void;
+  upcomingEvaluation?: UpcomingEvaluation | null;
 }
 
 const WeatherIcons: Record<WeatherType, { icon: React.ReactNode; label: string; color: string; bg: string; border: string }> = {
@@ -42,7 +45,7 @@ const WeatherIcons: Record<WeatherType, { icon: React.ReactNode; label: string; 
     }
 };
 
-export const StatsPanel: React.FC<StatsPanelProps> = ({ player, currentHour, weather, onLogout }) => {
+export const StatsPanel: React.FC<StatsPanelProps> = ({ player, currentHour, weather, onLogout, upcomingEvaluation }) => {
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
 
@@ -236,6 +239,52 @@ export const StatsPanel: React.FC<StatsPanelProps> = ({ player, currentHour, wea
                  <div className={`text-[10px] truncate font-mono ${isRetro ? 'text-[#22d3ee] opacity-80' : currentTheme.colors.textMuted}`}>{player.spirit.type} :: {player.scent}</div>
             </div>
         </div>
+
+        {/* Upcoming Evaluation Countdown Card */}
+        {upcomingEvaluation && (
+          <div
+            className={`border px-3 py-2.5 relative overflow-hidden transition-colors ${
+              upcomingEvaluation.shouldRemind
+                ? isRetro
+                  ? 'bg-[#1f1708] border-[#F59E0B]/70'
+                  : currentTheme.mode === 'dark'
+                    ? 'bg-amber-950/30 border-amber-600/60'
+                    : 'bg-amber-50/90 border-amber-300 shadow-sm'
+                : isRetro
+                  ? 'bg-[#111827] border-[#374151]'
+                  : `${currentTheme.colors.bgPanelDim} ${currentTheme.colors.borderMain} shadow-sm`
+            }`}
+            style={cardClip}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className={`text-[10px] font-mono uppercase tracking-wider truncate ${isRetro ? 'text-gray-400' : currentTheme.colors.textMuted}`}>
+                  {upcomingEvaluation.plan.sidebarLabel || upcomingEvaluation.plan.title}
+                </div>
+                <div className={`text-xs font-mono font-bold mt-0.5 ${isRetro ? 'text-white' : currentTheme.colors.textMain}`}>
+                  第 {upcomingEvaluation.triggerDay} 天评定
+                </div>
+              </div>
+              <span
+                className={`shrink-0 px-2 py-0.5 text-[11px] font-mono font-bold rounded-sm border ${
+                  upcomingEvaluation.shouldRemind
+                    ? isRetro
+                      ? 'bg-[#F59E0B] text-black border-[#F59E0B]'
+                      : currentTheme.mode === 'dark'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                        : 'bg-amber-100 text-amber-800 border-amber-300'
+                    : isRetro
+                      ? 'bg-[#0f172a] text-[#22d3ee] border-[#22d3ee]/40'
+                      : currentTheme.mode === 'dark'
+                        ? 'bg-slate-800 text-cyan-300 border-slate-700'
+                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {upcomingEvaluation.daysUntil === 0 ? '今日考核' : `还有 ${upcomingEvaluation.daysUntil} 天`}
+              </span>
+            </div>
+          </div>
+        )}
 
       </div>
 

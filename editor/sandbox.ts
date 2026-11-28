@@ -10,11 +10,12 @@
 
 import {
     GameState, GameEvent, Character, GameLocation, CharacterId, WeatherType,
-    StatCondition, EventConditions,
+    StatCondition, EventConditions, EvaluationsData, EvaluationPlan,
 } from '../types';
 import { INITIAL_PLAYER, INITIAL_FURNITURE } from '../constants';
 import { evalEventConditions, evalStatCondition, getStatValue } from '../engine/conditions';
 import { buildInitialState } from '../engine/initialState';
+import { evaluatePlan, getNextTriggerDay, getScheduleDaysUpTo, EvaluationReport } from '../engine/evaluations';
 import { UnlockData, statLabel, COMPARISONS } from './model';
 import { UnlockRule } from '../content/progress';
 
@@ -255,7 +256,51 @@ type FlagSourceEvent = {
     conditions?: { flags?: Record<string, boolean> };
 };
 
-export const collectKnownFlags = (events: readonly FlagSourceEvent[], unlocks: UnlockData): string[] => {
+// ---------------------------------------------------------------
+// 月度考核预览
+// ---------------------------------------------------------------
+
+export interface EvaluationPreview {
+    plan: EvaluationPlan;
+    nextDay: number | null;
+    isScheduledToday: boolean;
+    report: EvaluationReport;
+}
+
+export const previewEvaluations = (
+    evaluations: EvaluationsData | undefined,
+    unlocks: UnlockData,
+    sandbox: SandboxState,
+    characters: Character[] = [],
+    locations: GameLocation[] = [],
+): EvaluationPreview[] => {
+    if (!evaluations || !Array.isArray(evaluations.plans)) return [];
+    const state = buildGameState(sandbox, characters, locations);
+    const unlockedSet = new Set<string>();
+    for (const c of characters) {
+        const rule = ruleOf(unlocks.characters, c.id);
+        if (!rule || evalEventConditions(state, rule.conditions)) {
+            unlockedSet.add(String(c.id));
+        }
+    }
+    return evaluations.plans.map(plan => {
+        const nextDay = getNextTriggerDay(plan, sandbox.day, []);
+        const scheduledToday = getScheduleDaysUpTo(plan.schedule, sandbox.day).includes(sandbox.day);
+        const report = evaluatePlan(plan, nextDay ?? sandbox.day, state, unlockedSet);
+        return {
+            plan,
+            nextDay,
+            isScheduledToday: scheduledToday,
+            report,
+        };
+    });
+};
+
+export const collectKnownFlags = (
+    events: readonly FlagSourceEvent[],
+    unlocks: UnlockData,
+    evaluations?: EvaluationsData,
+): string[] => {
     const flags = new Set<string>();
     for (const ev of events) {
         for (const c of ev.choices) {
@@ -265,6 +310,14 @@ export const collectKnownFlags = (events: readonly FlagSourceEvent[], unlocks: U
     }
     for (const rule of [...Object.values(unlocks.characters), ...Object.values(unlocks.locations)]) {
         Object.keys(rule?.conditions?.flags ?? {}).forEach(f => flags.add(f));
+    }
+    for (const plan of evaluations?.plans ?? []) {
+        for (const cr of plan.criteria ?? []) {
+            if (cr.type === 'FLAG' && cr.flagName) flags.add(cr.flagName);
+        }
+        for (const t of plan.tiers ?? []) {
+            Object.keys(t.setFlags ?? {}).forEach(f => flags.add(f));
+        }
     }
     // 游戏内置 flag
     flags.add('trade_inhibitor_started');

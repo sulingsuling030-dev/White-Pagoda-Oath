@@ -21,7 +21,7 @@
 | `content/data/locations.json` | 地图地点 |
 | `content/data/unlocks.json` | 解锁规则 |
 | `content/data/calendar.json` | 季节 / 节日 / 角色作息表 |
-| `content/data/combats.json` | 战斗配置 |
+| `content/data/combats.json` | 精神域疏导战配置 |
 | `content/data/labels.json` | 界面标签文案 |
 | `content/data/chats.json` | 通讯对话 |
 
@@ -38,8 +38,9 @@
 
 ```bash
 npm install          # 装依赖
-npm run dev          # 开发服务器
-npm test             # 内容体检 + 1020 条常驻断言
+npm run dev          # 开发服务器 (http://0.0.0.0:3000)
+npm run lint         # 类型检查 + 内容数据体检
+npm test             # 内容体检 + 全部常驻回归断言
 npm run typecheck    # tsc --noEmit
 npm run build        # 同时构建游戏与编辑器
 ```
@@ -62,6 +63,7 @@ components/ + App.tsx   薄壳渲染
 
 - 构建期把 JSON 内联进产物，**运行时读不到 JSON**（file:// 下 fetch 不可用）。
 - `content/*.ts` 是手写薄壳，**永不重新生成**。
+- `editor/` 为独立入口的可视化开发编辑器，通过 `playtestBoot.ts` 与游戏主界面联动试玩。
 
 ### 加一个新内容系统要动哪些地方
 
@@ -69,9 +71,14 @@ components/ + App.tsx   薄壳渲染
 
 ---
 
-## 已知未完工模块
+## 已知未完工模块与开发边界
 
-房间与宿舍家具未做；论坛与灰网、精神体宠物系统、通讯器触发任务属后期规划（当前论坛帖子是死代码）。私密通讯已实现——通讯对话已编辑器化（`content/data/chats.json`），在角色档案页维护。
+以下模块目前保留原样，暂未接入完整数据驱动或主线联动，后续迭代时请留意边界：
 
-游戏是半成品，功能会持续增删。剩余技术债与触发条件见 `CODE-AUDIT-2026-10-19.md`。
-"# White-Pagoda-Oath" 
+- **宿舍房间与家具（`DormPage.tsx` / `constants.ts` 中的 `INITIAL_FURNITURE`）**：家具只是 `DORM` 地点既有行动的坐标与 UI 投影，本身不持有独立行动数据；沙发上绑定的 `invite_samuel_dorm` 因归属在中央指挥部而刻意不渲染。
+- **白塔论坛（`components/screens/ForumScreen.tsx`）**：挂载在终端链接器标签中，目前内部为静态演示帖子，未接入内容数据表与主线逻辑。
+- **灰网原型（`components/screens/GrayNetScreen.tsx`）**：独立存在的原型页面，当前未在主应用或终端链接器中接线调用。
+- **私密通讯**：主对话树已数据化并接入编辑器（`content/data/chats.json`），但精神体宠物系统与通讯器触发任务属后期规划。
+
+游戏是半成品，功能会持续增删。历史审计与剩余技术债见 `CODE-AUDIT-2026-10-19.md`。
+

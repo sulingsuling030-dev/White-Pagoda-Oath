@@ -68,9 +68,8 @@ const labels = readJson('labels.json');
 // 通讯对话树（第 8 个数据文件）。同上的硬顺序道理：
 // 缺文件会直接抛 ENOENT 退出，连「漏登记」都报不出来。
 const chats = readJson('chats.json');
-// 虫潮战（第 9 个数据文件）。同上的硬顺序道理：
-// content/data/tides.json 必须先建好，readJson 的 readFileSync 在 try 之外。
-const tides = readJson('tides.json');
+// 月度考核框架（第 9 个数据文件）。同上的硬顺序道理。
+const evaluations = readJson('evaluations.json');
 
 const eventIds = new Set(Array.isArray(events) ? events.map((e) => e && e.id).filter(Boolean) : []);
 const charIds = new Set(Array.isArray(characters) ? characters.map((c) => c && c.id).filter(Boolean) : []);
@@ -109,137 +108,26 @@ if (combats && typeof combats === 'object' && Array.isArray(combats.encounters))
         }
     }
 }
+if (evaluations && typeof evaluations === 'object' && Array.isArray(evaluations.plans)) {
+    for (const p of evaluations.plans) {
+        if (!p || typeof p !== 'object') continue;
+        for (const cr of (Array.isArray(p.criteria) ? p.criteria : [])) {
+            if (cr && cr.type === 'FLAG' && typeof cr.flagName === 'string' && cr.flagName.trim()) {
+                flagNames.add(cr.flagName.trim());
+            }
+        }
+        for (const tr of (Array.isArray(p.tiers) ? p.tiers : [])) {
+            for (const k of Object.keys((tr && tr.setFlags) || {})) {
+                flagNames.add(k);
+            }
+        }
+    }
+}
 
 // ---------- A8 内容非空 ----------
 if (!Array.isArray(events) || events.length === 0) err('A8', 'events.json', '事件列表为空——游戏将没有任何剧情');
 if (!Array.isArray(characters) || characters.length === 0) err('A8', 'characters.json', '角色列表为空');
 if (!Array.isArray(locations) || locations.length === 0) err('A8', 'locations.json', '地点列表为空');
-
-// ---------- A-TIDE 虫潮战数据体检（第 9 文件，与疏导战完全隔离）----------
-// 与 validateTides（结构校验）互补：这里是构建门禁，error>0 直接阻断。
-if (!tides || typeof tides !== 'object' || Array.isArray(tides)) {
-    err('A-TIDE', 'tides.json', '整体不是对象（应为 version + globals + 十张表）');
-} else {
-    // A-TIDE-1 顶层必备分区结构合法
-    if (typeof tides.version !== 'number') err('A-TIDE', 'tides.version', 'version 不是数字（应为 1）');
-    if (!tides.globals || typeof tides.globals !== 'object' || Array.isArray(tides.globals)) {
-        err('A-TIDE', 'tides.globals', 'globals 不是对象');
-    }
-    if (!Array.isArray(tides.tides)) err('A-TIDE', 'tides.tides', 'tides 不是数组');
-    if (!tides.bondTiers || !Array.isArray(tides.bondTiers)) err('A-TIDE', 'tides.bondTiers', 'bondTiers 不是数组');
-
-    // A-TIDE-2 bondTiers 无 obeyBonus（羁绊服从加成第五轮已删除）
-    if (Array.isArray(tides.bondTiers)) {
-        tides.bondTiers.forEach((t, i) => {
-            if (t && typeof t === 'object' && Object.prototype.hasOwnProperty.call(t, 'obeyBonus')) {
-                err('A-TIDE', `tides.bondTiers[${i}]`, '出现了 obeyBonus 字段——羁绊服从加成已删除，只能有 minCraving/label/strengthScale');
-            }
-        });
-    }
-
-    // A-TIDE-3 五收益块 perSentinelChanges 均无 pollution 变化（侵蚀走结束值写回）
-    const tideRewardBlocks = ['onWin', 'onLoseSanity', 'onLoseLine', 'onLoseTimeout', 'onRetreat'];
-    if (Array.isArray(tides.tides)) {
-        tides.tides.forEach((tide, i) => {
-            if (!tide || typeof tide !== 'object') return;
-            const rw = tide.rewards;
-            if (!rw || typeof rw !== 'object') {
-                err('A-TIDE', `tides.tides[${i}].rewards`, 'rewards 不是对象（应为五结局块）');
-                return;
-            }
-            for (const block of tideRewardBlocks) {
-                const b = rw[block];
-                if (!b || typeof b !== 'object' || !b.perSentinelChanges || typeof b.perSentinelChanges !== 'object') {
-                    err('A-TIDE', `tides.tides[${i}].rewards.${block}`, '收益块缺 perSentinelChanges');
-                    continue;
-                }
-                for (const [cid, changes] of Object.entries(b.perSentinelChanges)) {
-                    if (Array.isArray(changes) && changes.some(c => c && c.stat === 'pollution')) {
-                        err('A-TIDE', `tides.tides[${i}].rewards.${block}.perSentinelChanges.${cid}`,
-                            '收益块不得含 pollution 变化——侵蚀走战斗结束值写回，再±就是二次改写');
-                    }
-                }
-            }
-        });
-    }
-
-    // A-TIDE-5 v2.1：表15 战术阵三阵齐全、系数为正数、游猎教程不解锁
-    if (!Array.isArray(tides.forms)) {
-        err('A-TIDE', 'tides.forms', 'forms 不是数组（表15 战术阵系数缺失，两层指令无法结算）');
-    } else {
-        const formKeys = ['outputScale', 'outputRoleBonus', 'lineDamageScale', 'sanityScale', 'pollutionScale', 'defyDrag', 'defySanityScale', 'holdPollutionScale'];
-        const formSeen = new Set();
-        tides.forms.forEach((f, i) => {
-            if (!f || typeof f !== 'object') { err('A-TIDE', `tides.forms[${i}]`, '战术阵不是对象'); return; }
-            if (!['ASSAULT', 'AEGIS', 'SKIRMISH'].includes(f.formId)) err('A-TIDE', `tides.forms[${i}]`, `formId「${f.formId}」不是 ASSAULT/AEGIS/SKIRMISH`);
-            else if (formSeen.has(f.formId)) err('A-TIDE', `tides.forms[${i}]`, `formId「${f.formId}」重复`);
-            else formSeen.add(f.formId);
-            for (const k of formKeys) {
-                if (typeof f[k] !== 'number' || !(f[k] > 0)) err('A-TIDE', `tides.forms[${i}].${k}`, `${k} 缺失或不是正数`);
-            }
-        });
-        for (const need of ['ASSAULT', 'AEGIS', 'SKIRMISH']) {
-            if (!formSeen.has(need)) err('A-TIDE', 'tides.forms', `缺少战术阵 ${need} 的系数行`);
-        }
-    }
-
-    // A-TIDE-6 v2.1：表15b / 表16 / 表17 / 表18 结构与数值
-    const roleKeys = ['outputRoleMinBrutality', 'guardRoleMaxPollution', 'guardRoleMaxParanoia', 'synergyMinCraving'];
-    if (!tides.roleThresholds || typeof tides.roleThresholds !== 'object') err('A-TIDE', 'tides.roleThresholds', 'roleThresholds 不是对象（表15b 缺失）');
-    else for (const k of roleKeys) {
-        if (typeof tides.roleThresholds[k] !== 'number' || tides.roleThresholds[k] < 0 || tides.roleThresholds[k] > 100) {
-            err('A-TIDE', `tides.roleThresholds.${k}`, `${k} 缺失或越界（0–100）`);
-        }
-    }
-    const synKeys = ['pincerScale', 'pincerSynergyBonus', 'doubleSootheMaxTargets', 'rotatePollutionScale', 'steadyReduce', 'steadyGuardBonus', 'soloLineHit'];
-    if (!tides.synergy || typeof tides.synergy !== 'object') err('A-TIDE', 'tides.synergy', 'synergy 不是对象（表16 缺失）');
-    else for (const k of synKeys) {
-        if (typeof tides.synergy[k] !== 'number' || tides.synergy[k] < 0) err('A-TIDE', `tides.synergy.${k}`, `${k} 缺失或为负数`);
-    }
-    if (!tides.hpConfig || typeof tides.hpConfig !== 'object') err('A-TIDE', 'tides.hpConfig', 'hpConfig 不是对象（表17 缺失）');
-    else {
-        if (!['AGGREGATE', 'WAVE_LOCAL'].includes(tides.hpConfig.presentationMode)) err('A-TIDE', 'tides.hpConfig.presentationMode', 'presentationMode 不是 AGGREGATE/WAVE_LOCAL');
-        if (typeof tides.hpConfig.perUnit !== 'number' || tides.hpConfig.perUnit <= 0) err('A-TIDE', 'tides.hpConfig.perUnit', 'perUnit 必须是正数');
-    }
-    if (!tides.logConfig || typeof tides.logConfig !== 'object') err('A-TIDE', 'tides.logConfig', 'logConfig 不是对象（表18 缺失）');
-    else {
-        if (!Array.isArray(tides.logConfig.logEvents) || !Array.isArray(tides.logConfig.floatEvents)) {
-            err('A-TIDE', 'tides.logConfig', 'logEvents/floatEvents 不是数组');
-        } else {
-            const dup = tides.logConfig.logEvents.filter(e => tides.logConfig.floatEvents.includes(e));
-            if (dup.length) err('A-TIDE', 'tides.logConfig', `同一事件同时进两清单（互斥）：${dup.join('/')}`);
-        }
-        if (typeof tides.logConfig.logLineMaxLength !== 'number' || tides.logConfig.logLineMaxLength <= 0) {
-            err('A-TIDE', 'tides.logConfig.logLineMaxLength', 'logLineMaxLength 必须是正数');
-        }
-    }
-
-    // A-TIDE-7 v2.1：疏导窗口回合 1–6（硬上限 6，>6 error）
-    const wr = tides.sootheRules?.sootheWindowRounds;
-    if (typeof wr !== 'number' || !Number.isInteger(wr) || wr < 1 || wr > 6) {
-        err('A-TIDE', 'tides.sootheRules.sootheWindowRounds', `sootheWindowRounds「${wr}」必须是 1–6 的整数（硬上限 6）`);
-    }
-
-    // A-TIDE-8 v2.1：教程步骤机字段合法性（stepId/phase/expectedAction；缺 correctiveHint 只 warn 不阻断）
-    if (Array.isArray(tides.tides)) {
-        tides.tides.forEach((tide, i) => {
-            if (!tide || typeof tide !== 'object' || !Array.isArray(tide.tutorialSteps)) return;
-            tide.tutorialSteps.forEach((s, j) => {
-                if (!s || typeof s !== 'object' || s.stepId === undefined) return;
-                if (!s.stepId || typeof s.stepId !== 'string') { err('A-TIDE', `tides.tides[${i}].tutorialSteps[${j}]`, 'stepId 出现了但不是非空字符串'); return; }
-                if (s.phase !== undefined && !['FORM', 'BATTLE', 'RESULT'].includes(s.phase)) {
-                    err('A-TIDE', `tides.tides[${i}].tutorialSteps[${j}]`, `步骤 ${s.stepId} phase「${s.phase}」不是 FORM/BATTLE/RESULT`);
-                }
-                if (s.expectedAction !== undefined && (typeof s.expectedAction !== 'string' || !s.expectedAction.trim())) {
-                    err('A-TIDE', `tides.tides[${i}].tutorialSteps[${j}]`, `步骤 ${s.stepId} expectedAction 不是非空字符串`);
-                }
-                if (typeof s.correctiveHint !== 'string' || !s.correctiveHint.trim()) {
-                    warn('A-TIDE', `tides.tides[${i}].tutorialSteps[${j}]`, `步骤 ${s.stepId} 缺 correctiveHint（纠错提示缺失只提示不阻断）`);
-                }
-            });
-        });
-    }
-}
 
 // ---------- A6 id 唯一 ----------
 function checkUnique(list, label) {
@@ -397,12 +285,13 @@ const ENGINE_INTERNAL_BY_FILE = {
     // combatRoll.ts 同样只需要 'string'（typeof 的结果）。留空不行：
     // encountersAtLocation 用 typeof 挡手改档，这个词会被 A11 当成疑似 ID。
     'combatRoll.ts': new Set(['string']),
-    // 虫潮入口：与 combatEntry.ts 同款，'string' 是 typeof 的结果
-    // （tideIdFromChoice / routeBattleIntent 用它挡住手改成非字符串的 startTideId）。
-    'tideEntry.ts': new Set(['string']),
-    // 虫潮内核：故意留空 —— 用到的都是大写枚举字面量（正则扫不到）、
-    // 'number'（COMMON）与 'pollution'（CHAR_STATS 白名单），没有新增内容 ID。
-    'tideCombat.ts': new Set([]),
+    // evaluations.ts 通用考核框架：默认比较符 'gte'、typeof 结果 'string' 与日志字段 'type'，不含硬编码属性或事件 ID
+    'evaluations.ts': new Set(['gte', 'string', 'type']),
+    // richText.ts 富文本解析器：格式与色阶内部标记名，非剧情/角色/flag ID
+    'richText.ts': new Set([
+        'red', 'amber', 'cyan', 'emerald', 'violet', 'muted',
+        'highlight', 'color', 'bold', 'italic', 'underline',
+    ]),
 };
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
 // F9 / 附录 A 定案的完整 8 个 —— 其中任何一个在 locations.json 里被改名或删除，
@@ -412,7 +301,7 @@ const KNOWN_ENGINE_ACTION_REFS = [
     'check_mirror', 'view_collection', 'invite_samuel_dorm', 'meet_dealer',
 ]; // ACTION_COOLDOWNS 表键等
 const KNOWN_ENGINE_FLAGS = ['trade_inhibitor_started']; // 已知债务：第三批数据化
-const engineFiles = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts'));
+const engineFiles = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 const engineScan = engineFiles.map((f) => {
     const src = readFileSync(join(ENGINE_DIR, f), 'utf8');
     const found = new Set();
@@ -572,7 +461,7 @@ const a16Stats = [];
             err('A16', 'types.ts', `ACTION_SPECIALS 与本断言写死的白名单不一致（仅本文件有：${onlyHere.join('/') || '无'}；仅 types.ts 有：${onlyTypes.join('/') || '无'}）——两处必须同步改`);
         }
     }
-    const engineSrc = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts'))
+    const engineSrc = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
         .map((f) => readFileSync(join(ENGINE_DIR, f), 'utf8')).join('\n');
     const used = [];
     for (const l of (Array.isArray(locations) ? locations : [])) {
@@ -1136,6 +1025,107 @@ const a19Stats = [];
     }
 }
 
+// ---------- A20 月度考核框架（evaluations.json，第 9 个数据文件）----------
+// 低耦合校验原则：不卡未来自定义属性名（未知 stat 仅 warn 不 error），
+// 但结构损坏、无效角色/事件死链或重复 id 必须报 error。
+const a20Stats = [];
+{
+    const SCHED_MODES = new Set(['RECURRING', 'FIXED_DAYS']);
+    const CRIT_TYPES = new Set(['PLAYER_STAT', 'CHAR_STAT', 'GROUP_STAT', 'FLAG', 'EVENT_COMPLETED']);
+    const AGG_MODES = new Set(['ALL', 'ANY', 'AVG', 'MAX', 'MIN', 'COUNT']);
+    const CMPS = new Set(['gte', 'lte', 'gt', 'lt', 'eq']);
+    if (!evaluations || typeof evaluations !== 'object' || Array.isArray(evaluations)) {
+        err('A20', 'evaluations.json', '整体不是对象（应为 { version, enabled, plans }）');
+    } else if (!Array.isArray(evaluations.plans)) {
+        err('A20', 'evaluations.plans', 'plans 不是数组');
+    } else {
+        let critCount = 0;
+        let tierCount = 0;
+        const seenPlans = new Set();
+        evaluations.plans.forEach((plan, pi) => {
+            const at = `evaluations.plans[${pi}]${plan && plan.id ? ' ' + plan.id : ''}`;
+            if (!plan || typeof plan !== 'object') { err('A20', at, '方案不是对象'); return; }
+            if (typeof plan.id !== 'string' || !plan.id.trim()) err('A20', at, '缺少方案 id');
+            else if (seenPlans.has(plan.id)) err('A20', at, `方案 id「${plan.id}」重复`);
+            else seenPlans.add(plan.id);
+
+            const s = plan.schedule;
+            if (!s || typeof s !== 'object') {
+                err('A20', `${at}.schedule`, 'schedule 缺失或不是对象');
+            } else if (!SCHED_MODES.has(s.mode)) {
+                err('A20', `${at}.schedule.mode`, `mode「${String(s.mode)}」必须是 RECURRING 或 FIXED_DAYS`);
+            } else if (s.mode === 'RECURRING') {
+                if (typeof s.intervalDays !== 'number' || !Number.isInteger(s.intervalDays) || s.intervalDays < 1) {
+                    err('A20', `${at}.schedule.intervalDays`, 'intervalDays 必须是 >= 1 的整数');
+                }
+                if (typeof s.startDay !== 'number' || !Number.isInteger(s.startDay) || s.startDay < 1) {
+                    err('A20', `${at}.schedule.startDay`, 'startDay 必须是 >= 1 的整数');
+                }
+            }
+
+            const seenCrits = new Set();
+            if (!Array.isArray(plan.criteria)) {
+                err('A20', `${at}.criteria`, 'criteria 不是数组');
+            } else {
+                plan.criteria.forEach((cr, ci) => {
+                    const cat = `${at}.criteria[${ci}]`;
+                    if (!cr || typeof cr !== 'object') { err('A20', cat, '条目不是对象'); return; }
+                    critCount++;
+                    if (typeof cr.id !== 'string' || !cr.id.trim()) err('A20', cat, '条目缺少 id');
+                    else if (seenCrits.has(cr.id)) err('A20', cat, `条目 id「${cr.id}」重复`);
+                    else seenCrits.add(cr.id);
+                    if (!CRIT_TYPES.has(cr.type)) { err('A20', `${cat}.type`, `type「${String(cr.type)}」无效`); return; }
+                    if (cr.type === 'PLAYER_STAT' || cr.type === 'CHAR_STAT') {
+                        if (cr.type === 'CHAR_STAT' && (!cr.target || !charIds.has(cr.target))) {
+                            warn('A20', `${cat}.target`, `角色「${String(cr.target)}」不在 characters.json 里`);
+                        }
+                        if (typeof cr.stat !== 'string' || !cr.stat.trim()) err('A20', `${cat}.stat`, '缺少数值字段 stat');
+                        if (!CMPS.has(cr.comparison)) err('A20', `${cat}.comparison`, 'comparison 无效');
+                        if (typeof cr.value !== 'number' || !Number.isFinite(cr.value)) err('A20', `${cat}.value`, 'value 必须是数字');
+                    } else if (cr.type === 'GROUP_STAT') {
+                        if (!AGG_MODES.has(cr.aggregate)) err('A20', `${cat}.aggregate`, 'aggregate 无效');
+                        if (cr.aggregate !== 'COUNT' && (typeof cr.stat !== 'string' || !cr.stat.trim())) err('A20', `${cat}.stat`, '缺少数值字段 stat');
+                        if (!CMPS.has(cr.comparison)) err('A20', `${cat}.comparison`, 'comparison 无效');
+                        if (typeof cr.value !== 'number' || !Number.isFinite(cr.value)) err('A20', `${cat}.value`, 'value 必须是数字');
+                    } else if (cr.type === 'FLAG') {
+                        if (typeof cr.flagName !== 'string' || !cr.flagName.trim()) err('A20', `${cat}.flagName`, '缺少 flagName');
+                    } else if (cr.type === 'EVENT_COMPLETED') {
+                        if (typeof cr.eventId !== 'string' || !cr.eventId.trim()) err('A20', `${cat}.eventId`, '缺少 eventId');
+                        else if (!eventIds.has(cr.eventId)) warn('A20', `${cat}.eventId`, `事件「${cr.eventId}」不存在于 events.json`);
+                    }
+                });
+            }
+
+            const seenTiers = new Set();
+            if (!Array.isArray(plan.tiers) || plan.tiers.length === 0) {
+                err('A20', `${at}.tiers`, 'tiers 为空或不是数组');
+            } else {
+                plan.tiers.forEach((tr, ti) => {
+                    const tat = `${at}.tiers[${ti}]`;
+                    if (!tr || typeof tr !== 'object') { err('A20', tat, '档位不是对象'); return; }
+                    tierCount++;
+                    if (typeof tr.id !== 'string' || !tr.id.trim()) err('A20', tat, '档位缺少 id');
+                    else if (seenTiers.has(tr.id)) err('A20', tat, `档位 id「${tr.id}」重复`);
+                    else seenTiers.add(tr.id);
+                    if (Array.isArray(tr.changes)) {
+                        tr.changes.forEach((ch, chi) => {
+                            if (!ch || typeof ch !== 'object' || typeof ch.target !== 'string' || typeof ch.stat !== 'string' || typeof ch.value !== 'number') {
+                                err('A20', `${tat}.changes[${chi}]`, 'change 需要 {target, stat, value:number}');
+                            } else if (ch.target !== 'PLAYER' && !charIds.has(ch.target)) {
+                                warn('A20', `${tat}.changes[${chi}]`, `target「${ch.target}」不在 characters.json 里`);
+                            }
+                        });
+                    }
+                    if (typeof tr.nextEventId === 'string' && tr.nextEventId.trim() && !eventIds.has(tr.nextEventId)) {
+                        err('A20', `${tat}.nextEventId`, `nextEventId「${tr.nextEventId}」不存在于 events.json`);
+                    }
+                });
+            }
+        });
+        a20Stats.push(`考核方案 ${evaluations.plans.length} 套 / 指标 ${critCount} 条 / 档位 ${tierCount} 个`);
+    }
+}
+
 // ---------- 汇总 ----------
 console.log('===== 内容数据体检 (check-content) =====');
 console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / ${locIds.size} 地点 / ${actionIds.size} 行动 / ${flagNames.size} flag`);
@@ -1145,6 +1135,7 @@ if (a16Stats.length > 0) console.log(`A16 行动 special：${a16Stats.join('；'
 if (a17Stats.length > 0) console.log(`A17 历法作息：${a17Stats.join('；')}`);
 if (combatStats.length > 0) console.log(`战斗（combats.json）：${combatStats.join('；')}`);
 if (a19Stats.length > 0) console.log(`A19 通讯对话（chats.json）：${a19Stats.join('；')}`);
+if (a20Stats.length > 0) console.log(`A20 月度考核（evaluations.json）：${a20Stats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);

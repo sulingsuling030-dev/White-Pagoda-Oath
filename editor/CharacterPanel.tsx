@@ -21,6 +21,7 @@ import { emptyCharacter, generateCharacterId, characterListOf, UnlockData, PLAYE
 import { ConditionBuilder } from './ConditionBuilder';
 import { AppearancePanel } from './AppearancePanel';
 import { AppearanceScheduleMap, AppearanceClock } from './appearanceForm';
+import { RichTextField } from './RichTextInput';
 import {
     renameSeason, addFestival, patchFestivalFields, patchFestivalDate,
     removeFestival, festivalReferrersOf, festivalProblemsOf,
@@ -383,9 +384,9 @@ export const CharacterPanel: React.FC<Props> = ({
 
                             <div>
                                 <label className={labelClass}>简介（列表/档案副标题）</label>
-                                <input className={inputClass} value={selected.description}
+                                <RichTextField compact inputClassName={inputClass} value={selected.description}
                                     placeholder="一句话概括这个人"
-                                    onChange={e => patch({ description: e.target.value })} />
+                                    onChange={val => patch({ description: val })} />
                             </div>
 
                             <div>
@@ -420,8 +421,8 @@ export const CharacterPanel: React.FC<Props> = ({
                             </div>
                             <div>
                                 <label className={labelClass}>描述</label>
-                                <input className={inputClass} value={selected.quantumBeast?.description ?? ''}
-                                    onChange={e => patchBeast({ description: e.target.value })} />
+                                <RichTextField compact inputClassName={inputClass} value={selected.quantumBeast?.description ?? ''}
+                                    onChange={val => patchBeast({ description: val })} />
                             </div>
                         </div>
 
@@ -432,15 +433,16 @@ export const CharacterPanel: React.FC<Props> = ({
                                 <div key={String(f.key)}>
                                     <label className={labelClass}>{f.label}</label>
                                     {f.multiline ? (
-                                        <textarea className={`${inputClass} font-serif leading-relaxed`} rows={3}
+                                        <RichTextField multiline compact rows={3}
+                                            inputClassName={`${inputClass} font-serif leading-relaxed`}
                                             value={selected.profile?.[f.key] ?? ''}
                                             placeholder={f.placeholder}
-                                            onChange={e => patchProfile({ [f.key]: e.target.value })} />
+                                            onChange={val => patchProfile({ [f.key]: val })} />
                                     ) : (
-                                        <input className={inputClass}
+                                        <RichTextField compact inputClassName={inputClass}
                                             value={selected.profile?.[f.key] ?? ''}
                                             placeholder={f.placeholder}
-                                            onChange={e => patchProfile({ [f.key]: e.target.value })} />
+                                            onChange={val => patchProfile({ [f.key]: val })} />
                                     )}
                                 </div>
                             ))}
@@ -608,9 +610,9 @@ const ChatsCard: React.FC<ChatsCardProps> = ({ charId, chats, characters, onChat
                             {/* 开场白 */}
                             <div>
                                 <label className="block text-[11px] text-slate-500 mb-1">开场白（选项上方，角色说的话）</label>
-                                <input className={inputClass} value={node.prompt ?? ''}
+                                <RichTextField compact inputClassName={inputClass} value={node.prompt ?? ''}
                                     placeholder="例：有事？"
-                                    onChange={e => onChatsChange(patchNodePrompt(chats, charId, state, e.target.value))} />
+                                    onChange={val => onChatsChange(patchNodePrompt(chats, charId, state, val))} />
                             </div>
 
                             {/* 选项 */}
@@ -625,12 +627,12 @@ const ChatsCard: React.FC<ChatsCardProps> = ({ charId, chats, characters, onChat
                                                 <button className={removeBtnClass} title="删除这个选项"
                                                     onClick={() => onChatsChange(removeOption(chats, charId, state, i))}>×</button>
                                             </div>
-                                            <input className={inputClass} value={opt.text}
+                                            <RichTextField compact inputClassName={inputClass} value={opt.text}
                                                 placeholder="玩家发出的消息（按钮文本）"
-                                                onChange={e => onChatsChange(patchOption(chats, charId, state, i, { text: e.target.value }))} />
-                                            <textarea className={`${inputClass} text-xs`} rows={2} value={opt.reply}
+                                                onChange={val => onChatsChange(patchOption(chats, charId, state, i, { text: val }))} />
+                                            <RichTextField multiline compact rows={2} inputClassName={`${inputClass} text-xs`} value={opt.reply}
                                                 placeholder="角色的回复"
-                                                onChange={e => onChatsChange(patchOption(chats, charId, state, i, { reply: e.target.value }))} />
+                                                onChange={val => onChatsChange(patchOption(chats, charId, state, i, { reply: val }))} />
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs text-slate-500 shrink-0">选完跳转到：</span>
                                                 <select className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"

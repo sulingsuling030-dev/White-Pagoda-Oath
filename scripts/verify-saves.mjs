@@ -145,8 +145,8 @@ console.log('\n--- 4. localStorage 信封 v1→v2 迁移不丢档 ---');
 // v3 → v4：**删除**该字段（v1.0 N5：不要次数限制）。删顶层字段名一样要 bump ——
 // 这条锚的意义就是逼改的人想一遍。本次不需要迁移逻辑：v3 从未对外发布，
 // 老档里那份 combatDaily 由 D3 白名单自然剥掉。
-// 按本文件顶部注释，bump 时必须连本断言与迁移逻辑一起改 —— 这里就是那次改动。
-ok('SAVE_VERSION 锚定 = 4（信封协议号，bump 版本须连本断言与迁移逻辑一起改）', SAVE_VERSION === 4,
+// v4 → v5：GameState 新增顶层字段 completedEvaluationIds（已结算月度考核节点）。
+ok('SAVE_VERSION 锚定 = 5（信封协议号，bump 版本须连本断言与迁移逻辑一起改）', SAVE_VERSION === 5,
     '实际值 = ' + SAVE_VERSION);
 // D5 锚定：槽位数是玩家可见的 UI 契约（存/读档界面画了几个格子），
 // 也是本文件多处 slots.length 断言的基准。之前只有跟随实现的 === SAVE_SLOT_COUNT
@@ -160,14 +160,14 @@ ok('迁移后槽位 2 仍在', bank.slots[1] !== null && bank.slots[1].summary =
 ok('槽位数量补齐到 ' + SAVE_SLOT_COUNT, bank.slots.length === SAVE_SLOT_COUNT);
 const round = parseSaveBank(serializeSaveBank(bank.slots));
 ok('往返无损（summary 一致）', round.slots[1] && round.slots[1].summary === 'Day 2');
-ok('新信封带 v=4（写死：这是已发布协议号，不跟随 SAVE_VERSION）', JSON.parse(serializeSaveBank(bank.slots)).v === 4);
+ok('新信封带 v=5（写死：这是已发布协议号，不跟随 SAVE_VERSION）', JSON.parse(serializeSaveBank(bank.slots)).v === 5);
 ok('坏 JSON 不抛异常', parseSaveBank('{bad').slots.length === SAVE_SLOT_COUNT);
 ok('null 不抛异常', parseSaveBank(null).slots.length === SAVE_SLOT_COUNT);
 
 console.log('\n--- 5. 导出文件内容 ---');
 const file = JSON.parse(buildSaveFile({ id: 1, timestamp: 2, summary: 'Day 3', data: mkState() }, 1700000000000));
 ok('导出含 kind/WT_SAVE', file.kind === 'WT_SAVE');
-ok('导出含 v=4（写死：同上，协议号不跟随实现）', file.v === 4);
+ok('导出含 v=5（写死：同上，协议号不跟随实现）', file.v === 5);
 ok('导出含 exportedAt ISO', typeof file.exportedAt === 'string' && !Number.isNaN(Date.parse(file.exportedAt)));
 ok('导出含 check', /^[0-9a-f]{8}$/.test(file.check));
 ok('导出含 playerName/day/summary', file.playerName === '向导A' && file.day === 3 && file.summary === 'Day 3');
@@ -179,9 +179,10 @@ console.log('\n--- 6. D3 未知顶层字段剥离 ---');
 // 19 → 20：v3 新增 combatDaily → 20 → 19：v4 删除它。
 // ⚠️ 这条锚本身就是「删字段必须显式改白名单」的守卫，绝不能因为
 // 「反正断言数会少一条」而把它删掉 —— 拆守卫换绿，门禁立刻失效。
-ok('SAVE_TOP_LEVEL_KEYS 长度锚定 = 19（GameState 顶层键白名单，增删字段须连本断言一起改）',
-    SAVE_TOP_LEVEL_KEYS.length === 19, '实际 = ' + SAVE_TOP_LEVEL_KEYS.length);
-for (const key of ['player', 'characters', 'flags', 'completedEventIds', 'logHistory']) {
+// 20 个顶层键（v5 新增 completedEvaluationIds）。
+ok('SAVE_TOP_LEVEL_KEYS 长度锚定 = 20（GameState 顶层键白名单，增删字段须连本断言一起改）',
+    SAVE_TOP_LEVEL_KEYS.length === 20, '实际 = ' + SAVE_TOP_LEVEL_KEYS.length);
+for (const key of ['player', 'characters', 'flags', 'completedEventIds', 'completedEvaluationIds', 'logHistory']) {
     ok('白名单含「' + key + '」', SAVE_TOP_LEVEL_KEYS.includes(key));
 }
 // 负向：删掉的字段不许再出现在白名单里（留着 = 脏数据一代代传下去）
@@ -197,7 +198,7 @@ const rFull = validateImportedSave(fullState);
 ok('完整存档：剥离数 = 0（不能误伤正常存档）',
     rFull.ok === true && rFull.droppedKeys.length === 0,
     rFull.ok ? JSON.stringify(rFull.droppedKeys) : String(rFull));
-ok('完整存档：白名单 19 个键一个都不少',
+ok('完整存档：白名单 20 个键一个都不少',
     rFull.ok === true && SAVE_TOP_LEVEL_KEYS.every(k => k in rFull.data));
 ok('完整存档：键集合与输入完全一致',
     rFull.ok === true && Object.keys(rFull.data).sort().join(',') === fullKeysBefore);

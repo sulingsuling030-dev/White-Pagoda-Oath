@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import type { CombatSetup, CombatContext } from '../engine/combat';
 import { useTheme } from '../contexts/ThemeContext';
+import { RichText } from './RichText';
 import { charStatLabel, playerStatLabel } from '../content/labels';
 import {
     createCombat, stepCombat, tierOf, sootheAmount, pacifyAmount, damageOf, guardRecoverOf,
@@ -121,7 +122,7 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                     </div>
                     <div className="flex items-end justify-between gap-3">
                         <h2 className={`text-3xl font-bold tracking-wide ${isRetro ? 'font-mono uppercase text-white' : 'font-serif'}`}>
-                            {encounter.title}
+                            <RichText text={encounter.title} inline />
                         </h2>
                         <div className={`text-base font-mono font-bold shrink-0 ${isRetro ? 'text-[#F59E0B]' : 'text-slate-500'}`}>
                             回合 {cs.round}/{ctx.g.roundLimit}
@@ -134,9 +135,9 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
 
                     {/* 开场白 */}
                     {feed.length === 0 && (
-                        <p className={`mb-5 leading-7 text-sm ${isRetro ? 'font-mono text-gray-400' : 'font-serif text-slate-600'}`}>
-                            {encounter.startNarrative}
-                        </p>
+                        <div className={`mb-5 leading-7 text-sm ${isRetro ? 'font-mono text-gray-400' : 'font-serif text-slate-600'}`}>
+                            <RichText text={encounter.startNarrative} inline={false} paragraphClassName="mb-2 last:mb-0" />
+                        </div>
                     )}
 
                     {/* 侵蚀度 */}

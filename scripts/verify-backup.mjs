@@ -105,7 +105,7 @@ const mkFiles = (events) => ([
     { key: 'combats', name: 'combats.json', path: 'data/combats.json', json: '{"version":1,"globals":{},"tiers":[],"encounters":[]}\n' },
     { key: 'labels', name: 'labels.json', path: 'data/labels.json', json: '{"version":1,"player":{},"characters":{}}\n' },
     { key: 'chats', name: 'chats.json', path: 'data/chats.json', json: '{"version":1,"chats":{}}\n' },
-    { key: 'tides', name: 'tides.json', path: 'data/tides.json', json: '{"version":1,"globals":{},"bondTiers":[],"defyBehaviors":{},"sootheRules":{},"pollutionRising":{},"tides":[],"sentinelMeta":{},"labels":{}}\n' },
+    { key: 'evaluations', name: 'evaluations.json', path: 'data/evaluations.json', json: '{"version":1,"enabled":true,"plans":[]}\n' },
 ]);
 
 console.log('\n=== 1. 备份轮转：备份的必须是「旧内容」 ===');
@@ -245,28 +245,28 @@ console.log('\n=== 8. 来源裁决 decision ===');
         builtinFp: state === 'same' ? fp : 'builtin-' + key,
         brokenPath: null, parseError: null, hint: 'unknown', lastModified: null,
     });
-    const sameFiles = [mkCompare('same', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')];
+    const sameFiles = [mkCompare('same', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'evaluations')];
     const d1 = decideContentSource(sameFiles, null);
     ok('全部一致 → 不弹窗', d1.needPrompt === false, d1.reason);
     // 9 = 数据文件总数。写死而不是取 DATA_FILES.length：这里的语义是「用户看得见的
     // 文件个数」，实现少登记一个文件时必须在这里红，而不是跟着实现一起变绿。
     ok('全部一致 → 默认载入磁盘', d1.defaultDisk === true && d1.useDisk.length === 9, '实际 = ' + d1.useDisk.length);
 
-    const diffFiles = [mkCompare('different', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')];
+    const diffFiles = [mkCompare('different', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'evaluations')];
     const d2 = decideContentSource(diffFiles, null);
     ok('有文件不同 + 无 sidecar → 弹窗', d2.needPrompt === true, d2.reason);
     ok('弹窗默认按钮 = 载入磁盘', d2.defaultDisk === true);
 
-    const fps = { events: 'fp-events', unlocks: 'fp-unlocks', characters: 'fp-characters', locations: 'fp-locations', calendar: 'fp-calendar', combats: 'fp-combats', labels: 'fp-labels', chats: 'fp-chats', tides: 'fp-tides' };
+    const fps = { events: 'fp-events', unlocks: 'fp-unlocks', characters: 'fp-characters', locations: 'fp-locations', calendar: 'fp-calendar', combats: 'fp-combats', labels: 'fp-labels', chats: 'fp-chats', evaluations: 'fp-evaluations' };
     const sidecar = { savedAt: 'x', files: fps };
     const d3 = decideContentSource(diffFiles, sidecar);
     ok('有文件不同 但 sidecar 对得上 → 不弹窗（磁盘就是编辑器上次写的）', d3.needPrompt === false, d3.reason);
 
-    const d4 = decideContentSource([mkCompare('missing', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')], sidecar);
+    const d4 = decideContentSource([mkCompare('missing', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'evaluations')], sidecar);
     ok('有文件缺失 → 一律弹窗（偏向多弹一次）', d4.needPrompt === true, d4.reason);
     ok('缺失文件走内置快照，不参与「载入磁盘」', d4.useBuiltin.includes('events') && !d4.useDisk.includes('events'));
 
-    const d5 = decideContentSource([mkCompare('broken', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'tides')], sidecar);
+    const d5 = decideContentSource([mkCompare('broken', 'events'), mkCompare('same', 'unlocks'), mkCompare('same', 'characters'), mkCompare('same', 'locations'), mkCompare('same', 'calendar'), mkCompare('same', 'combats'), mkCompare('same', 'labels'), mkCompare('same', 'chats'), mkCompare('same', 'evaluations')], sidecar);
     ok('坏文件 → 弹窗 + 绝不载入', d5.needPrompt === true && d5.useBuiltin.includes('events') && !d5.useDisk.includes('events'));
 
     const d6 = decideContentSource(sameFiles, null, { forcePrompt: true, forceReason: '存在未保存草稿' });
@@ -309,12 +309,8 @@ console.log('\n=== 10. 文档拼装 / 片段替换 ===');
     ok('substitutePart 支持 calendar', substitutePart(fallback, 'calendar', cal).calendar.schedules.JULIAN.length === 1);
     const doc3 = buildDocFromParts({ calendar: [{ id: 'WRONG_SHAPE' }] }, fallback);
     ok('形状不对的 calendar（数组）不采纳', doc3.calendar.seasons.length === 0);
-
-    // tides（第 9 文件，对象形状）：substitutePart 缺 case 会被静默丢弃
-    const tidesDisk = { version: 1, tides: [{ id: 'T_FROM_DISK' }] };
-    const doc4 = buildDocFromParts({ tides: tidesDisk }, fallback);
-    ok('tides（对象形状）能被采纳，不被静默丢弃', doc4.tides.tides[0].id === 'T_FROM_DISK', JSON.stringify(doc4.tides));
-    ok('substitutePart 支持 tides', substitutePart(fallback, 'tides', tidesDisk).tides.tides[0].id === 'T_FROM_DISK');
+    const ev = { version: 1, enabled: true, plans: [{ id: 'P1' }] };
+    ok('substitutePart 支持 evaluations', substitutePart(fallback, 'evaluations', ev).evaluations.plans[0].id === 'P1');
 }
 
 console.log('\n=== 11. 备份列表：老一代 .bak 当作 bak1 ===');
@@ -336,10 +332,10 @@ console.log('\n=== 12. 契约锚定（常量改坏必须红） ===');
 // 门禁照样全绿（QA D5 指出的「假绿」）。备份深度和事务写入顺序都是承诺给用户的
 // 行为，必须写死字面量，不能跟随实现 —— 要改，连这里和用户可见文案一起改。
 ok('BACKUP_GENS 锚定 = 3（三代备份是承诺给用户的恢复深度）', BACKUP_GENS === 3, '实际值 = ' + BACKUP_GENS);
-ok('DATA_FILES 键序锚定 = events→unlocks→characters→locations→calendar→combats→labels→chats→tides（事务写顺序/文案/差异摘要都依赖它）',
-    JSON.stringify(DATA_FILES.map(f => f.key)) === JSON.stringify(['events', 'unlocks', 'characters', 'locations', 'calendar', 'combats', 'labels', 'chats', 'tides']),
+ok('DATA_FILES 键序锚定 = events→unlocks→characters→locations→calendar→combats→labels→chats→evaluations（事务写顺序/文案/差异摘要都依赖它）',
+    JSON.stringify(DATA_FILES.map(f => f.key)) === JSON.stringify(['events', 'unlocks', 'characters', 'locations', 'calendar', 'combats', 'labels', 'chats', 'evaluations']),
     JSON.stringify(DATA_FILES.map(f => f.key)));
-ok('DATA_FILES 形状锚定 = 第 1/3/4 个数组 + unlocks/calendar/combats/labels/chats/tides 对象（形状判错会被静默丢弃）',
+ok('DATA_FILES 形状锚定 = 第 1/3/4 个数组 + unlocks/calendar/combats/labels/chats/evaluations 对象（形状判错会被静默丢弃）',
     JSON.stringify(DATA_FILES.map(f => f.shape)) === JSON.stringify(['array', 'object', 'array', 'array', 'object', 'object', 'object', 'object', 'object']),
     JSON.stringify(DATA_FILES.map(f => f.shape)));
 ok('DATA_FILES 路径锚定 = data/<key>.json', DATA_FILES.every(f => f.path === 'data/' + f.key + '.json'),

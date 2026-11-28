@@ -9,4 +9,3 @@
 
 export { fillDoc, docToDataFiles, validateDoc } from '../editor/model.ts';
 export { validateContentDoc } from '../content/validateContent.ts';
-export * from '../editor/tideForm.ts';

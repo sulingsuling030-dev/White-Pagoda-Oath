@@ -1,19 +1,28 @@
-# Logs（保留 .txt 报告可回溯，只忽略 .log —— 见 CODE-AUDIT-2026-10-19 M19）
+# Logs & 临时测试产物（仅保留 logs/.gitkeep，运行构建/测试会动态写入 logs/）
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-# 构建日志：每次打包都被 build-with-log.mjs 覆写，入库只会让工作区永远脏着
-#（D1：它此前被跟踪，git rm --cached 解除跟踪；历史里旧版本仍可回溯）
-logs/latest.txt
+logs/*
+!logs/.gitkeep
+
+# 根目录临时调试输出文件
+build-log.txt
+build-tail.txt
+gate-results.txt
+tsc-*.txt
+vtc-*.txt
+vem-*.txt
+tutorial-sim-report.txt
 
 node_modules
 dist
 dist-ssr
 dist-editor
 *.local
+bun.lock
 
 # 根目录单文件构建产物（由 重新打包并试玩.bat 生成，不入库）
 白塔誓约.html

@@ -59,6 +59,7 @@ export const buildInitialState = (overrides: Partial<GameState>): GameState => (
     npcTargetFurnitureId: null,
     flags: {},
     completedEventIds: [],
+    completedEvaluationIds: [],
     // --- 差异部分：由调用方覆盖（沙盒会传自己的 player/roster/flags/…）---
     ...overrides,
     // player / characters 没有默认值，类型上由 overrides 保证；断言只是为了

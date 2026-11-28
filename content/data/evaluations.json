@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "enabled": true,
+  "plans": [
+    {
+      "id": "monthly_tower_eval",
+      "title": "白塔月度执勤考核",
+      "description": "白塔指挥部每周期对在职向导的综合评定（示例模板，所有指标、周期与奖惩均可在编辑器中自由修改）。",
+      "enabled": true,
+      "sidebarLabel": "月度考核",
+      "reminderText": "【白塔通知】距离「{title}」还有 {days} 天，请及时确认各项执勤指标。",
+      "schedule": {
+        "mode": "RECURRING",
+        "intervalDays": 30,
+        "startDay": 30,
+        "maxOccurrences": 0,
+        "remindDaysBefore": 3
+      },
+      "criteria": [
+        {
+          "id": "crit_merit",
+          "label": "白塔名望",
+          "type": "PLAYER_STAT",
+          "target": "PLAYER",
+          "stat": "merit",
+          "comparison": "gte",
+          "value": 30,
+          "weight": 1,
+          "required": false
+        },
+        {
+          "id": "crit_empathy",
+          "label": "精神疏导力",
+          "type": "PLAYER_STAT",
+          "target": "PLAYER",
+          "stat": "empathy",
+          "comparison": "gte",
+          "value": 65,
+          "weight": 1,
+          "required": false
+        },
+        {
+          "id": "crit_sentinels_pollution",
+          "label": "在籍白塔哨兵精神污染控制",
+          "type": "GROUP_STAT",
+          "stat": "pollution",
+          "comparison": "lt",
+          "value": 80,
+          "aggregate": "ALL",
+          "filter": {
+            "unlockedOnly": true,
+            "characterClass": "哨兵",
+            "affiliation": "白塔"
+          },
+          "weight": 1,
+          "required": true
+        }
+      ],
+      "tiers": [
+        {
+          "id": "S",
+          "label": "S 级 · 模范向导",
+          "tone": "emerald",
+          "summary": "各项考核指标表现优异，辖区哨兵精神稳定。白塔指挥部予以通报表扬并拨付额外津贴。",
+          "minPassed": 3,
+          "minScore": 3,
+          "requireAllRequired": true,
+          "changes": [
+            {
+              "target": "PLAYER",
+              "stat": "merit",
+              "value": 10
+            }
+          ],
+          "setFlags": {},
+          "nextEventId": null
+        },
+        {
+          "id": "A",
+          "label": "A 级 · 合格履职",
+          "tone": "cyan",
+          "summary": "顺利完成本周期执勤考核，辖区状态维持在安全基准线内。",
+          "minPassed": 2,
+          "minScore": 2,
+          "requireAllRequired": true,
+          "changes": [
+            {
+              "target": "PLAYER",
+              "stat": "merit",
+              "value": 5
+            }
+          ],
+          "setFlags": {},
+          "nextEventId": null
+        },
+        {
+          "id": "B",
+          "label": "B 级 · 勉强达标",
+          "tone": "amber",
+          "summary": "部分执勤指标未达预期，白塔指挥部建议你在下个周期加强协调与疏导。",
+          "minPassed": 1,
+          "minScore": 1,
+          "requireAllRequired": false,
+          "changes": [],
+          "setFlags": {},
+          "nextEventId": null
+        },
+        {
+          "id": "C",
+          "label": "C 级 · 重点督察",
+          "tone": "rose",
+          "summary": "本周期多项核心指标未达标，白塔将对你启动重点观察程序。",
+          "minPassed": 0,
+          "minScore": 0,
+          "requireAllRequired": false,
+          "changes": [
+            {
+              "target": "PLAYER",
+              "stat": "merit",
+              "value": -5
+            }
+          ],
+          "setFlags": {},
+          "nextEventId": null
+        }
+      ]
+    }
+  ]
+}

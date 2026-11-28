@@ -28,14 +28,9 @@ import type { GameState, Character, CharacterId } from '../types';
  *
  * v2 → v3：GameState 新增顶层字段 `combatDaily`（战斗系统的当日额度）。
  * v3 → v4：**删除**该字段（v1.0 N5：不要次数限制）。
- *   命中本文件顶部「加/删/改字段名」的 bump 规则 —— 删字段名同样要 bump，
- *   这条规则的存在意义就是逼改的人想一遍「老档里的值要不要留」。
- *   本次答案是「不留、也不需要兼容分支」：v3 从未对外发布，没有流通在玩家
- *   手里的 v3 存档；老档里那份 combatDaily 由下面 D3 白名单自然剥掉，
- *   不需要任何 v3→v4 的转换逻辑（也不该有 —— 为从未发布的版本写迁移
- *   就是给没人走的路径留代码）。
+ * v4 → v5：GameState 新增顶层字段 `completedEvaluationIds`（已结算的月度考核节点 ID）。
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export const SAVE_STORAGE_KEY = 'WT_SAVES_V2';
 export const SAVE_FILE_KIND = 'WT_SAVE';
@@ -216,16 +211,15 @@ const droppedWarn = (keys: string[]): string | null =>
 //   派生的白名单会跟着「当前版本有哪些字段」走，于是「删字段」和「白名单」互相掩盖 ——
 //   删掉一个字段后，白名单也跟着少一个，老存档里那份数据被静默丢掉且无人知晓。
 //   写死之后，删字段的人必须显式改这里，改的时候就会想一遍「老档里的值要不要留」。
-// 白名单必须与 GameState 顶层键一一对应（当前 19 个），漏一个就会静默丢玩家数据。
-// v3 新增 'combatDaily' → v4 删除它（不设次数限制）。
-// 从白名单里删掉 = 老存档里那份数据被 normalizeState 自然丢弃，这是有意的：
-// 它已经没有任何读取点，留着只会让「删掉的字段」以脏数据的形式一代代传下去。
+// 白名单必须与 GameState 顶层键一一对应（当前 20 个），漏一个就会静默丢玩家数据。
+// v3 新增 'combatDaily' → v4 删除它 → v5 新增 'completedEvaluationIds'。
 // ---------------------------------------------------------------
 export const SAVE_TOP_LEVEL_KEYS = [
     'currentScreen', 'player', 'characters', 'currentHour', 'currentLocationId',
     'logHistory', 'weather', 'conversations', 'chatStates', 'activeMissionId',
     'actionCooldowns', 'hasUnreadMail', 'playerPosition', 'furniture',
     'npcInDorm', 'npcPosition', 'npcTargetFurnitureId', 'flags', 'completedEventIds',
+    'completedEvaluationIds',
 ] as const;
 
 /** 三种形态都落到这一步：确认它至少是个能用的 GameState，并按白名单剥掉未知顶层字段 */

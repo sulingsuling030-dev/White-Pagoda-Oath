@@ -7,7 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import { CharacterId, Character } from '../types';
 import {
-    SandboxState, previewEvents, previewUnlocks, collectKnownFlags,
+    SandboxState, previewEvents, previewUnlocks, previewEvaluations, collectKnownFlags,
     exportTestSave, initialSandbox, SANDBOX_DEFAULT_HOUR,
 } from './sandbox';
 import {
@@ -52,7 +52,10 @@ export const SandboxPanel: React.FC<Props> = ({ doc, sandbox, onSandboxChange })
     const unlocks = useMemo(
         () => previewUnlocks(doc.unlocks, sandbox, doc.characters, doc.locations, doc.events),
         [doc.unlocks, doc.characters, doc.locations, doc.events, sandbox]);
-    const knownFlags = useMemo(() => collectKnownFlags(doc.events, doc.unlocks), [doc]);
+    const evalPreviews = useMemo(
+        () => previewEvaluations(doc.evaluations, doc.unlocks, sandbox, doc.characters, doc.locations),
+        [doc.evaluations, doc.unlocks, doc.characters, doc.locations, sandbox]);
+    const knownFlags = useMemo(() => collectKnownFlags(doc.events, doc.unlocks, doc.evaluations), [doc]);
 
     const readyThresholds = previews.filter(p => p.status === 'READY' && p.event.trigger.type === 'THRESHOLD');
 
@@ -237,6 +240,52 @@ export const SandboxPanel: React.FC<Props> = ({ doc, sandbox, onSandboxChange })
                                                 </li>
                                             ))}
                                         </ul>
+                                    </div>
+                                </details>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* 月度考核预览 */}
+                {evalPreviews.length > 0 && (
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-bold text-slate-700 text-sm">月度考核结算预览</h3>
+                            {!doc.evaluations.enabled && (
+                                <span className="text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-500">系统总开关已停用</span>
+                            )}
+                        </div>
+                        {evalPreviews.map(ep => {
+                            const tier = ep.report.matchedTier;
+                            return (
+                                <details key={ep.plan.id} open className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                                    <summary className="flex items-center gap-2 px-3 py-2.5 cursor-pointer hover:bg-slate-50 select-none">
+                                        <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                                            !ep.plan.enabled
+                                                ? 'bg-slate-100 text-slate-400 border-slate-200'
+                                                : ep.isScheduledToday
+                                                    ? 'bg-amber-100 text-amber-800 border-amber-300 font-bold'
+                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                        }`}>
+                                            {!ep.plan.enabled ? '已停用' : ep.isScheduledToday ? '今日触发考核' : ep.nextDay ? `第 ${ep.nextDay} 天` : '无后续排期'}
+                                        </span>
+                                        <span className="font-bold text-sm text-slate-800">{ep.plan.title}</span>
+                                        <span className="text-xs ml-auto font-bold text-indigo-700">
+                                            {tier ? tier.label : '未匹配档位'}（{ep.report.passedCount}/{ep.report.totalCount}）
+                                        </span>
+                                    </summary>
+                                    <div className="px-3 pb-3 pt-2 border-t border-slate-100 space-y-1.5">
+                                        {ep.report.results.map(r => (
+                                            <div key={r.id} className={`text-xs flex items-center justify-between gap-2 ${r.passed ? 'text-green-700' : 'text-red-500'}`}>
+                                                <span>
+                                                    {r.passed ? '✓' : '✗'} {r.label}
+                                                    {r.required && <span className="ml-1 text-[10px] px-1 bg-rose-100 text-rose-700 rounded">必过</span>}
+                                                    {r.detail && <span className="ml-1 text-slate-400">({r.detail})</span>}
+                                                </span>
+                                                <span className="font-mono shrink-0">{r.actualDisplay} / {r.targetDisplay}</span>
+                                            </div>
+                                        ))}
                                     </div>
                                 </details>
                             );

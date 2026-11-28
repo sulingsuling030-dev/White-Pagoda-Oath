@@ -2,6 +2,8 @@
 import React, { useEffect, useRef } from 'react';
 import { LogEntry } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
+import { RichText } from './RichText';
+import { stripRichText } from '../engine/richText';
 
 interface GameLogProps {
   logs: LogEntry[];
@@ -26,10 +28,11 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
   }, [logs]);
 
   const getLogConfig = (log: LogEntry) => {
+    const plainText = stripRichText(log.text);
     // === RETRO THEME LOGIC (HEAVY INDUSTRY / MILITARY SCI-FI) ===
     if (isRetro) {
         // 1. CRITICAL / ALERT - [Black/Red Hazard Block]
-        if (log.type === 'system' && (log.text.includes('警报') || log.text.includes('失败') || log.text.includes('危险') || log.text.includes('Warning') || log.text.includes('撤离') || log.text.includes('污染'))) {
+        if (log.type === 'system' && (plainText.includes('警报') || plainText.includes('失败') || plainText.includes('危险') || plainText.includes('Warning') || plainText.includes('撤离') || plainText.includes('污染'))) {
             return {
                 timeline: { dot: null, line: 'hidden' },
                 content: (
@@ -50,7 +53,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                                     <span className="text-[#EF4444]/60 text-xs font-mono">{log.timeStr}</span>
                                 </div>
                                 <div className="text-[#fca5a5] font-bold leading-relaxed tracking-wide text-sm">
-                                    {log.text}
+                                    <RichText text={log.text} inline />
                                 </div>
                             </div>
                         </div>
@@ -60,7 +63,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
         } 
         
         // 2. SUCCESS / DATA ACQUISITION - [Cyan/Deep Blue Tech Box]
-        if (log.type === 'system' && (log.text.includes('获得') || log.text.includes('成功') || log.text.includes('提升') || log.text.includes('恢复') || log.text.includes('已确认'))) {
+        if (log.type === 'system' && (plainText.includes('获得') || plainText.includes('成功') || plainText.includes('提升') || plainText.includes('恢复') || plainText.includes('已确认'))) {
             return {
                 timeline: { dot: null, line: 'hidden' },
                 content: (
@@ -74,7 +77,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                                  <span className="ml-auto text-[#22d3ee]/40 text-xs">{log.timeStr}</span>
                             </div>
                             <div className="text-[#a5f3fc] leading-snug tracking-wide text-sm pl-2 border-l-2 border-[#22d3ee]">
-                                 {log.text}
+                                 <RichText text={log.text} inline />
                             </div>
                         </div>
                     </div>
@@ -94,7 +97,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                              <span className="text-[10px] text-[#9CA3AF]">T-{log.timeStr}</span>
                         </div>
                         <div className="text-gray-300 text-sm">
-                            {log.text}
+                            <RichText text={log.text} inline />
                         </div>
                     </div>
                 )
@@ -110,7 +113,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                         <div className="flex items-start gap-3">
                              <span className="text-[#34d399] font-bold mt-0.5 select-none text-sm">{'>'}</span>
                              <div className="text-[#E5E7EB] font-medium tracking-wide text-sm">
-                                {log.text}
+                                <RichText text={log.text} inline />
                              </div>
                         </div>
                         <div className="text-[9px] text-[#6B7280] ml-5 font-mono select-none flex justify-between mt-0.5">
@@ -137,7 +140,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                         </div>
                     </div>
                     <div className="text-[#9CA3AF] leading-7 text-sm text-justify tracking-wide">
-                        {log.text}
+                        <RichText text={log.text} inline={false} paragraphClassName="mb-1.5 last:mb-0" />
                     </div>
                 </div>
             )
@@ -148,8 +151,8 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
     
     // 1. SYSTEM LOGS - "Light Tech" Style
     if (log.type === 'system') {
-        const isWarning = log.text.includes('警报') || log.text.includes('危险') || log.text.includes('失败');
-        const isSuccess = log.text.includes('获得') || log.text.includes('成功') || log.text.includes('恢复');
+        const isWarning = plainText.includes('警报') || plainText.includes('危险') || plainText.includes('失败');
+        const isSuccess = plainText.includes('获得') || plainText.includes('成功') || plainText.includes('恢复');
         
         // Base theme colors
         let theme = {
@@ -219,7 +222,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                     
                     <div className={`pl-2 leading-relaxed text-sm ${theme.text} relative z-10`}>
                         <span className="opacity-50 mr-1 select-none">{'>'}</span>
-                        {log.text}
+                        <RichText text={log.text} inline />
                     </div>
                 </div>
             )
@@ -258,7 +261,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
 
                     {/* Main Content */}
                     <span className={`text-sm ${currentTheme.colors.textMain} font-medium tracking-wide z-10`}>
-                        {log.text}
+                        <RichText text={log.text} inline />
                     </span>
                 </div>
             )
@@ -266,7 +269,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
     }
 
     // 3. NARRATIVE LOGS - Clean Book Style
-    const isDialogue = log.text.includes('“') || log.text.includes('”');
+    const isDialogue = plainText.includes('“') || plainText.includes('”');
     
     return {
         timeline: {
@@ -282,11 +285,7 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                     text-sm leading-7 font-serif text-justify relative z-10
                     ${isDialogue ? currentTheme.colors.textHighlight : currentTheme.colors.textMuted}
                  `}>
-                     {log.text.split('\n').map((line, i) => (
-                         <p key={i} className={`mb-1.5 ${line.trim() === '' ? 'h-2' : ''}`}>
-                             {line}
-                         </p>
-                     ))}
+                     <RichText text={log.text} inline={false} paragraphClassName="mb-1.5" />
                  </div>
             </div>
         )

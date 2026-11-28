@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Character, CharacterId, PlayerStats, StatChange, ChatMessage, ChatOptionData } from '../../types';
 import { useTheme } from '../../contexts/ThemeContext';
 import { chatTreeOf } from '../../content/chats';
+import { RichText } from '../RichText';
 
 
 export const PrivateCommsScreen: React.FC<{
@@ -185,7 +186,7 @@ export const PrivateCommsScreen: React.FC<{
                                     max-w-[80%] md:max-w-[70%] p-4 text-sm leading-relaxed shadow-sm
                                     ${msg.sender === 'PLAYER' ? messagePlayerClass : messageOtherClass}
                                 `}>
-                                    {msg.text}
+                                    <RichText text={msg.text} inline />
                                 </div>
                             </div>
                         ))}
@@ -203,13 +204,13 @@ export const PrivateCommsScreen: React.FC<{
                          ) : chatNode ? (chatNode.options.length > 0 ? (
                              <div className="space-y-4 max-w-3xl mx-auto">
                                 <p className={`text-center text-xs italic ${isRetro ? 'text-gray-500 font-mono not-italic' : 'text-slate-400'}`}>
-                                    {isRetro ? `// INCOMING PROMPT: "${chatNode.prompt}"` : `"${chatNode.prompt}"`}
+                                    {isRetro ? <>// INCOMING PROMPT: &quot;<RichText text={chatNode.prompt} inline />&quot;</> : <>&quot;<RichText text={chatNode.prompt} inline />&quot;</>}
                                 </p>
                                 <div className="grid grid-cols-1 gap-2">
                                     {chatNode.options.map((option, index) => (
                                         <button key={index} onClick={() => handleOptionClick(option)} className={`w-full text-left px-5 py-4 text-sm shadow-sm active:scale-[0.99] group ${optionBtnClass}`}>
                                             <span className={`mr-3 font-mono text-xs ${isRetro ? 'text-[#F59E0B] group-hover:text-[#0f172a]' : 'opacity-50'}`}>0{index+1}</span>
-                                            {option.text}
+                                            <RichText text={option.text} inline />
                                         </button>
                                     ))}
                                 </div>

@@ -5,11 +5,6 @@ import {
   WeatherType, StatChange, LocationAction, GameEvent, CombatEncounter,
 } from './types';
 import type { CombatSetup, CombatContext, CombatResolution } from './engine/combat';
-import type {
-  TideEncounter, TideSetup, TideContext, TideCombatState, TideResolution,
-  TideCharacterView, TideEligibilityResult, TideSentinelSnapshot,
-  TideGateReason, TideBattleIntent,
-} from './types';
 import { INITIAL_PLAYER, INITIAL_FURNITURE, THEMES } from './constants';
 // 内容数据来自 content/（与可视化开发编辑器同源，改完即生效）
 import { LOCATIONS } from './content/locations';
@@ -20,6 +15,7 @@ import { LocationPanel } from './components/LocationPanel';
 import { DormPage } from './components/DormPage';
 import { NeuralLinker } from './components/NeuralLinker';
 import { EventModal } from './components/EventModal';
+import { EvaluationModal } from './components/EvaluationModal';
 import { ResultModal } from './components/ResultModal';
 import { GameLog } from './components/GameLog';
 import { LoginScreen } from './components/LoginScreen';
@@ -28,9 +24,6 @@ import {
     CombatOverlay, CombatResultModal,
     CombatOutcomeView, CombatFinishPayload,
 } from './components/CombatOverlay';
-import {
-    TideOverlay, TideResultModal, TideFinishPayload, TideOutcomeView,
-} from './components/TideOverlay';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 
 // --- ENGINE ---
@@ -49,15 +42,11 @@ import {
 } from './engine/combatEntry';
 import { getEventById, getPendingThresholdEvent } from './engine/eventEngine';
 import { canExecuteAction, isOverlayOpen } from './engine/actionGate';
-// --- 虫潮战（与疏导战平行：独立入口 / 独立覆盖层 / 独立结算） ---
+import { EVALUATIONS } from './content/evaluations';
 import {
-  resolveTide, applyTideResult, tutorialOverrideOf, canBattle, obeyOf,
-} from './engine/tideCombat';
-import { routeBattleIntent, gateTide, eligibleSentinels } from './engine/tideEntry';
-import {
-  TIDE_GLOBALS, TIDE_BOND_TIERS, TIDE_DEFY_BEHAVIORS, TIDE_SOOTHE_RULES,
-  TIDE_POLLUTION_RISING, TIDE_ENCOUNTERS, tideById, TIDES,
-} from './content/tides';
+    getDueEvaluation, getUpcomingEvaluation, evaluatePlan,
+    applyEvaluationOutcome, formatReminderMessage, EvaluationReport,
+} from './engine/evaluations';
 import { reconcileCharacters } from './engine/saveSchema';
 import { buildInitialState } from './engine/initialState';
 import { getLockedCharacterIds, getLockedLocations, isCharacterUnlocked } from './engine/unlocks';
@@ -157,112 +146,6 @@ const combatOutcomeText = (res: CombatResolution): string =>
             : res.loseReason === 'SANITY' ? '疏导失败（理智耗尽）'
                 : '疏导失败（回合耗尽）';
 
-// --- 虫潮：常量文案 / 快照组装（全部是数据投影，规则仍只在 engine 里） ---
-
-const TIDE_BLOCKED_TEXT: Record<TideGateReason, string> = {
-    UNKNOWN_TIDE: '这场虫潮的数据缺失，无法进入（tides.json 里查不到对应场次）。',
-    NOT_UNLOCKED: '这场虫潮尚未解锁。',
-    LOW_SANITY: '你的理智不足以指挥一场虫潮，先去休息吧。',
-    OUT_OF_WINDOW: '还没到这场虫潮的时间。',
-};
-
-/** 结算日志用的虫潮结局措辞 */
-const tideOutcomeText = (res: TideResolution): string =>
-    res.outcome === 'WIN' ? (res.winReason === 'HELD_OUT' ? '守住了 · 天亮（教程回合耗尽判胜）' : '守塔成功（虫潮退去）')
-        : res.outcome === 'RETREAT' ? '撤退（虫潮进度作废）'
-            : res.loseReason === 'SANITY' ? '虫潮战败（理智崩）'
-                : res.loseReason === 'LINE' ? '虫潮战败（防线崩）'
-                    : '虫潮战败（回合耗尽）';
-
-/** GameState.characters → 编队界面视图（剔掉系统占位角色） */
-const characterViewsOf = (state: GameState): TideCharacterView[] =>
-    (Object.values(state.characters) as Character[])
-        .filter(c => c.id !== CharacterId.NONE)
-        .map(c => ({
-            characterId: c.id as string,
-            craving: c.craving,
-            pollution: c.pollution,
-            paranoia: c.paranoia,
-            brutality: c.brutality,
-        }));
-
-/** 本场规则上下文：全局表 + 场次覆写（覆写值只在这里合并，UI/引擎都不再各自拼） */
-const tideContextOf = (tide: TideEncounter): TideContext => ({
-    g: TIDE_GLOBALS,
-    bondTiers: TIDE_BOND_TIERS,
-    defyBehaviors: TIDE_DEFY_BEHAVIORS,
-    sootheRules: { ...TIDE_SOOTHE_RULES, ...(tide.sootheRulesOverride ?? {}) },
-    pollutionRising: { ...TIDE_POLLUTION_RISING, ...(tide.pollutionRisingOverride ?? {}) },
-    waves: tide.waves,
-    forms: TIDES.forms,
-    roleThresholds: TIDES.roleThresholds,
-    synergy: TIDES.synergy,
-    hpConfig: TIDES.hpConfig,
-    logConfig: TIDES.logConfig,
-});
-
-/**
- * 开战快照：教程走独立参数块（数值 / 服从度 / 开局失能都由覆盖表给，不读当前档案）；
- * 非教程走实时档案 + 服从度公式预估。收口在一个函数里，三入口共用。
- */
-const buildTideSetupFor = (state: GameState, tide: TideEncounter, ids: string[]): TideSetup => {
-    const ctx = tideContextOf(tide);
-    const player: TidePlayerSnapshotLite = {
-        empathy: state.player.empathy,
-        sanity: state.player.sanity,
-        stamina: state.player.stamina,
-        shielding: state.player.shielding,
-    };
-    const build = (id: string): TideSentinelSnapshot => {
-        const char = (Object.values(state.characters) as Character[]).find(c => (c.id as string) === id);
-        const ov = tide.tutorial ? tutorialOverrideOf(tide, id) : null;
-        const vals = {
-            craving: ov?.statOverrides?.craving ?? char?.craving ?? 0,
-            paranoia: ov?.statOverrides?.paranoia ?? char?.paranoia ?? 0,
-            brutality: ov?.statOverrides?.brutality ?? char?.brutality ?? 0,
-            pollution: ov?.pollutionOverride ?? char?.pollution ?? 0,
-        };
-        const snap: TideSentinelSnapshot = {
-            characterId: id,
-            ...vals,
-            // 教程服从度 = 覆盖值（引擎在 tutorial 战从 tutorialForcedObey 每回合重算）；
-            // 非教程 = 当前档案按公式预估，仅作初值，回合内由引擎重算。
-            obey: ov?.obeyOverride ?? obeyOf({
-                characterId: id, ...vals, obey: 0, disabled: false, obeyBonus: 0,
-            }, player, ctx.g),
-            disabled: false,
-            obeyBonus: 0,
-            ...(ov?.obeyOverride !== undefined ? { tutorialForcedObey: ov.obeyOverride } : {}),
-        };
-        snap.disabled = !canBattle(snap, ctx.pollutionRising);
-        return snap;
-    };
-    // 教程编队顺序按开局侵蚀升序：P1 的撕咬只打首位，把最稳的放首位才不会
-    // 让「依令档」演示者第二回合就被侵蚀顶过失能阈值——名单仍是 forcedRoster 三人。
-    const roster = tide.tutorial
-        ? ids.map(build).sort((a, b) => a.pollution - b.pollution)
-        : ids.map(build);
-    return {
-        tideId: tide.id,
-        tutorial: tide.tutorial,
-        guaranteedWin: tide.tutorialSetup?.guaranteedWin ?? false,
-        roster,
-        player,
-        startSanity: state.player.sanity,
-        line: TIDE_GLOBALS.lineInit,
-        firstWaveDurability: tide.waves[0]?.durability ?? 0,
-    };
-};
-
-/** 玩家快照的局部形状（与 TidePlayerSnapshot 同字段，避免再引一个 type） */
-type TidePlayerSnapshotLite = {
-    empathy: number; sanity: number; stamina: number; shielding: number;
-};
-
-/** 虫潮解锁集：教程常开，其余按 minDay（与现有 minDay 条件机制同口径） */
-const unlockedTideIdsOf = (state: GameState): string[] =>
-    TIDE_ENCOUNTERS.filter(t => t.tutorial || state.player.day >= t.minDay).map(t => t.id);
-
 // --- MAIN APP COMPONENT CONTENT ---
 const AppContent = () => {
   const { currentTheme } = useTheme();
@@ -283,6 +166,8 @@ const AppContent = () => {
   const [showNeuralLinker, setShowNeuralLinker] = useState(false);
   const [showMobileStats, setShowMobileStats] = useState(false);
   const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
+  const [activeEvaluation, setActiveEvaluation] = useState<EvaluationReport | null>(null);
+  const remindedEvalRef = useRef<Set<string>>(new Set());
   const [resultLog, setResultLog] = useState<string | null>(null);
 
   // --- 精神域疏导战 ---
@@ -297,26 +182,6 @@ const AppContent = () => {
     base: GameState;
   } | null>(null);
   const [combatView, setCombatView] = useState<CombatOutcomeView | null>(null);
-
-  // --- 虫潮战（与疏导战平行的 A′ 内存态）---
-  // TideCombatState 只活在 TideOverlay 内部的 useState 里；这里只持有
-  // 「开战所需的不变量」和结算后的展示数据。不入 GameState、不进存档。
-  const [tideSession, setTideSession] = useState<{
-    key: number;
-    tide: TideEncounter;
-    setup: TideSetup;
-    ctx: TideContext;
-    base: GameState;
-    rosterView: TideCharacterView[];
-    elig: TideEligibilityResult;
-    /** 编队已确认（App 按选中的 id 重建 setup 后换 key 重挂载覆盖层） */
-    rosterConfirmed: boolean;
-  } | null>(null);
-  const [tideView, setTideView] = useState<TideOutcomeView | null>(null);
-  // handleLocationSelect 是 useCallback（deps 被既有静态断言钉成疏导战三件套），
-  // 虫潮覆盖层用 ref 读最新值，避免闭包读到初值 null 而漏闸。
-  const tideOverlayRef = useRef({ tideSession, tideView });
-  tideOverlayRef.current = { tideSession, tideView };
 
   // 读档合并等「一句话提示」，几秒自动消失，不需要用户点关闭
   const [notice, setNotice] = useState<string | null>(null);
@@ -364,15 +229,13 @@ const AppContent = () => {
   }, []);
 
   const handleLogin = (username: string) => {
-      // 落一个 flag 再开教程：教程「只触发一次」不靠胜利结算（撤退/失败也消耗这一次机会）。
-      // 显式算出 next 再 set，是为了让 openTide 的 base 快照带上刚改好的玩家名与 flag。
-      const needTutorial = !gameState.flags.tide_tutorial_started && !gameState.flags.tutorial_cleared;
-      const next: GameState = {
-          ...gameState,
-          player: { ...gameState.player, name: username },
-          flags: { ...gameState.flags, tide_tutorial_started: needTutorial ? true : !!gameState.flags.tide_tutorial_started },
+      remindedEvalRef.current.clear();
+      setActiveEvaluation(null);
+      setGameState(prev => ({
+          ...prev,
+          player: { ...prev.player, name: username },
           logHistory: [
-              ...gameState.logHistory,
+              ...prev.logHistory,
               {
                   id: 'init_login',
                   day: 1,
@@ -382,11 +245,8 @@ const AppContent = () => {
                   zone: 'WHITE_CORE'
               }
           ]
-      };
-      setGameState(next);
+      }));
       setHasLoggedIn(true);
-      // 开局第一场强制教程（试玩握手不经过这里，编辑器试玩不会被教程打断）
-      if (needTutorial) openTide(next, 'tide_tutorial_night1');
   };
 
   const handleLoadGame = (savedState: GameState) => {
@@ -394,6 +254,7 @@ const AppContent = () => {
       // 顶层字段浅合并，新增/删减的结构性字段走缺省……
       const flags = savedState.flags ?? {};
       const completedEventIds = savedState.completedEventIds ?? [];
+      const completedEvaluationIds = savedState.completedEvaluationIds ?? [];
       const actionCooldowns = savedState.actionCooldowns ?? {};
 
       // ……但 characters 是 Record<CharacterId, Character>，绝不能整体替换：
@@ -410,10 +271,13 @@ const AppContent = () => {
           ...savedState,
           player: { ...INITIAL_PLAYER, ...savedState.player },
           characters: rec.merged,
-            flags,
-            completedEventIds,
-            actionCooldowns,
-        };
+          flags,
+          completedEventIds,
+          completedEvaluationIds,
+          actionCooldowns,
+      };
+      remindedEvalRef.current.clear();
+      setActiveEvaluation(null);
       setGameState(nextState);
       setHasLoggedIn(true);
       setShowSaveLoad({ show: false, mode: 'LOAD' });
@@ -432,6 +296,8 @@ const AppContent = () => {
           setShowSaveLoad({ show: true, mode: 'SAVE' });
           setShowLogoutConfirm(false);
       } else {
+          remindedEvalRef.current.clear();
+          setActiveEvaluation(null);
           setHasLoggedIn(false);
           setShowNeuralLinker(false);
           setShowLogoutConfirm(false);
@@ -444,19 +310,33 @@ const AppContent = () => {
     setGameState(prev => applyHourTick(prev));
   }, [gameState.currentHour, hasLoggedIn]);
 
-  // --- 阈值剧情检查：每次状态变化后运行（核心循环的驱动器） ---
-  // 战斗中/结算中不弹剧情：覆盖层挡得住视觉，但底下再叠一个 EventModal 会让
-  // 「战斗结束 → 回原界面」的顺序变得不确定（两个 modal 谁先关说不清）。
+  // --- 阈值剧情与周期考核检查：每次状态变化后运行（严格互斥，一次只开一个覆盖层） ---
   useEffect(() => {
       // 判据与行动入口共用 engine/actionGate.ts 的 isOverlayOpen —— 不各写一遍
-      // 两道调用用的是同一个 engine 纯函数（不是两套规则）：第一道守疏导战三件套，
-      // 第二道守虫潮覆盖层；任一开着都不弹下一个剧情。
-      if (!hasLoggedIn
-          || isOverlayOpen({ activeEvent, combatSession, combatView })
-          || isOverlayOpen({ tideSession, tideView })) return;
+      if (!hasLoggedIn || isOverlayOpen({ activeEvent, combatSession, combatView, activeEvaluation })) return;
       const pending = getPendingThresholdEvent(gameState);
-      if (pending) setActiveEvent(pending);
-  }, [gameState, activeEvent, hasLoggedIn, combatSession, combatView, tideSession, tideView]);
+      if (pending) {
+          setActiveEvent(pending);
+          return;
+      }
+      if (playtest) return;
+      const due = getDueEvaluation(EVALUATIONS, gameState);
+      if (due) {
+          const unlockedSet = new Set(
+              Object.keys(gameState.characters).filter(id => isCharacterUnlocked(gameState, id as CharacterId)),
+          );
+          setActiveEvaluation(evaluatePlan(due.plan, due.triggerDay, gameState, unlockedSet));
+          return;
+      }
+      const upcoming = getUpcomingEvaluation(EVALUATIONS, gameState);
+      if (upcoming && upcoming.shouldRemind && upcoming.daysUntil > 0) {
+          const key = `${upcoming.occurrenceId}@d${gameState.player.day}`;
+          if (!remindedEvalRef.current.has(key)) {
+              remindedEvalRef.current.add(key);
+              setGameState(prev => appendLog(prev, formatReminderMessage(upcoming.plan, upcoming.daysUntil), 'system'));
+          }
+      }
+  }, [gameState, activeEvent, hasLoggedIn, combatSession, combatView, activeEvaluation, playtest]);
 
   // --- 开战：三种入口共用的唯一出口 ---
   // 抽出来的原因：三个入口（事件选项 / 地点行动 / 进地点随机）之后要干的事完全一样
@@ -503,74 +383,11 @@ const AppContent = () => {
       return true;
   };
 
-  // --- 虫潮开战：三入口共用的唯一出口（与 openCombat 平行，互不调用） ---
-  // 门槛一律交 gateTide，这里不重复判断任何条件；编队名单由 eligibleSentinels 给。
-  const openTide = (state: GameState, tideId: string): boolean => {
-      const gate = gateTide({
-          tide: tideById(tideId),
-          playerSanity: state.player.sanity,
-          unlockedIds: unlockedTideIdsOf(state),
-          today: state.player.day,
-      });
-      if (!gate.ok || !gate.tide) {
-          if (gate.reason) setResultLog(TIDE_BLOCKED_TEXT[gate.reason]);
-          return false;
-      }
-      const tide = gate.tide;
-      const views = characterViewsOf(state);
-      const elig = eligibleSentinels(tide, views);
-      const ids = tide.tutorial && tide.tutorialSetup
-          ? [...tide.tutorialSetup.forcedRoster]
-          : elig.eligibleIds.slice(0, TIDE_GLOBALS.teamSize);
-      setTideSession({
-          key: Date.now(),
-          tide,
-          setup: buildTideSetupFor(state, tide, ids),
-          ctx: tideContextOf(tide),
-          base: state,
-          rosterView: views,
-          elig,
-          rosterConfirmed: false,
-      });
-      return true;
-  };
-
-  /**
-   * 编队确认：按选中的 id 重建快照并进入下令阶段。
-   * 【v2.0 教程纪律】key 保持不变——教程步骤机活在 TideOverlay 的 useState 里
-   * （A′ 纪律：不入存档），换 key 重挂载会把 S1–S4 的进度清零，渐进教程就断了。
-   * BattlePhase 在 battleReady 翻真时才挂载，其 useState 初值取的正是确认后的 setup。
-   */
-  const confirmTideRoster = (ids: string[]) => {
-      const session = tideSession;
-      if (!session) return;
-      setTideSession({
-          ...session,
-          setup: buildTideSetupFor(session.base, session.tide, ids),
-          rosterConfirmed: true,
-      });
-  };
-
-  /** 唯一分流裁决的落地点：TIDE 走虫潮，SOLO 仍走原 openCombat（调用序列一字不改） */
-  const dispatchBattleIntent = (state: GameState, intent: TideBattleIntent | null): boolean => {
-      if (!intent) return false;
-      if (intent.kind === 'TIDE') return openTide(state, intent.id);
-      const enc = encounterById(intent.id);
-      if (!enc) {
-          setResultLog(COMBAT_BLOCKED_TEXT.UNKNOWN_ENCOUNTER);
-          return false;
-      }
-      return openCombat(state, enc);
-  };
-
   // --- 地点移动 ---
   const handleLocationSelect = useCallback((locationId: string) => {
     // 同一道闸（D-04）：移动也是「会开出覆盖层」的入口 —— 移动可能撞见随机战斗、
-    // 也可能撞见 ENTER 事件。它要是绕过闸，engine/actionGate.ts 就只守了一半，
-    // 这种「一条路径守、一条绕开」的不对称，正是本项目在 locationId / cooldownHours
-    // 上栽过的形状。判据与行动入口、阈值事件三处共用同一份。
-    if (!canExecuteAction({ activeEvent, combatSession, combatView })) return;
-    if (!canExecuteAction(tideOverlayRef.current)) return;
+    // 也可能撞见 ENTER 事件。判据与行动入口、阈值事件三处共用同一份。
+    if (!canExecuteAction({ activeEvent, combatSession, combatView, activeEvaluation })) return;
     setGameState(prev => {
         const result = applyTravel(prev, locationId as LocationId);
         // 随机战斗入口（方案 §3.2）：走进地点时掷一次骰。
@@ -583,17 +400,6 @@ const AppContent = () => {
             pollutionOf: cid => result.state.characters[cid]?.pollution ?? 0,
             playerSanity: result.state.player.sanity,
         });
-        // 地点进入随机入口的分流：若这次撞见的 ENTER 事件挂了 startTideId，
-        // 虫潮优先于随机疏导战（routeBattleIntent 的唯一裁决）。P1 无随机虫潮数据，
-        // 现有 ENTER 事件也没挂 startTideId，所以下面原来的调用序列一格不变。
-        const enterEvent = result.eventId ? getEventById(result.eventId) : null;
-        const enterIntent = enterEvent
-            ? (enterEvent.choices.map(c => routeBattleIntent({ choice: c })).find(i => i?.kind === 'TIDE') ?? null)
-            : null;
-        if (enterIntent?.kind === 'TIDE') {
-            setTimeout(() => openTide(result.state, enterIntent.id), 0);
-            return result.state;
-        }
 
         // 同时撞见战斗和 ENTER 事件时让战斗优先：两个覆盖层叠在一起的话，
         // 「谁先关、关了回哪」说不清（见上面阈值事件的拦截注释）。
@@ -604,9 +410,8 @@ const AppContent = () => {
         }
         return result.state;
     });
-    // 疏导战三覆盖层必须在依赖里：写 [] 的话闭包里永远是初值 null，闸永远不开。
-    // 虫潮覆盖层走 tideOverlayRef，不进 deps —— 两条路径读的是同一道 engine 闸。
-  }, [activeEvent, combatSession, combatView]);
+    // 覆盖层必须在依赖里：写 [] 的话闭包里永远是初值 null，闸永远不开。
+  }, [activeEvent, combatSession, combatView, activeEvaluation]);
 
   // --- 通用数值变更入口（神经链接器等模块使用） ---
   const handleStatChange = useCallback((changes: StatChange[], logText?: string) => {
@@ -646,18 +451,10 @@ const AppContent = () => {
       // （不结算、不推进时间、不提示 —— 覆盖层是等用户做决断的，底下不该有东西同时发生）。
       // 判据抽在 engine/actionGate.ts：上面阈值事件那个 useEffect 用的是同一份，
       // 两边不各写一遍，就不会出现「一处改了另一处静默失配」。
-      if (!canExecuteAction({ activeEvent, combatSession, combatView, tideSession, tideView })) return;
+      if (!canExecuteAction({ activeEvent, combatSession, combatView, activeEvaluation })) return;
 
       const result = applyLocationAction(gameState, action);
       setGameState(result.state);
-
-      // 常驻虫潮入口（方案 §3.1）：先过唯一分流。挂了 startTideId 就走虫潮，
-      // 原 startCombatId 那段一行不改；两者同时挂时 routeBattleIntent 判 TIDE 优先。
-      const tideIntent = routeBattleIntent({ action });
-      if (tideIntent?.kind === 'TIDE') {
-          openTide(result.state, tideIntent.id);
-          return;
-      }
 
       // 常驻战斗入口（方案 §3.1）：行动挂了 startCombatId，玩家点了就打，
       // 不存在「点了没中」。战斗开起来就交给覆盖层，行动的后续事件不再往下走
@@ -682,14 +479,6 @@ const AppContent = () => {
       if (!activeEvent) return;
       const result = applyEventChoice(gameState, activeEvent, choiceIndex);
       setGameState(result.state);
-
-      // 一次性虫潮入口（方案 §3.3）：选项挂了 startTideId 就走虫潮。
-      // 读的是原事件的选项（applyEventChoice 只回传 startCombatId，不动它）。
-      const tideIntent = routeBattleIntent({ choice: activeEvent.choices[choiceIndex] });
-      if (tideIntent?.kind === 'TIDE') {
-          if (openTide(result.state, tideIntent.id)) setActiveEvent(null);
-          return;
-      }
 
       // 一次性战斗入口（方案 §3.3）：选项挂了 startCombatId 就试着开战。
       // 门槛与另两种入口共用同一道 gateCombat，这里不重复判断。
@@ -755,46 +544,18 @@ const AppContent = () => {
       if (nid) setActiveEvent(getEventById(nid) ?? null);
   };
 
-  // --- 虫潮结束：一次性落账（A′）—— 与疏导战同款，只在此处写回 ---
-  const handleTideFinish = (payload: TideFinishPayload) => {
-      const session = tideSession;
-      if (!session) return;
-
-      const res = resolveTide(payload.cs, session.tide);
-      let next = applyTideResult(session.base, res);
-      const t = advanceTime(next.player.day, next.currentHour, res.timeCost);
-      next = { ...next, currentHour: t.hour, player: { ...next.player, day: t.day } };
-      next = appendLog(
-          next,
-          `【虫潮战】${session.tide.title} —— ${tideOutcomeText(res)}（${payload.cs.round} 回合）：`
-          + `理智 ${payload.cs.startPlayer.sanity} → ${payload.cs.player.sanity}，`
-          + (res.tutorial ? '教程覆盖值不写回角色档案。' : '侵蚀沿用战斗结束值写回。'),
-          'system',
-      );
-
+  // --- 签收月度考核评定：写回奖惩/标记/评级，并按需要衔接后续剧情 ---
+  const handleConfirmEvaluation = () => {
+      if (!activeEvaluation) return;
+      const { state: next, nextEventId } = applyEvaluationOutcome(gameState, activeEvaluation);
       setGameState(next);
-      setTideSession(null);
-      setTideView({
-          tide: session.tide,
-          outcome: res.outcome,
-          loseReason: res.loseReason,
-          rounds: payload.cs.round,
-          tutorial: res.tutorial,
-          startPollution: payload.cs.startPollution,
-          finalPollution: res.finalPollution,
-          startSanity: payload.cs.startPlayer.sanity,
-          finalSanity: payload.cs.player.sanity,
-          resolution: res,
-      });
+      setActiveEvaluation(null);
+      if (nextEventId) {
+          setActiveEvent(getEventById(nextEventId) ?? null);
+      }
   };
 
-  /** 关闭虫潮结算页：有 nextEventId 才拉后续剧情（教程/主线目前都是 null） */
-  const closeTideResult = () => {
-      const view = tideView;
-      setTideView(null);
-      const nid = view?.resolution.nextEventId;
-      if (nid) setActiveEvent(getEventById(nid) ?? null);
-  };
+  const upcomingEvaluation = getUpcomingEvaluation(EVALUATIONS, gameState);
 
   // --- 解锁状态（content/progress.ts 规则驱动） ---
   const lockedCharacterIds = getLockedCharacterIds(gameState);
@@ -920,6 +681,7 @@ const AppContent = () => {
                 currentHour={gameState.currentHour}
                 weather={gameState.weather}
                 onLogout={handleLogout}
+                upcomingEvaluation={upcomingEvaluation}
               />
           </div>
 
@@ -950,6 +712,7 @@ const AppContent = () => {
                             currentHour={gameState.currentHour}
                             weather={gameState.weather}
                             onLogout={handleLogout}
+                            upcomingEvaluation={upcomingEvaluation}
                         />
                      </div>
                 </div>
@@ -1111,6 +874,14 @@ const AppContent = () => {
           />
        )}
 
+       {activeEvaluation && (
+          <EvaluationModal
+             report={activeEvaluation}
+             characters={gameState.characters}
+             onConfirm={handleConfirmEvaluation}
+          />
+       )}
+
        {combatSession && (
           <CombatOverlay
              key={combatSession.key}
@@ -1124,25 +895,6 @@ const AppContent = () => {
 
        {combatView && (
           <CombatResultModal view={combatView} onClose={closeCombatResult} />
-       )}
-
-       {tideSession && (
-          <TideOverlay
-             key={tideSession.key}
-             tide={tideSession.tide}
-             setup={tideSession.setup}
-             ctx={tideSession.ctx}
-             rosterView={tideSession.rosterView}
-             elig={tideSession.elig}
-             forcedRoster={tideSession.tide.tutorial && !!tideSession.tide.tutorialSetup}
-             battleReady={tideSession.rosterConfirmed}
-             onConfirmRoster={confirmTideRoster}
-             onFinish={handleTideFinish}
-          />
-       )}
-
-       {tideView && (
-          <TideResultModal view={tideView} onClose={closeTideResult} />
        )}
 
        {resultLog && (

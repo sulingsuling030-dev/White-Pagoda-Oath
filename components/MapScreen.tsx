@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { GameLocation, ZoneId, WeatherType, Character, CharacterId, LocationId } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatTimeStr as formatTime } from '../engine/time';
+import { RichText } from './RichText';
 
 interface MapScreenProps {
   locations: GameLocation[];
@@ -321,7 +322,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ locations, onLocationSelec
                     </div>
                   </div>
                   
-                  <p className={`text-[10px] leading-snug mb-2 pr-1 line-clamp-2 ${currentTheme.colors.textMuted}`}>{loc.description}</p>
+                  <p className={`text-[10px] leading-snug mb-2 pr-1 line-clamp-2 ${currentTheme.colors.textMuted}`}><RichText text={loc.description} inline /></p>
                   
                   <div className={`flex flex-wrap items-center justify-between pt-1.5 w-full mt-auto border-t gap-1 ${currentTheme.colors.borderMain}`}>
                        <div className={`flex items-center gap-1 text-[9px] font-mono ${currentTheme.colors.textMuted}`}>

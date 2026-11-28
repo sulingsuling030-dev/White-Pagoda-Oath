@@ -4,6 +4,7 @@ import { GameLocation, LocationAction, CharacterId, Character, PlayerStats, Weat
 import { useTheme } from '../contexts/ThemeContext';
 import { evalActionCondition } from '../engine/conditions';
 import { getCooldownRemaining } from '../engine/actions';
+import { RichText } from './RichText';
 
 interface LocationPanelProps {
   location: GameLocation;
@@ -117,7 +118,7 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({ location, characte
             
             {/* Description as a sub-banner (Moved from header) */}
             <p className={`text-xs mb-4 leading-relaxed opacity-80 ${isRetro ? 'font-mono text-gray-400' : 'font-serif ' + currentTheme.colors.textMuted}`}>
-                {location.description}
+                <RichText text={location.description} inline />
             </p>
 
             {/* Weather / Env Notice */}
@@ -220,7 +221,7 @@ export const LocationPanel: React.FC<LocationPanelProps> = ({ location, characte
                                     </div>
                                 </div>
                                 <span className={`text-[10px] leading-tight block opacity-70 truncate ${isRetro ? 'text-gray-400 group-hover:text-gray-300' : currentTheme.colors.textMuted}`}>
-                                    {disabledReason ?? action.description}
+                                    <RichText text={disabledReason ?? action.description} inline />
                                 </span>
                             </div>
                         </button>

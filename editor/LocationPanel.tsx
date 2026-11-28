@@ -24,9 +24,10 @@
 // ============================================================
 
 import React, { useState } from 'react';
+import { RichTextField } from './RichTextInput';
 import {
     GameLocation, LocationAction, LocationId, CharacterId, ZoneId,
-    StatChange, ActionCondition, GameEvent, CombatData, CombatEncounter, TideData,
+    StatChange, ActionCondition, GameEvent, CombatData, CombatEncounter,
 } from '../types';
 import { PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
 // 表单的更新逻辑在 locationForm.ts（纯模块，能被 node 直接 import 做断言）。
@@ -46,16 +47,12 @@ import {
     COMBAT_GLOBAL_FIELDS, patchCombatGlobal, patchCombatTier, tierProblemsOf,
     REWARD_OUTCOMES, REWARD_FIELDS, patchEncounterReward,
 } from './combatForm';
-// 虫潮入口的写入点同样住在纯模块里（删键口径与 setActionStartCombatId 一致）。
-import { setActionStartTideId } from './tideForm';
 
 interface Props {
     locations: GameLocation[];
     characters: { id: CharacterId; name: string }[];
     /** 战斗数据（第 6 个文件）—— 「此处战斗」区块写它 */
     combats: CombatData;
-    /** 虫潮数据（第 9 个文件）—— 常驻虫潮入口的写入点 */
-    tides: TideData;
     /** 剧情事件：只为展示「一次性入口」谁在引用这场战斗 */
     events: GameEvent[];
     onChange: (locations: GameLocation[]) => void;
@@ -235,7 +232,7 @@ const ConditionEditor: React.FC<{
 // ---------------------------------------------------------------
 
 export const LocationPanel: React.FC<Props> = ({
-    locations, characters = [], combats, tides, events = [], onChange, onCombatsChange,
+    locations, characters = [], combats, events = [], onChange, onCombatsChange,
 }) => {
     const [selectedId, setSelectedId] = useState<string | null>(locations[0]?.id ?? null);
     const selected = locations.find(l => String(l.id) === selectedId) ?? null;
@@ -461,14 +458,14 @@ export const LocationPanel: React.FC<Props> = ({
                             <div className={sectionTitleClass}>文案</div>
                             <div>
                                 <label className={labelClass}>简介（列表 / 卡片上显示）</label>
-                                <textarea rows={2} className={inputClass} value={selected.description}
-                                    onChange={e => patch({ description: e.target.value })} />
+                                <RichTextField multiline compact rows={2} inputClassName={inputClass} value={selected.description}
+                                    onChange={val => patch({ description: val })} />
                             </div>
                             <div>
                                 <label className={labelClass}>进入时的氛围描写</label>
-                                <textarea rows={4} className={inputClass} value={selected.narrative}
-                                    onChange={e => patch({ narrative: e.target.value })} />
-                                <div className={hintClass}>进入地点时打在日志里的一段文字</div>
+                                <RichTextField multiline rows={4} inputClassName={inputClass} value={selected.narrative}
+                                    onChange={val => patch({ narrative: val })} />
+                                <div className={hintClass}>进入地点时打在日志里的一段文字（支持加粗/变色）</div>
                             </div>
                         </div>
 
@@ -601,9 +598,9 @@ export const LocationPanel: React.FC<Props> = ({
                                                             新建的战斗默认是空串（进场一片空白），所以放在显眼位置。 */}
                                                         <div>
                                                             <label className={labelClass}>开场白（进战斗时显示）</label>
-                                                            <textarea rows={4} className={inputClass} value={enc.startNarrative ?? ''}
+                                                            <RichTextField multiline compact rows={4} inputClassName={inputClass} value={enc.startNarrative ?? ''}
                                                                 placeholder="例：训练场的金属撞击声停了。他背对着你站着，肩膀在抖……"
-                                                                onChange={e => patchCombats(c => patchEncounterFields(c, enc.id, { startNarrative: e.target.value }))} />
+                                                                onChange={val => patchCombats(c => patchEncounterFields(c, enc.id, { startNarrative: val }))} />
                                                             <div className={hintClass}>留空的话，玩家进战斗时这里会是一片空白。</div>
                                                         </div>
 
@@ -814,8 +811,8 @@ export const LocationPanel: React.FC<Props> = ({
                                                     </div>
                                                     <div>
                                                         <label className={labelClass}>行动说明</label>
-                                                        <input className={inputClass} value={a.description ?? ''}
-                                                            onChange={e => patchAction(a.id, { description: e.target.value })} />
+                                                        <RichTextField compact inputClassName={inputClass} value={a.description ?? ''}
+                                                            onChange={val => patchAction(a.id, { description: val })} />
                                                     </div>
                                                     <div className="grid grid-cols-2 gap-3">
                                                         <div>
@@ -842,9 +839,9 @@ export const LocationPanel: React.FC<Props> = ({
                                                     </div>
                                                     <div>
                                                         <label className={labelClass}>结果日志</label>
-                                                        <textarea rows={2} className={inputClass} value={a.resultLog ?? ''}
-                                                            onChange={e => patchAction(a.id, { resultLog: e.target.value })} />
-                                                        <div className={hintClass}>执行后打在日志里的话</div>
+                                                        <RichTextField multiline compact rows={2} inputClassName={inputClass} value={a.resultLog ?? ''}
+                                                            onChange={val => patchAction(a.id, { resultLog: val })} />
+                                                        <div className={hintClass}>执行后打在日志里的话（支持加粗/变色）</div>
                                                     </div>
 
                                                     {/* 常驻战斗入口 —— 这就是「挂成地点行动 = 常驻」的写入点。
@@ -863,24 +860,6 @@ export const LocationPanel: React.FC<Props> = ({
                                                         <div className={hintClass}>
                                                             选了之后，玩家点这个行动就直接开打 —— 这就是「常驻战斗」，
                                                             不存在「点了没中」。战斗本身在上面的「此处战斗」里改。
-                                                        </div>
-                                                    </div>
-                                                    {/* 常驻虫潮入口 —— 挂 startTideId，与 startCombatId 并列。
-                                                        留空 = 普通行动（删键，不写空串）。 */}
-                                                    <div>
-                                                        <label className={labelClass}>进入虫潮（可选）</label>
-                                                        <select className={selectClass} value={a.startTideId ?? ''}
-                                                            onChange={e => applyToSelected(loc => setActionStartTideId(loc, a.id, e.target.value))}>
-                                                            <option value="">（不进虫潮 — 普通行动）</option>
-                                                            {(tides?.tides ?? []).map(t => (
-                                                                <option key={t.id} value={t.id}>
-                                                                    {t.title || t.id}（{t.id}）
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                        <div className={hintClass}>
-                                                            点这个行动直接进入虫潮战；强度 / 门槛在「虫潮配置」页签改。
-                                                            id 查不到 tides.json 时校验区报死链。
                                                         </div>
                                                     </div>
                                                     <div>

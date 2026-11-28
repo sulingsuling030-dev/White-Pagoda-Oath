@@ -424,28 +424,5 @@
         }
       ]
     }
-  },
-  {
-    "id": "TIDE_MAIN_MONTH1",
-    "title": "月末大潮 · 初一",
-    "characterId": "NONE",
-    "trigger": {
-      "type": "THRESHOLD"
-    },
-    "conditions": {
-      "minDay": 30
-    },
-    "narrative": "第三十个夜晚，潮声压过了塔里的所有交谈。值勤终端闪着红光——本月大潮已抵达外墙，防线正在等一个指挥官。\n\n今晚没有教学，只有守塔。",
-    "choices": [
-      {
-        "text": "集结哨兵，登塔迎潮",
-        "effectDescription": "进入月末主线虫潮战。",
-        "effects": [],
-        "startTideId": "tide_main_month1",
-        "resultText": "你按下总攻授权。塔顶的警报由蓝转红。"
-      }
-    ],
-    "once": true,
-    "stage": "试探"
   }
 ]

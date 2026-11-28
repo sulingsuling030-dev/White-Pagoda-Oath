@@ -16,7 +16,7 @@ import {
     GameEvent, Character, GameLocation, CharacterId, LocationId,
     EventConditions, StatChange, EventChoice, StoryStage,
     CharacterClass, Affiliation, BindingStatus, CalendarData, CombatData,
-    StatLabelsData, ChatsData, TideData,
+    StatLabelsData, ChatsData, EvaluationsData,
 } from '../types';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
@@ -24,7 +24,7 @@ import { CALENDAR } from '../content/calendar';
 import { COMBATS } from '../content/combats';
 import { LABELS } from '../content/labels';
 import { CHATS } from '../content/chats';
-import { TIDES } from '../content/tides';
+import { EVALUATIONS } from '../content/evaluations';
 import { UnlockRule } from '../content/progress';
 import { playerStatLabel, charStatLabel, statLabelOf } from '../content/labels';
 
@@ -176,13 +176,8 @@ export interface EditorDoc {
     labels: StatLabelsData;
     /** 通讯对话树（第 8 个数据文件）。同批道理同上，必须与 ContentDocLike.chats 一起加 */
     chats: ChatsData;
-    /**
-     * 虫潮战（第 9 个数据文件）。必填，且必须与 content/validateContent.ts 的
-     * ContentDocLike.tides 同批 —— 只加一边的话 tsc 完全不报错，而 tides.json
-     * 永远不进结构校验。fillDoc 仍为老草稿兜底，projectDoc() 已补 tides 快照，
-     * 所以这里收回必填（轮次 D 收口）。
-     */
-    tides: TideData;
+    /** 月度考核（第 9 个数据文件）。同批道理同上，必须与 ContentDocLike.evaluations 一起加 */
+    evaluations: EvaluationsData;
 }
 
 /** 新建一个角色的默认数据（可攻略角色模板） */
@@ -252,7 +247,7 @@ const toJson = (value: unknown): string => {
 };
 
 /**
- * 把编辑器文档转成要写入磁盘的 9 个数据文件（顺序 = 事务写顺序）。
+ * 把编辑器文档转成要写入磁盘的 8 个数据文件（顺序 = 事务写顺序）。
  * 顺序必须与 editor/backupStore.ts 的 DATA_FILES 一致（回滚按逆序进行）。
  */
 export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
@@ -264,7 +259,7 @@ export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
     { key: 'combats', path: 'data/combats.json', name: 'combats.json', json: toJson(doc.combats) },
     { key: 'labels', path: 'data/labels.json', name: 'labels.json', json: toJson(doc.labels) },
     { key: 'chats', path: 'data/chats.json', name: 'chats.json', json: toJson(doc.chats) },
-    { key: 'tides', path: 'data/tides.json', name: 'tides.json', json: toJson(doc.tides) },
+    { key: 'evaluations', path: 'data/evaluations.json', name: 'evaluations.json', json: toJson(doc.evaluations) },
 ];
 
 // ---------------------------------------------------------------
@@ -362,6 +357,17 @@ const fillChats = (raw: unknown): ChatsData => {
     };
 };
 
+/** evaluations 兜底：老草稿缺 evaluations 或形状坏掉时补内置快照 */
+const fillEvaluations = (raw: unknown): EvaluationsData => {
+    const e = (isPlainObj(raw) ? raw : {}) as Partial<EvaluationsData>;
+    return {
+        ...e,
+        version: typeof e.version === 'number' ? e.version : EVALUATIONS.version,
+        enabled: typeof e.enabled === 'boolean' ? e.enabled : EVALUATIONS.enabled,
+        plans: Array.isArray(e.plans) ? e.plans : EVALUATIONS.plans,
+    };
+};
+
 /** 导出给断言脚本（scripts/verify-editor-model.mjs）——旧草稿迁移是回归高发区 */
 export const fillDoc = (doc: unknown): EditorDoc => {
     const d = doc as Record<string, unknown> | null;
@@ -371,9 +377,7 @@ export const fillDoc = (doc: unknown): EditorDoc => {
         combats: (isPlainObj(d?.combats) ? d.combats : COMBATS) as CombatData,
         labels: fillLabels(d?.labels),
         chats: fillChats(d?.chats),
-        // 虫潮战（第 9 个数据文件）：老草稿没有 tides 键，整块补内置快照。
-        // 漏这条 = 老草稿保存报「tides: 整体不是对象」，tsc/npm test 全绿抓不到（D-03）。
-        tides: (isPlainObj(d?.tides) ? d.tides : TIDES) as TideData,
+        evaluations: fillEvaluations(d?.evaluations),
     };
 };
 
@@ -489,33 +493,30 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
         });
     }
 
-    // --- 虫潮入口死链（跨文件引用：结构由 content/validateContent.ts 查，这里只查引用）---
-    // startTideId 的读取点在 engine/tideEntry.ts（routeBattleIntent），写入点在
-    // EventForm（事件选项）与 LocationPanel（地点行动）。少了这一处检查，
-    // 用户在下拉里选不存在的 id（手改 JSON / 删了虫潮）会静默开不了战。
-    const tideIds = new Set((doc.tides?.tides ?? []).map(t => String(t.id)));
-    for (const ev of doc.events) {
-        ev.choices.forEach((c, i) => {
-            const tid = c.startTideId;
-            if (typeof tid !== 'string' || !tid.trim()) return;
-            if (!tideIds.has(tid)) {
-                issues.push({
-                    level: 'error',
-                    text: `【${ev.title}】选项 ${i + 1} 挂载的虫潮「${tid}」不存在于 tides.json —— 点了之后没有虫潮可进`,
-                    eventId: ev.id,
-                });
+    // --- 月度考核跨文件引用检查 ---
+    const evalPlanIds = new Set<string>();
+    for (const plan of doc.evaluations?.plans ?? []) {
+        const at = `【考核：${plan.title || plan.id}】`;
+        if (!plan.id.trim()) issues.push({ level: 'error', text: `${at} 缺少方案 ID` });
+        else if (evalPlanIds.has(plan.id)) issues.push({ level: 'error', text: `考核方案 ID 重复：${plan.id}` });
+        evalPlanIds.add(plan.id);
+
+        for (const cr of plan.criteria ?? []) {
+            if (cr.type === 'CHAR_STAT' && cr.target && !charIds.has(cr.target as CharacterId)) {
+                issues.push({ level: 'warn', text: `${at} 指标「${cr.label || cr.id}」引用的角色「${cr.target}」不存在` });
             }
-        });
-    }
-    for (const loc of doc.locations) {
-        for (const a of (loc.actions ?? [])) {
-            const tid = a.startTideId;
-            if (typeof tid !== 'string' || !tid.trim()) continue;
-            if (!tideIds.has(tid)) {
-                issues.push({
-                    level: 'error',
-                    text: `【${loc.name}】行动「${a.label || a.id}」挂载的虫潮「${tid}」不存在于 tides.json`,
-                });
+            if (cr.type === 'EVENT_COMPLETED' && cr.eventId && !eventIds.has(cr.eventId)) {
+                issues.push({ level: 'warn', text: `${at} 指标「${cr.label || cr.id}」引用的事件「${cr.eventId}」不存在` });
+            }
+        }
+        for (const tier of plan.tiers ?? []) {
+            if (tier.nextEventId && !eventIds.has(tier.nextEventId)) {
+                issues.push({ level: 'error', text: `${at} 档位「${tier.label || tier.id}」指向了不存在的后续事件：${tier.nextEventId}` });
+            }
+            for (const ch of tier.changes ?? []) {
+                if (ch.target !== 'PLAYER' && !charIds.has(ch.target as CharacterId)) {
+                    issues.push({ level: 'warn', text: `${at} 档位「${tier.label || tier.id}」奖惩引用的角色「${ch.target}」不存在` });
+                }
             }
         }
     }
@@ -665,6 +666,7 @@ export interface DocDiffDetail {
     characters: ListDiff;
     locations: ListDiff;
     unlocks: boolean;
+    evaluations: boolean;
     total: number;
 }
 
@@ -687,7 +689,7 @@ const diffList = <T extends { id: string }>(
 
 export const emptyDiffDetail = (): DocDiffDetail => {
     const z = (): ListDiff => ({ added: [], removed: [], changed: [] });
-    return { events: z(), characters: z(), locations: z(), unlocks: false, total: 0 };
+    return { events: z(), characters: z(), locations: z(), unlocks: false, evaluations: false, total: 0 };
 };
 
 export const diffDocsDetail = (base: EditorDoc, next: EditorDoc): DocDiffDetail => {
@@ -695,12 +697,14 @@ export const diffDocsDetail = (base: EditorDoc, next: EditorDoc): DocDiffDetail 
     const characters = diffList(base.characters, next.characters, c => c.name || c.id);
     const locations = diffList(base.locations, next.locations, l => l.name || l.id);
     const unlocks = JSON.stringify(base.unlocks) !== JSON.stringify(next.unlocks);
+    const evaluations = JSON.stringify(base.evaluations) !== JSON.stringify(next.evaluations);
     const total =
         events.added.length + events.removed.length + events.changed.length +
         characters.added.length + characters.removed.length + characters.changed.length +
         locations.added.length + locations.removed.length + locations.changed.length +
-        (unlocks ? 1 : 0);
-    return { events, characters, locations, unlocks, total };
+        (unlocks ? 1 : 0) +
+        (evaluations ? 1 : 0);
+    return { events, characters, locations, unlocks, evaluations, total };
 };
 
 export const diffDocs = (base: EditorDoc, next: EditorDoc): DocDiff => {

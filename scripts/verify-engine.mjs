@@ -442,8 +442,8 @@ try {
             st.furniture.map(f => f.id).join(','));
         ok('npcInDorm/npcPosition/npcTargetFurnitureId = null',
             st.npcInDorm === null && st.npcPosition === null && st.npcTargetFurnitureId === null);
-        ok('flags = {} / completedEventIds = []',
-            Object.keys(st.flags).length === 0 && st.completedEventIds.length === 0);
+        ok('flags = {} / completedEventIds = [] / completedEvaluationIds = []',
+            Object.keys(st.flags).length === 0 && st.completedEventIds.length === 0 && st.completedEvaluationIds.length === 0);
         ok('差异字段由调用方覆盖：player 引用原对象', st.player === P);
         ok('覆盖优先：传 flags 就用传入的',
             E.buildInitialState({ player: P, characters: C, flags: { a: true } }).flags.a === true);
@@ -486,27 +486,27 @@ try {
             E.PLAYER_LABEL_KEYS.map(x => x.key).join(',') === 'stamina,sanity,empathy,shielding,merit,cleanliness,day'
             && E.CHAR_LABEL_KEYS.map(x => x.key).join(',') === 'craving,paranoia,pollution,brutality,shielding');
 
-        // --- 落盘管线：9 个文件、顺序一致、labels/chats/tides 往返 ---
+        // --- 落盘管线：9 个文件、顺序一致、labels/chats/evaluations 往返 ---
         const doc = {
             events: [], unlocks: {}, characters: [], locations: [],
             calendar: { seasons: [], festivals: [], schedules: {} },
             combats: { version: 1, globals: {}, tiers: [], encounters: [] },
             labels: { version: 1, player: { stamina: '体力' }, characters: {} },
             chats: { version: 1, chats: { ALEX: { initial: { prompt: '有事？', options: [{ text: '聊聊', reply: '……', nextState: 'initial' }] } } } },
-            tides: { version: 1, globals: {}, bondTiers: [], defyBehaviors: {}, sootheRules: {}, pollutionRising: {}, tides: [], sentinelMeta: {}, labels: {} },
+            evaluations: { version: 1, enabled: true, plans: [] },
         };
         const files = E.docToDataFiles(doc);
         ok('docToDataFiles 产出 9 个文件', files.length === 9, '实际 ' + files.length);
         ok('文件顺序锚定（事务写顺序）',
-            files.map(f => f.key).join(',') === 'events,unlocks,characters,locations,calendar,combats,labels,chats,tides',
+            files.map(f => f.key).join(',') === 'events,unlocks,characters,locations,calendar,combats,labels,chats,evaluations',
             files.map(f => f.key).join(','));
         ok('labels.json 内容往返一致',
             JSON.stringify(JSON.parse(files[6].json)) === JSON.stringify(doc.labels));
         ok('chats.json 内容往返一致',
             JSON.stringify(JSON.parse(files[7].json)) === JSON.stringify(doc.chats));
-        ok('tides.json 内容往返一致',
-            JSON.stringify(JSON.parse(files[8].json)) === JSON.stringify(doc.tides));
-        ok('DATA_FILES 与 docToDataFiles 顺序一致且含 tides',
+        ok('evaluations.json 内容往返一致',
+            JSON.stringify(JSON.parse(files[8].json)) === JSON.stringify(doc.evaluations));
+        ok('DATA_FILES 与 docToDataFiles 顺序一致',
             E.DATA_FILES.length === 9 && E.DATA_FILES.map(f => f.key).join(',') === files.map(f => f.key).join(','),
             E.DATA_FILES.map(f => f.key).join(','));
 
@@ -525,20 +525,24 @@ try {
 }
 
 // ---------------------------------------------------------------
-// 覆盖层互斥闸（actionGate）—— 虫潮接入后的五个覆盖层同一判据
+// 覆盖层互斥闸（actionGate）—— 三个覆盖层同一判据
 // ---------------------------------------------------------------
 {
-    ok('闸门：五个覆盖层全关 → 可执行行动', E.canExecuteAction({}) === true);
-    ok('闸门：仅 tideSession 开 → 挡住行动',
-        E.isOverlayOpen({ tideSession: { key: 1 } }) === true
-        && E.canExecuteAction({ tideSession: { key: 1 } }) === false);
-    ok('闸门：仅 tideView 开 → 挡住行动',
-        E.isOverlayOpen({ tideView: { outcome: 'WIN' } }) === true
-        && E.canExecuteAction({ tideView: { outcome: 'WIN' } }) === false);
-    ok('闸门：疏导战与虫潮叠开仍是「开着」（不重复计、不误放行）',
-        E.isOverlayOpen({ combatSession: { key: 1 }, tideSession: { key: 2 } }) === true);
+    ok('闸门：三个覆盖层全关 → 可执行行动', E.canExecuteAction({}) === true);
+    ok('闸门：仅 activeEvent 开 → 挡住行动',
+        E.isOverlayOpen({ activeEvent: { id: 'EV_1' } }) === true
+        && E.canExecuteAction({ activeEvent: { id: 'EV_1' } }) === false);
+    ok('闸门：仅 combatSession 开 → 挡住行动',
+        E.isOverlayOpen({ combatSession: { key: 1 } }) === true
+        && E.canExecuteAction({ combatSession: { key: 1 } }) === false);
+    ok('闸门：仅 combatView 开 → 挡住行动',
+        E.isOverlayOpen({ combatView: { outcome: 'WIN' } }) === true
+        && E.canExecuteAction({ combatView: { outcome: 'WIN' } }) === false);
+    ok('闸门：仅 activeEvaluation 开 → 挡住行动',
+        E.isOverlayOpen({ activeEvaluation: { occurrenceId: 'm#30' } }) === true
+        && E.canExecuteAction({ activeEvaluation: { occurrenceId: 'm#30' } }) === false);
     ok('闸门：显式 null 不算覆盖层（缺省与 null 同义）',
-        E.canExecuteAction({ activeEvent: null, combatSession: null, combatView: null, tideSession: null, tideView: null }) === true);
+        E.canExecuteAction({ activeEvent: null, combatSession: null, combatView: null, activeEvaluation: null }) === true);
 }
 
 console.log(`\n===== verify-engine 结果：${pass} 通过 / ${fail} 失败 =====`);

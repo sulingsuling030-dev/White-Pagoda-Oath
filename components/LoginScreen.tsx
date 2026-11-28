@@ -67,7 +67,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onOpenLoad })
   };
 
   return (
-    <div className="fixed inset-0 bg-[#020617] text-cyan-50 font-mono flex flex-col items-center justify-center p-4 z-[999] overflow-hidden select-none">
+    <div className="fixed inset-0 bg-[#020617] text-cyan-50 font-mono flex flex-col items-center justify-center p-4 z-[50] overflow-hidden select-none">
       {/* Background Effects - Dark Tech */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900 via-[#020617] to-black pointer-events-none"></div>
       <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(6,182,212,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(6,182,212,0.1) 1px, transparent 1px)', backgroundSize: '30px 30px' }}></div>
@@ -148,7 +148,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onOpenLoad })
         )}
         
         {/* Footer */}
-        <div className="absolute bottom-4 left-0 right-0 text-center">
+        <div className="absolute bottom-4 left-0 right-0 text-center pointer-events-none">
             <p className="text-[9px] text-slate-700 uppercase">未经授权的访问将被视为一级重罪 // White Tower Security Protocol</p>
         </div>
       </div>

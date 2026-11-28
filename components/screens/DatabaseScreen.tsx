@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Character, CharacterClass, CharacterId } from '../../types';
 import { useTheme } from '../../contexts/ThemeContext';
+import { RichText } from '../RichText';
 
 interface StatBarProps {
     label: string;
@@ -159,7 +160,7 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                                 <span className={`px-2 py-1 rounded-sm ${tagClass}`}>等级 {char.rank}</span>
                                 <span className={`px-2 py-1 rounded-sm ${tagClass}`}>{char.affiliation}</span>
                             </div>
-                            <p className={`mt-3 text-sm italic ${textSub}`}>"{char.description}"</p>
+                            <p className={`mt-3 text-sm italic ${textSub}`}>&quot;<RichText text={char.description} inline />&quot;</p>
                         </div>
                         <div className={`${cardBg} p-4 rounded-lg min-w-[140px] text-center`}>
                             <p className={`text-[10px] font-mono uppercase mb-1 font-bold tracking-wider ${isRetro ? 'text-[#F59E0B]' : 'text-amber-600'}`}>好感 (Affection)</p>
@@ -210,7 +211,7 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                             <div>
                                 <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Quantum Beast / 精神体</h4>
                                 <h3 className={`text-2xl ${isRetro ? 'text-white font-mono' : 'text-slate-800 font-serif'}`}>{char.quantumBeast.name}</h3>
-                                <p className={`text-sm ${textSub} mt-1`}>{char.quantumBeast.description} <span className="opacity-30 mx-2">|</span> Status: <span className="text-green-500 font-bold">{char.quantumBeast.status}</span></p>
+                                <p className={`text-sm ${textSub} mt-1`}><RichText text={char.quantumBeast.description} inline /> <span className="opacity-30 mx-2">|</span> Status: <span className="text-green-500 font-bold">{char.quantumBeast.status}</span></p>
                             </div>
                          </div>
                     </div>
@@ -232,7 +233,7 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
                                                 {PROFILE_ENTRY_LABELS[key] ?? key}
                                             </div>
                                             <div className={`text-sm mt-1 whitespace-pre-wrap ${isRetro ? 'text-gray-200 font-mono' : 'font-serif text-slate-800'}`}>
-                                                {value}
+                                                <RichText text={value} inline />
                                             </div>
                                         </div>
                                     ))}

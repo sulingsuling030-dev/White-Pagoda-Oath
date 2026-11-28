@@ -30,18 +30,15 @@ export interface OverlayState {
     combatSession?: unknown;
     /** 战斗结算页（null / undefined = 没开） */
     combatView?: unknown;
-    /** 虫潮战覆盖层（null / undefined = 没开）—— 与疏导战互斥，同一时刻只准一个 */
-    tideSession?: unknown;
-    /** 虫潮结算页（null / undefined = 没开） */
-    tideView?: unknown;
+    /** 月度考核弹窗（null / undefined = 没开） */
+    activeEvaluation?: unknown;
 }
 
 const isOn = (v: unknown): boolean => v !== null && v !== undefined;
 
 /** 有没有覆盖层正开着（等用户做决断的那种） */
 export const isOverlayOpen = (ui: OverlayState): boolean =>
-    isOn(ui.activeEvent) || isOn(ui.combatSession) || isOn(ui.combatView)
-    || isOn(ui.tideSession) || isOn(ui.tideView);
+    isOn(ui.activeEvent) || isOn(ui.combatSession) || isOn(ui.combatView) || isOn(ui.activeEvaluation);
 
 /** 此刻能不能执行地点行动 */
 export const canExecuteAction = (ui: OverlayState): boolean => !isOverlayOpen(ui);

@@ -895,10 +895,10 @@ console.log('\n=== 20. 覆盖层互斥闸（弹窗开着时不许执行行动）
         /const handleLocationSelect = useCallback\([\s\S]{0,600}?canExecuteAction\(\{[\s\S]{0,80}?\}\)[\s\S]{0,200}?applyTravel\(/.test(app));
     // 闭包陷阱：deps 写 [] 的话三个覆盖层状态永远是初值 null，闸永远不开 ——
     // 代码看着有闸、运行时没有，是最难查的那种假绿灯。
-    ok('【静态】handleLocationSelect 的 useCallback 依赖里带上了三个覆盖层状态',
-        /\}, \[activeEvent, combatSession, combatView\]\);/.test(app));
+    ok('【静态】handleLocationSelect 的 useCallback 依赖里带上了覆盖层状态',
+        /\}, \[activeEvent, combatSession, combatView, activeEvaluation\]\);/.test(app));
     ok('【静态】阈值事件那个 useEffect 用的是同一个 isOverlayOpen（两处不各写一遍）',
-        /isOverlayOpen\(\{\s*activeEvent,\s*combatSession,\s*combatView\s*\}\)/.test(app)
+        /isOverlayOpen\(\{\s*activeEvent,\s*combatSession,\s*combatView,\s*activeEvaluation\s*\}\)/.test(app)
         && !/hasLoggedIn \|\| activeEvent \|\| combatSession \|\| combatView/.test(app));
     ok('【静态】App 从 engine/actionGate 导入这两个函数（不是本地重写一份）',
         /import \{[^}]*canExecuteAction[^}]*\} from '\.\/engine\/actionGate'/.test(app));
