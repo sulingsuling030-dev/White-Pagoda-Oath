@@ -6,6 +6,8 @@ import {
     SaveSlotMeta, SAVE_STORAGE_KEY, SAVE_SLOT_COUNT, SAVE_APP_NAME, SAVE_VERSION,
     parseSaveBank, serializeSaveBank, buildSaveFile, validateImportedSave,
 } from '../engine/saveSchema';
+import { isCleanUiTheme, getCurrentPlaceLabel } from '../engine/uiTheme';
+import { LOCATIONS } from '../content/locations';
 
 interface SaveLoadModalProps {
   mode: 'SAVE' | 'LOAD';
@@ -37,6 +39,8 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
+  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
 
   useEffect(() => {
       // 旧格式（裸数组）在这里被自动迁移成信封，存档一条不丢
@@ -88,7 +92,15 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
 
   const deleteSlot = (e: React.MouseEvent, index: number) => {
       e.stopPropagation();
-      if(!window.confirm(isRetro ? "确认删除？此操作不可逆。" : "确定要删除该存档吗？此操作不可逆。")) return;
+      if (isCleanUi) {
+          if (confirmDeleteIdx !== index) {
+              setConfirmDeleteIdx(index);
+              return;
+          }
+          setConfirmDeleteIdx(null);
+      } else {
+          if(!window.confirm(isRetro ? "确认删除？此操作不可逆。" : "确定要删除该存档吗？此操作不可逆。")) return;
+      }
 
       const newSlots = [...slots];
       newSlots[index] = null;
@@ -135,6 +147,126 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
       reader.onerror = () => showFeedback('文件读取失败：换个文件再试一次', 4000);
       reader.readAsText(file);
   };
+
+  if (isCleanUi) {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+        <div className="w-full max-w-lg rounded-md border border-[#3a5482] bg-[#1b2944] text-[#f1f5f9] shadow-2xl overflow-hidden relative">
+          <div className="px-5 py-4 flex justify-between items-center bg-[#162238] border-b border-[#324a73]">
+            <h2 className="text-base font-semibold tracking-wide text-[#f8fafc]">
+              {mode === 'SAVE' ? '保存进度' : '读取进度'}
+            </h2>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded text-[#8fa6c9] hover:text-[#f8fafc] hover:bg-[#223354] transition-colors"
+              aria-label="关闭存档窗口"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          {feedback && (
+            <div className="mx-5 mt-4 px-3.5 py-2 rounded-md border border-sky-400/45 bg-sky-500/15 text-sky-200 text-xs font-medium whitespace-pre-line">
+              {feedback}
+            </div>
+          )}
+
+          <div className="p-5 space-y-2.5">
+            {slots.map((slot, index) => {
+              const placeLabel = slot
+                ? getCurrentPlaceLabel(slot.data.currentScreen, slot.data.currentLocationId, LOCATIONS)
+                : '';
+              return (
+                <div
+                  key={index}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => (mode === 'SAVE' ? saveToSlot(index) : loadFromSlot(index))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (mode === 'SAVE') saveToSlot(index);
+                      else loadFromSlot(index);
+                    }
+                  }}
+                  className={`w-full p-4 rounded-md border transition-colors text-left cursor-pointer ${
+                    slot
+                      ? 'bg-[#223354] border-[#354f7d] hover:border-sky-400'
+                      : 'bg-[#162238] border-dashed border-[#324a73] hover:border-[#4c6fa8]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[11px] font-medium text-sky-300 block mb-1 tabular-nums">
+                        槽位 0{index + 1}
+                      </span>
+                      {slot ? (
+                        <div>
+                          <div className="font-semibold text-sm text-[#f8fafc] truncate">{slot.data.player.name}</div>
+                          <div className="text-xs text-[#cbd5e1] mt-1 tabular-nums">
+                            第 {slot.data.player.day} 天 · {placeLabel} · {new Date(slot.timestamp).toLocaleString()}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-sm text-[#8fa6c9]">
+                          {mode === 'SAVE' ? '空槽位 — 点击写入当前进度' : '空槽位'}
+                        </span>
+                      )}
+                    </div>
+
+                    {slot && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => exportSlot(e, index)}
+                          title="导出为 .json 存档文件"
+                          className="px-2 py-1 rounded text-xs text-[#cbd5e1] hover:text-sky-200 hover:bg-[#1b2944] border border-[#3a5482] transition-colors"
+                        >
+                          导出
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => deleteSlot(e, index)}
+                          className={`px-2 py-1 rounded text-xs border transition-colors ${
+                            confirmDeleteIdx === index
+                              ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                              : 'text-[#cbd5e1] border-[#3a5482] hover:text-rose-300 hover:bg-[#1b2944]'
+                          }`}
+                        >
+                          {confirmDeleteIdx === index ? '确认删除' : '删除'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="px-5 py-4 border-t border-[#324a73] bg-[#162238] text-center">
+            {mode === 'LOAD' && (
+              <label className="inline-block mb-2.5 px-4 py-2 text-xs font-semibold cursor-pointer transition-colors rounded-md border border-sky-400/45 text-sky-200 bg-sky-500/15 hover:bg-sky-500/25">
+                导入本地存档文件 (.json)
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) importFromFile(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+            <p className="text-[11px] text-[#8fa6c9]">
+              存档保存在当前浏览器本地，建议定期点击“导出”留存备份（共 {SAVE_SLOT_COUNT} 个槽位）。
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Styles
   const bgClass = isRetro ? "bg-[#0f172a] border border-[#334155] text-gray-200" : "bg-white border border-slate-200";

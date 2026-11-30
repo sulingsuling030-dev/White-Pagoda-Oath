@@ -193,16 +193,19 @@ console.log('\n=== 7. 空草稿 / 导出文件清单 ===');
 // ---------------------------------------------------------------
 {
     const empty = M.fillDoc({});
-    ok('fillDoc({}) 五个后加键全部兜底（calendar / combats / labels / chats / evaluations）',
-        !!empty.calendar && !!empty.combats && !!empty.labels && !!empty.chats && !!empty.evaluations);
+    ok('fillDoc({}) 六个后加键全部兜底（calendar / combats / labels / chats / evaluations / missions）',
+        !!empty.calendar && !!empty.combats && !!empty.labels && !!empty.chats && !!empty.evaluations && !!empty.missions);
     const fixedLegacy = M.fillDoc(LEGACY_DOC);
     const evalIssues = M.validateContentDoc(fixedLegacy).filter(i => i.at === 'evaluations' || i.at.startsWith('evaluations.'));
     ok('fillDoc(LEGACY_DOC) 迁移后 evaluations 无 error/warn', evalIssues.length === 0, JSON.stringify(evalIssues));
+    const missionIssues = M.validateContentDoc(fixedLegacy).filter(i => i.at === 'missions' || i.at.startsWith('missions.'));
+    ok('fillDoc(LEGACY_DOC) 迁移后 missions 无 error/warn', missionIssues.length === 0, JSON.stringify(missionIssues));
     const files = M.docToDataFiles(fixedLegacy);
-    ok('导出文件数 = 9（第 9 个是 evaluations.json）', files.length === 9, String(files.length));
+    ok('导出文件数 = 10（第 10 个是 missions.json）', files.length === 10, String(files.length));
     ok('导出清单里有 data/labels.json', files.some(f => f.path === 'data/labels.json'));
     ok('导出清单里有 data/chats.json', files.some(f => f.path === 'data/chats.json'));
     ok('导出清单里有 data/evaluations.json', files.some(f => f.path === 'data/evaluations.json'));
+    ok('导出清单里有 data/missions.json', files.some(f => f.path === 'data/missions.json'));
     const labelsFile = files.find(f => f.key === 'labels');
     ok('labels.json 文本可 JSON.parse，且 stamina 显示名 = 体力',
         !!labelsFile && JSON.parse(labelsFile.json).player.stamina === '体力');
@@ -212,6 +215,9 @@ console.log('\n=== 7. 空草稿 / 导出文件清单 ===');
     const evalFile = files.find(f => f.key === 'evaluations');
     ok('evaluations.json 文本可 JSON.parse 且包含 plans 数组',
         !!evalFile && Array.isArray(JSON.parse(evalFile.json).plans));
+    const missionFile = files.find(f => f.key === 'missions');
+    ok('missions.json 文本可 JSON.parse 且包含 missions 数组',
+        !!missionFile && Array.isArray(JSON.parse(missionFile.json).missions));
 }
 
 // ---------------------------------------------------------------

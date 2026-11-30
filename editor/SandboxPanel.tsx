@@ -55,7 +55,7 @@ export const SandboxPanel: React.FC<Props> = ({ doc, sandbox, onSandboxChange })
     const evalPreviews = useMemo(
         () => previewEvaluations(doc.evaluations, doc.unlocks, sandbox, doc.characters, doc.locations),
         [doc.evaluations, doc.unlocks, doc.characters, doc.locations, sandbox]);
-    const knownFlags = useMemo(() => collectKnownFlags(doc.events, doc.unlocks, doc.evaluations), [doc]);
+    const knownFlags = useMemo(() => collectKnownFlags(doc.events, doc.unlocks, doc.evaluations, doc.missions), [doc]);
 
     const readyThresholds = previews.filter(p => p.status === 'READY' && p.event.trigger.type === 'THRESHOLD');
 

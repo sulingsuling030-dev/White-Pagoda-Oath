@@ -8,7 +8,7 @@
 import React from 'react';
 import {
     GameEvent, EventChoice, StatChange, Character, GameLocation,
-    CharacterId, LocationId, StoryStage, CombatData,
+    CharacterId, LocationId, StoryStage, CombatData, MissionsData, MissionDefinition,
 } from '../types';
 import {
     characterListOf, locationListOf, actionListOf, PLAYER_STATS, CHAR_STATS,
@@ -24,9 +24,17 @@ interface Props {
     locations: GameLocation[];
     /** 战斗数据（第 6 个文件）—— 一次性入口的写入点，列出所有 encounter 供挂载 */
     combats: CombatData;
+    /** 任务配置（第 10 个文件）—— 剧情选项派发与剧情关联任务一览 */
+    missions: MissionsData;
     onChange: (ev: GameEvent) => void;
     /** 选项旁「＋新建后续」：一键建后续剧情并回填该选项的 nextEventId */
     onCreateFollowup: (choiceIndex: number) => void;
+    /** 选项旁「＋新建任务」：一键建 STORY_ONLY 任务并绑定 acceptMissionId */
+    onCreateMissionForChoice: (choiceIndex: number) => void;
+    /** 基于当前剧情新建一条完成本剧情后自动触发的任务 */
+    onCreateAutoMissionForEvent: () => void;
+    /** 在当前页面内联弹窗编辑指定任务 */
+    onEditMission: (missionId: string) => void;
     onDelete: () => void;
     onDuplicate: () => void;
     onPlaytest: () => void;
@@ -49,8 +57,9 @@ const TRIGGER_TYPES = [
 ] as const;
 
 export const EventForm: React.FC<Props> = ({
-    event, allEvents, characters, locations, combats, onChange, onCreateFollowup, onDelete, onDuplicate,
-    onPlaytest, repeatPlaytest, onToggleRepeat,
+    event, allEvents, characters, locations, combats, missions, onChange, onCreateFollowup,
+    onCreateMissionForChoice, onCreateAutoMissionForEvent, onEditMission,
+    onDelete, onDuplicate, onPlaytest, repeatPlaytest, onToggleRepeat,
 }) => {
     const patch = (p: Partial<GameEvent>) => onChange({ ...event, ...p });
 
@@ -59,7 +68,14 @@ export const EventForm: React.FC<Props> = ({
     const actList = actionListOf(locations);
 
     const otherEvents = allEvents.filter(e => e.id !== event.id);
-    const otherEventIds = otherEvents.map(e => e.id);
+    const missionList = missions?.missions ?? [];
+    const linkedMissions = missionList.filter(m =>
+        event.choices.some(c => c.acceptMissionId === m.id) ||
+        (m.triggerConditions?.eventsCompleted ?? []).includes(event.id) ||
+        m.objectives.some(o => (o.conditions?.eventsCompleted ?? []).includes(event.id)) ||
+        m.rewards?.nextEventId === event.id ||
+        m.onExpire?.nextEventId === event.id,
+    );
 
     /**
      * 改一个选项。
@@ -244,10 +260,76 @@ export const EventForm: React.FC<Props> = ({
                         otherEvents={otherEvents}
                         characters={charList}
                         combats={combats}
+                        missions={missionList}
                         onChange={p => patchChoice(i, p)}
                         onCreateFollowup={() => onCreateFollowup(i)}
+                        onCreateMission={() => onCreateMissionForChoice(i)}
+                        onEditMission={onEditMission}
                         onRemove={() => patch({ choices: event.choices.filter((_, idx) => idx !== i) })} />
                 ))}
+            </div>
+
+            {/* 本剧情关联任务 */}
+            <div className={cardClass}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                        <label className={labelClass + ' mb-0'}>本剧情关联任务（{linkedMissions.length}）</label>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                            既可在上方选项里选择「派发任务」，也可在这里添加「完成本剧情后自动触发」的条件任务。
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onCreateAutoMissionForEvent}
+                        className={addBtnClass}
+                    >
+                        ＋ 新增完成本剧情后自动触发的任务
+                    </button>
+                </div>
+
+                {linkedMissions.length === 0 ? (
+                    <div className="text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded p-3">
+                        暂无任务关联此剧情。点击上方选项的「＋新建任务」或右上角按钮即可直接配置。
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        {linkedMissions.map(m => {
+                            const deadlineText = !m.deadline || m.deadline.mode === 'NONE'
+                                ? '不限时'
+                                : m.deadline.mode === 'DAYS_AFTER_ACCEPT'
+                                    ? `接取后 ${m.deadline.days} 天`
+                                    : `第 ${m.deadline.day} 天止`;
+                            const relationHint = event.choices.some(c => c.acceptMissionId === m.id)
+                                ? '选项派发'
+                                : (m.triggerConditions?.eventsCompleted ?? []).includes(event.id)
+                                    ? '前置剧情自动触发'
+                                    : '目标/奖惩衔接';
+                            return (
+                                <div key={m.id} className="flex items-center justify-between gap-3 p-2.5 rounded border border-slate-200 bg-slate-50">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-bold text-sm text-slate-800 truncate">{m.title || m.id}</span>
+                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-200 shrink-0">
+                                                {relationHint}
+                                            </span>
+                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200 shrink-0">
+                                                {deadlineText}
+                                            </span>
+                                        </div>
+                                        <div className="text-[11px] text-slate-400 font-mono mt-0.5 truncate">{m.id}</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => onEditMission(m.id)}
+                                        className="text-xs px-3 py-1.5 rounded border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50 font-medium shrink-0"
+                                    >
+                                        编辑任务
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -264,13 +346,17 @@ interface ChoiceEditorProps {
     characters: { id: CharacterId; name: string }[];
     /** 战斗数据：一次性入口（选项挂了战斗 = 一次性）的选择来源 */
     combats: CombatData;
+    missions: MissionDefinition[];
     onChange: (p: Partial<EventChoice>) => void;
     onCreateFollowup: () => void;
+    onCreateMission: () => void;
+    onEditMission: (missionId: string) => void;
     onRemove: () => void;
 }
 
 const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
-    index, choice, otherEvents, characters, combats, onChange, onCreateFollowup, onRemove,
+    index, choice, otherEvents, characters, combats, missions, onChange,
+    onCreateFollowup, onCreateMission, onEditMission, onRemove,
 }) => {
     const effects = choice.effects ?? [];
     const flagEntries: [string, boolean][] = Object.entries(choice.setFlags ?? {});
@@ -413,6 +499,28 @@ const ChoiceEditor: React.FC<ChoiceEditorProps> = ({
                     战斗本身在地点页的「此处战斗」里改。
                 </div>
             )}
+            {/* 派发任务 */}
+            <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500 shrink-0">派发任务：</span>
+                <select className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"
+                    value={choice.acceptMissionId ?? ''}
+                    onChange={e => onChange({ acceptMissionId: e.target.value || undefined })}>
+                    <option value="">（不派发任务）</option>
+                    {missions.map(m => (
+                        <option key={m.id} value={m.id}>{m.title} · {m.id}</option>
+                    ))}
+                </select>
+                {choice.acceptMissionId && (
+                    <button type="button" onClick={() => onEditMission(choice.acceptMissionId!)}
+                        className="text-xs px-2.5 py-1.5 rounded border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 shrink-0">
+                        编辑
+                    </button>
+                )}
+                <button type="button" className={addBtnClass + ' shrink-0'} onClick={onCreateMission}
+                    title="新建一条任务并自动绑定到此选项，可在弹出的面板内设置限时/目标/奖励">
+                    ＋新建任务
+                </button>
+            </div>
         </div>
     );
 };

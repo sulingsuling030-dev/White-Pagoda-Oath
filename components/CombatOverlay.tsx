@@ -21,6 +21,7 @@ import type { CombatSetup, CombatContext } from '../engine/combat';
 import { useTheme } from '../contexts/ThemeContext';
 import { RichText } from './RichText';
 import { charStatLabel, playerStatLabel } from '../content/labels';
+import { isCleanUiTheme } from '../engine/uiTheme';
 import {
     createCombat, stepCombat, tierOf, sootheAmount, pacifyAmount, damageOf, guardRecoverOf,
 } from '../engine/combat';
@@ -73,6 +74,7 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
 }) => {
     const { currentTheme } = useTheme();
     const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const isCleanUi = isCleanUiTheme(currentTheme.id);
 
     const [cs, setCs] = useState<CombatState>(() => createCombat(setup));
     const [feed, setFeed] = useState<string[]>([]);
@@ -101,41 +103,50 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
         }
     };
 
-    const barClass = isRetro ? 'bg-[#1e293b] border border-[#334155]' : 'bg-slate-100 border border-slate-200';
-    const btnBase = isRetro
-        ? 'bg-[#1e293b] border border-[#334155] hover:border-[#F59E0B] hover:text-[#F59E0B] text-gray-300 font-mono rounded-none'
-        : 'bg-white border border-slate-200 hover:border-slate-800 hover:bg-slate-800 hover:text-white text-slate-800 rounded-sm';
+    const barClass = isCleanUi
+        ? 'bg-[#162238] border border-[#324a73] rounded-md'
+        : isRetro ? 'bg-[#1e293b] border border-[#334155]' : 'bg-slate-100 border border-slate-200';
+    const btnBase = isCleanUi
+        ? 'bg-[#223354] border border-[#3a5482] hover:border-sky-400 hover:bg-[#2a3f66] text-[#f8fafc] rounded-md'
+        : isRetro
+          ? 'bg-[#1e293b] border border-[#334155] hover:border-[#F59E0B] hover:text-[#F59E0B] text-gray-300 font-mono rounded-none'
+          : 'bg-white border border-slate-200 hover:border-slate-800 hover:bg-slate-800 hover:text-white text-slate-800 rounded-sm';
 
     return (
-        <div className={`fixed inset-0 z-[140] flex items-center justify-center p-4 animate-in fade-in duration-200 ${isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-900/80 backdrop-blur-sm'}`}>
-            <div className={`${isRetro ? 'bg-[#0f172a] border-2 border-[#334155] text-gray-100' : 'bg-[#f8fafc] border-2 border-slate-200 text-slate-900'} shadow-2xl max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden relative`}
+        <div className={`fixed inset-0 z-[140] flex items-center justify-center p-4 animate-in fade-in duration-200 ${isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-950/75 backdrop-blur-sm'}`}>
+            <div className={`${isCleanUi ? 'bg-[#1b2944] border border-[#3a5482] rounded-md text-[#f1f5f9]' : isRetro ? 'bg-[#0f172a] border-2 border-[#334155] text-gray-100' : 'bg-[#f8fafc] border-2 border-slate-200 text-slate-900'} shadow-2xl max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden relative`}
                 style={isRetro ? { clipPath: 'polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px)' } : {}}>
 
                 {/* Header */}
-                <div className={`shrink-0 p-6 ${isRetro ? 'bg-[#1e293b] border-b border-[#334155]' : 'bg-white border-b border-slate-100'}`}>
-                    <div className="flex items-center gap-2 mb-1.5">
-                        <span className={`px-2 py-0.5 text-xs font-mono tracking-widest uppercase rounded-sm ${isRetro ? 'bg-[#F59E0B] text-black font-bold' : 'bg-slate-800 text-white'}`}>
-                            {isRetro ? 'MENTAL_DOMAIN' : '精神域疏导战'}
-                        </span>
-                        <span className={`w-16 h-[1px] ${isRetro ? 'bg-[#334155]' : 'bg-slate-300'}`}></span>
-                        <span className={`text-xs font-mono ${isRetro ? 'text-[#22d3ee]' : 'text-slate-400'}`}>{encounter.id}</span>
-                    </div>
+                <div className={`shrink-0 p-6 ${isCleanUi ? 'bg-[#162238] border-b border-[#324a73]' : isRetro ? 'bg-[#1e293b] border-b border-[#334155]' : 'bg-white border-b border-slate-100'}`}>
+                    {!isCleanUi && (
+                      <div className="flex items-center gap-2 mb-1.5">
+                          <span className={`px-2 py-0.5 text-xs font-mono tracking-widest uppercase rounded-sm ${isRetro ? 'bg-[#F59E0B] text-black font-bold' : 'bg-slate-800 text-white'}`}>
+                              {isRetro ? 'MENTAL_DOMAIN' : '精神域疏导战'}
+                          </span>
+                          <span className={`w-16 h-[1px] ${isRetro ? 'bg-[#334155]' : 'bg-slate-300'}`}></span>
+                          <span className={`text-xs font-mono ${isRetro ? 'text-[#22d3ee]' : 'text-slate-400'}`}>{encounter.id}</span>
+                      </div>
+                    )}
+                    {isCleanUi && (
+                      <div className="text-xs font-medium text-sky-300 mb-1">精神域疏导战 · {character.name}</div>
+                    )}
                     <div className="flex items-end justify-between gap-3">
-                        <h2 className={`text-3xl font-bold tracking-wide ${isRetro ? 'font-mono uppercase text-white' : 'font-serif'}`}>
+                        <h2 className={`text-2xl sm:text-3xl font-bold tracking-wide ${isRetro ? 'font-mono uppercase text-white' : 'font-serif'}`}>
                             <RichText text={encounter.title} inline />
                         </h2>
-                        <div className={`text-base font-mono font-bold shrink-0 ${isRetro ? 'text-[#F59E0B]' : 'text-slate-500'}`}>
+                        <div className={`text-sm sm:text-base font-mono tabular-nums font-bold shrink-0 ${isCleanUi ? 'text-sky-300' : isRetro ? 'text-[#F59E0B]' : 'text-slate-500'}`}>
                             回合 {cs.round}/{ctx.g.roundLimit}
                         </div>
                     </div>
                 </div>
 
                 {/* Body */}
-                <div className={`flex-1 overflow-y-auto px-6 py-5 custom-scrollbar ${isRetro ? 'bg-[#0f172a] text-gray-300' : 'bg-[#f8fafc] text-slate-700'}`}>
+                <div className={`flex-1 overflow-y-auto px-6 py-5 custom-scrollbar ${isCleanUi ? 'bg-[#1b2944] text-[#e2e8f0]' : isRetro ? 'bg-[#0f172a] text-gray-300' : 'bg-[#f8fafc] text-slate-700'}`}>
 
                     {/* 开场白 */}
                     {feed.length === 0 && (
-                        <div className={`mb-5 leading-7 text-sm ${isRetro ? 'font-mono text-gray-400' : 'font-serif text-slate-600'}`}>
+                        <div className={`mb-5 leading-7 text-sm ${isCleanUi ? 'font-serif text-[#cbd5e1]' : isRetro ? 'font-mono text-gray-400' : 'font-serif text-slate-600'}`}>
                             <RichText text={encounter.startNarrative} inline={false} paragraphClassName="mb-2 last:mb-0" />
                         </div>
                     )}
@@ -145,11 +156,11 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                         <div className="flex justify-between items-baseline mb-1">
                             <span className="text-xs font-bold tracking-wider">
                                 {charStatLabel('pollution')}
-                                <span className={`ml-2 text-[10px] font-normal ${isRetro ? 'text-[#F59E0B]' : 'text-amber-600'}`}>
+                                <span className={`ml-2 text-[10px] font-normal ${isRetro || isCleanUi ? 'text-amber-400' : 'text-amber-600'}`}>
                                     {tier ? tier.label : ''}
                                 </span>
                             </span>
-                            <span className="text-sm font-mono font-bold">{cs.pollution} / 100</span>
+                            <span className="text-sm font-mono tabular-nums font-bold">{cs.pollution} / 100</span>
                         </div>
                         <div className={`relative h-4 w-full overflow-hidden ${barClass}`}>
                             <div className="h-full bg-gradient-to-r from-amber-500 to-red-600 transition-all duration-300"
@@ -158,7 +169,7 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                             <div className="absolute top-0 bottom-0 w-[2px] bg-emerald-400"
                                 style={{ left: `${ctx.g.successLine}%` }} />
                         </div>
-                        <div className={`mt-1 text-[10px] ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
+                        <div className={`mt-1 text-[10px] ${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
                             目标：压到 {ctx.g.successLine} 以下（绿线左侧）
                         </div>
                     </div>
@@ -167,13 +178,13 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                     <div className="mb-4">
                         <div className="flex justify-between items-baseline mb-1">
                             <span className="text-xs font-bold tracking-wider">{playerStatLabel('sanity')}</span>
-                            <span className="text-sm font-mono font-bold">{cs.sanity} / 100</span>
+                            <span className="text-sm font-mono tabular-nums font-bold">{cs.sanity} / 100</span>
                         </div>
                         <div className={`relative h-4 w-full overflow-hidden ${barClass}`}>
                             <div className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 transition-all duration-300"
                                 style={{ width: `${cs.sanity}%` }} />
                         </div>
-                        <div className={`mt-1 text-[10px] ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
+                        <div className={`mt-1 text-[10px] ${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
                             归零即疏导失败
                         </div>
                     </div>
@@ -181,22 +192,22 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                     {/* 状态条：角色心防 / 玩家数值 */}
                     <div className={`grid grid-cols-3 gap-2 mb-4 text-center text-[11px] ${isRetro ? 'font-mono' : ''}`}>
                         <div className={`p-2 ${barClass}`}>
-                            <div className={`${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{charStatLabel('shielding')}</div>
-                            <div className="text-base font-bold">{cs.shielding}</div>
+                            <div className={`${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{charStatLabel('shielding')}</div>
+                            <div className="text-base font-bold tabular-nums">{cs.shielding}</div>
                         </div>
                         <div className={`p-2 ${barClass}`}>
-                            <div className={`${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{playerStatLabel('empathy')}</div>
-                            <div className="text-base font-bold">{ctx.empathy}</div>
+                            <div className={`${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{playerStatLabel('empathy')}</div>
+                            <div className="text-base font-bold tabular-nums">{ctx.empathy}</div>
                         </div>
                         <div className={`p-2 ${barClass}`}>
-                            <div className={`${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{playerStatLabel('shielding')}</div>
-                            <div className="text-base font-bold">{ctx.playerShielding}</div>
+                            <div className={`${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{playerStatLabel('shielding')}</div>
+                            <div className="text-base font-bold tabular-nums">{ctx.playerShielding}</div>
                         </div>
                     </div>
 
                     {/* 回合流水 */}
                     {feed.length > 0 && (
-                        <div className={`p-3 text-[11px] leading-6 max-h-32 overflow-y-auto custom-scrollbar ${isRetro ? 'bg-[#1e293b] border border-[#334155] font-mono' : 'bg-white border border-slate-200 font-mono'}`}>
+                        <div className={`p-3 text-[11px] leading-6 max-h-32 overflow-y-auto custom-scrollbar font-mono ${isCleanUi ? 'bg-[#162238] border border-[#324a73] rounded-md text-[#e2e8f0]' : isRetro ? 'bg-[#1e293b] border border-[#334155]' : 'bg-white border border-slate-200'}`}>
                             {feed.map((line, i) => (
                                 <div key={i}>{line}</div>
                             ))}
@@ -205,7 +216,7 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                 </div>
 
                 {/* 指令 */}
-                <div className={`px-6 py-5 border-t shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-3 ${isRetro ? 'bg-[#0f172a] border-[#334155]' : 'bg-white border-slate-200'}`}>
+                <div className={`px-6 py-5 border-t shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-3 ${isCleanUi ? 'bg-[#162238] border-[#324a73]' : isRetro ? 'bg-[#0f172a] border-[#334155]' : 'bg-white border-slate-200'}`}>
                     {COMMANDS.map(({ cmd, label, hint }) => (
                         <button
                             key={cmd}
@@ -215,7 +226,7 @@ export const CombatOverlay: React.FC<CombatOverlayProps> = ({
                             className={`p-4 text-center transition-all duration-150 disabled:opacity-40 ${btnBase}`}
                         >
                             <div className="font-bold text-lg">{label}</div>
-                            <div className={`text-xs mt-1 ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{hint}</div>
+                            <div className={`text-xs mt-1 ${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-gray-500' : 'text-slate-400'}`}>{hint}</div>
                         </button>
                     ))}
                 </div>
@@ -275,19 +286,20 @@ const rewardLines = (r: CombatRewards): string[] => {
 export const CombatResultModal: React.FC<{ view: CombatOutcomeView; onClose: () => void }> = ({ view, onClose }) => {
     const { currentTheme } = useTheme();
     const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const isCleanUi = isCleanUiTheme(currentTheme.id);
     const lines = rewardLines(view.rewards);
 
     return (
-        <div className={`fixed inset-0 z-[145] flex items-center justify-center p-4 animate-in fade-in duration-200 ${isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-900/80 backdrop-blur-sm'}`}>
-            <div className={`${isRetro ? 'bg-[#0f172a] border-2 border-[#334155] text-gray-100' : 'bg-white border-2 border-slate-200 text-slate-900'} shadow-2xl max-w-xl w-full p-8 relative`}>
-                <div className={`text-xs font-mono tracking-widest uppercase mb-1.5 ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}>
-                    COMBAT_RESULT
+        <div className={`fixed inset-0 z-[145] flex items-center justify-center p-4 animate-in fade-in duration-200 ${isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-950/75 backdrop-blur-sm'}`}>
+            <div className={`${isCleanUi ? 'bg-[#1b2944] border border-[#3a5482] rounded-md text-[#f1f5f9]' : isRetro ? 'bg-[#0f172a] border-2 border-[#334155] text-gray-100' : 'bg-white border-2 border-slate-200 text-slate-900'} shadow-2xl max-w-xl w-full p-8 relative`}>
+                <div className={`text-xs mb-1.5 ${isCleanUi ? 'text-sky-300 font-medium' : `font-mono tracking-widest uppercase ${isRetro ? 'text-gray-500' : 'text-slate-400'}`}`}>
+                    {isCleanUi ? '疏导战结算' : 'COMBAT_RESULT'}
                 </div>
                 <h3 className={`text-3xl font-bold mb-5 ${isRetro ? 'font-mono uppercase' : 'font-serif'} ${outcomeTone(view)}`}>
                     {outcomeLabel(view)}
                 </h3>
 
-                <div className={`text-base leading-8 mb-5 ${isRetro ? 'font-mono' : 'font-serif'}`}>
+                <div className={`text-base leading-8 mb-5 tabular-nums ${isRetro ? 'font-mono' : 'font-serif'}`}>
                     <div>{view.character.name} · {charStatLabel('pollution')} {view.pollutionFrom} → {view.pollutionTo}
                         {view.rolledBack && <span className="text-sm opacity-70">（撤退：本场进度作废）</span>}
                     </div>
@@ -295,7 +307,7 @@ export const CombatResultModal: React.FC<{ view: CombatOutcomeView; onClose: () 
                     <div>耗时 {view.rounds} 回合</div>
                 </div>
 
-                <div className={`mb-6 p-4 text-sm ${isRetro ? 'bg-[#1e293b] border border-[#334155] font-mono' : 'bg-slate-50 border border-slate-200'}`}>
+                <div className={`mb-6 p-4 text-sm ${isCleanUi ? 'bg-[#162238] border border-[#324a73] rounded-md text-[#e2e8f0]' : isRetro ? 'bg-[#1e293b] border border-[#334155] font-mono' : 'bg-slate-50 border border-slate-200'}`}>
                     {lines.length === 0
                         ? <span className="opacity-60">无收益</span>
                         : lines.map((l, i) => <span key={i} className="mr-3 inline-block">{l}</span>)}
@@ -303,9 +315,11 @@ export const CombatResultModal: React.FC<{ view: CombatOutcomeView; onClose: () 
 
                 <button
                     onClick={onClose}
-                    className={`w-full py-3 font-bold text-base transition-colors ${isRetro
-                        ? 'bg-[#F59E0B] text-black hover:bg-amber-400 rounded-none font-mono'
-                        : 'bg-slate-800 text-white hover:bg-slate-700 rounded-sm'}`}
+                    className={`w-full py-3 font-bold text-base transition-colors ${isCleanUi
+                        ? 'bg-[#0284c7] text-white hover:bg-[#0ea5e9] rounded-md'
+                        : isRetro
+                          ? 'bg-[#F59E0B] text-black hover:bg-amber-400 rounded-none font-mono'
+                          : 'bg-slate-800 text-white hover:bg-slate-700 rounded-sm'}`}
                 >
                     返回
                 </button>

@@ -17,6 +17,7 @@ import {
     EventConditions, StatChange, EventChoice, StoryStage,
     CharacterClass, Affiliation, BindingStatus, CalendarData, CombatData,
     StatLabelsData, ChatsData, EvaluationsData,
+    MissionsData, MissionDefinition, MissionCategory, MissionTriggerMode,
 } from '../types';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
@@ -25,6 +26,7 @@ import { COMBATS } from '../content/combats';
 import { LABELS } from '../content/labels';
 import { CHATS } from '../content/chats';
 import { EVALUATIONS } from '../content/evaluations';
+import { MISSIONS_DATA } from '../content/missions';
 import { UnlockRule } from '../content/progress';
 import { playerStatLabel, charStatLabel, statLabelOf } from '../content/labels';
 
@@ -178,6 +180,8 @@ export interface EditorDoc {
     chats: ChatsData;
     /** 月度考核（第 9 个数据文件）。同批道理同上，必须与 ContentDocLike.evaluations 一起加 */
     evaluations: EvaluationsData;
+    /** 任务配置（第 10 个数据文件）。同批道理同上，必须与 ContentDocLike.missions 一起加 */
+    missions: MissionsData;
 }
 
 /** 新建一个角色的默认数据（可攻略角色模板） */
@@ -260,6 +264,7 @@ export const docToDataFiles = (doc: EditorDoc): DataFileOut[] => [
     { key: 'labels', path: 'data/labels.json', name: 'labels.json', json: toJson(doc.labels) },
     { key: 'chats', path: 'data/chats.json', name: 'chats.json', json: toJson(doc.chats) },
     { key: 'evaluations', path: 'data/evaluations.json', name: 'evaluations.json', json: toJson(doc.evaluations) },
+    { key: 'missions', path: 'data/missions.json', name: 'missions.json', json: toJson(doc.missions) },
 ];
 
 // ---------------------------------------------------------------
@@ -368,6 +373,16 @@ const fillEvaluations = (raw: unknown): EvaluationsData => {
     };
 };
 
+/** missions 兜底：老草稿缺 missions 或形状坏掉时补内置快照 */
+const fillMissions = (raw: unknown): MissionsData => {
+    const m = (isPlainObj(raw) ? raw : {}) as Partial<MissionsData>;
+    return {
+        ...m,
+        version: typeof m.version === 'number' ? m.version : MISSIONS_DATA.version,
+        missions: Array.isArray(m.missions) ? m.missions : MISSIONS_DATA.missions,
+    };
+};
+
 /** 导出给断言脚本（scripts/verify-editor-model.mjs）——旧草稿迁移是回归高发区 */
 export const fillDoc = (doc: unknown): EditorDoc => {
     const d = doc as Record<string, unknown> | null;
@@ -378,6 +393,7 @@ export const fillDoc = (doc: unknown): EditorDoc => {
         labels: fillLabels(d?.labels),
         chats: fillChats(d?.chats),
         evaluations: fillEvaluations(d?.evaluations),
+        missions: fillMissions(d?.missions),
     };
 };
 
@@ -519,6 +535,78 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
                 }
             }
         }
+    }
+
+    // --- 任务系统跨文件引用检查 ---
+    const missionList = doc.missions?.missions ?? [];
+    const missionIds = new Set<string>();
+    for (const m of missionList) {
+        const at = `【任务：${m.title || m.id}】`;
+        if (!m.id.trim()) issues.push({ level: 'error', text: `${at} 缺少任务 ID` });
+        else if (missionIds.has(m.id)) issues.push({ level: 'error', text: `任务 ID 重复：${m.id}` });
+        missionIds.add(m.id);
+
+        if (!m.title.trim()) issues.push({ level: 'error', text: `${at} 缺少任务标题` });
+        if (!m.objectives || m.objectives.length === 0) {
+            issues.push({ level: 'warn', text: `${at} 没有配置任何目标，玩家将无法在终端交付领奖` });
+        }
+        if (m.characterId && m.characterId !== CharacterId.NONE && !charIds.has(m.characterId)) {
+            issues.push({ level: 'warn', text: `${at} 关联角色「${m.characterId}」不存在` });
+        }
+        if (m.triggerMode === 'AUTO') {
+            const c = m.triggerConditions;
+            const hasCond = !!c && (
+                (c.stats?.length ?? 0) > 0 ||
+                Object.keys(c.flags ?? {}).length > 0 ||
+                c.minDay !== undefined ||
+                c.locationId !== undefined ||
+                (c.eventsCompleted?.length ?? 0) > 0
+            );
+            if (!hasCond) {
+                issues.push({ level: 'warn', text: `${at} 为自动触发任务但未配置任何条件，开局将立即派发` });
+            }
+            for (const eid of c?.eventsCompleted ?? []) {
+                if (!eventIds.has(eid)) issues.push({ level: 'error', text: `${at} 触发条件引用了不存在的事件：${eid}` });
+            }
+            if (c?.locationId && !locIds.has(c.locationId)) {
+                issues.push({ level: 'warn', text: `${at} 触发条件引用的地点「${c.locationId}」不存在` });
+            }
+        }
+        for (const obj of m.objectives ?? []) {
+            if (!obj.label.trim()) issues.push({ level: 'warn', text: `${at} 存在未命名目标（${obj.id}）` });
+            const oc = obj.conditions;
+            if (oc?.locationId && !locIds.has(oc.locationId)) {
+                issues.push({ level: 'warn', text: `${at} 目标「${obj.label || obj.id}」引用的地点「${oc.locationId}」不存在` });
+            }
+            for (const eid of oc?.eventsCompleted ?? []) {
+                if (!eventIds.has(eid)) issues.push({ level: 'error', text: `${at} 目标「${obj.label || obj.id}」引用的事件「${eid}」不存在` });
+            }
+        }
+        for (const [blockName, outcome] of [['完成奖励', m.rewards], ['过期后果', m.onExpire]] as const) {
+            if (!outcome) continue;
+            if (outcome.nextEventId && !eventIds.has(outcome.nextEventId)) {
+                issues.push({ level: 'error', text: `${at} ${blockName}指向了不存在的后续事件：${outcome.nextEventId}` });
+            }
+            for (const ch of outcome.changes ?? []) {
+                if (ch.target !== 'PLAYER' && !charIds.has(ch.target as CharacterId)) {
+                    issues.push({ level: 'warn', text: `${at} ${blockName}引用的角色「${ch.target}」不存在` });
+                }
+            }
+        }
+    }
+
+    for (const ev of doc.events) {
+        ev.choices.forEach((c, i) => {
+            const mid = c.acceptMissionId;
+            if (typeof mid !== 'string' || !mid.trim()) return;
+            if (!missionIds.has(mid)) {
+                issues.push({
+                    level: 'error',
+                    text: `【${ev.title}】选项 ${i + 1} 派发的任务「${mid}」不存在于 missions.json`,
+                    eventId: ev.id,
+                });
+            }
+        });
     }
 
     return issues;
@@ -665,6 +753,7 @@ export interface DocDiffDetail {
     events: ListDiff;
     characters: ListDiff;
     locations: ListDiff;
+    missions: ListDiff;
     unlocks: boolean;
     evaluations: boolean;
     total: number;
@@ -689,22 +778,24 @@ const diffList = <T extends { id: string }>(
 
 export const emptyDiffDetail = (): DocDiffDetail => {
     const z = (): ListDiff => ({ added: [], removed: [], changed: [] });
-    return { events: z(), characters: z(), locations: z(), unlocks: false, evaluations: false, total: 0 };
+    return { events: z(), characters: z(), locations: z(), missions: z(), unlocks: false, evaluations: false, total: 0 };
 };
 
 export const diffDocsDetail = (base: EditorDoc, next: EditorDoc): DocDiffDetail => {
     const events = diffList(base.events, next.events, e => e.title || e.id);
     const characters = diffList(base.characters, next.characters, c => c.name || c.id);
     const locations = diffList(base.locations, next.locations, l => l.name || l.id);
+    const missions = diffList(base.missions?.missions ?? [], next.missions?.missions ?? [], m => m.title || m.id);
     const unlocks = JSON.stringify(base.unlocks) !== JSON.stringify(next.unlocks);
     const evaluations = JSON.stringify(base.evaluations) !== JSON.stringify(next.evaluations);
     const total =
         events.added.length + events.removed.length + events.changed.length +
         characters.added.length + characters.removed.length + characters.changed.length +
         locations.added.length + locations.removed.length + locations.changed.length +
+        missions.added.length + missions.removed.length + missions.changed.length +
         (unlocks ? 1 : 0) +
         (evaluations ? 1 : 0);
-    return { events, characters, locations, unlocks, evaluations, total };
+    return { events, characters, locations, missions, unlocks, evaluations, total };
 };
 
 export const diffDocs = (base: EditorDoc, next: EditorDoc): DocDiff => {
@@ -774,5 +865,47 @@ export const emptyEvent = (
 });
 
 export const emptyConditions = (): EventConditions => ({});
+
+/** 自动生成任务 ID：优先角色前缀，否则 MISSION_ */
+export const generateMissionId = (missions: MissionDefinition[], characterId?: CharacterId): string => {
+    const used = new Set(missions.map(m => m.id));
+    const prefix = characterId && characterId !== CharacterId.NONE ? `MSN_${characterId}_` : 'MISSION_';
+    let n = 1;
+    let id = `${prefix}${String(n).padStart(2, '0')}`;
+    while (used.has(id)) id = `${prefix}${String(++n).padStart(2, '0')}`;
+    return id;
+};
+
+/** 新建一条任务定义模板 */
+export const emptyMission = (
+    id: string,
+    opts?: {
+        title?: string;
+        category?: MissionCategory;
+        characterId?: CharacterId;
+        triggerMode?: MissionTriggerMode;
+    },
+): MissionDefinition => ({
+    id,
+    title: opts?.title ?? '新委托任务',
+    category: opts?.category ?? (opts?.characterId && opts.characterId !== CharacterId.NONE ? 'CHARACTER' : 'SIDE'),
+    sender: '白塔终端',
+    characterId: opts?.characterId ?? CharacterId.NONE,
+    description: '',
+    enabled: true,
+    triggerMode: opts?.triggerMode ?? 'STORY_ONLY',
+    deadline: { mode: 'NONE' },
+    objectives: [
+        {
+            id: 'OBJ_1',
+            label: '完成目标条件',
+            sticky: false,
+            conditions: {},
+        },
+    ],
+    rewards: {
+        changes: [{ target: 'PLAYER', stat: 'merit', value: 10 }],
+    },
+});
 
 export type { StatChange, EventChoice, CharacterClass, Affiliation, BindingStatus };

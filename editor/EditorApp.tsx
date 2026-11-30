@@ -23,8 +23,10 @@ import { COMBATS } from '../content/combats';
 import { LABELS } from '../content/labels';
 import { CHATS } from '../content/chats';
 import { EVALUATIONS } from '../content/evaluations';
+import { MISSIONS_DATA } from '../content/missions';
 import {
-    EditorDoc, emptyEvent, emptyCharacter, generateEventId, generateCharacterId,
+    EditorDoc, emptyEvent, emptyCharacter, emptyMission,
+    generateEventId, generateCharacterId, generateMissionId,
     docToDataFiles,
     saveSourceFile, supportsDirectSave,
     saveDraft, loadDraft, clearDraft, validateDoc,
@@ -43,6 +45,8 @@ import { CharacterPanel } from './CharacterPanel';
 import { UnlockPanel } from './UnlockPanel';
 import { LocationPanel } from './LocationPanel';
 import { EvaluationPanel } from './EvaluationPanel';
+import { MissionPanel } from './MissionPanel';
+import { MissionEditorCard } from './MissionEditorCard';
 import { SandboxPanel } from './SandboxPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { MoreMenu } from './MoreMenu';
@@ -59,7 +63,7 @@ import {
 } from './backupStore';
 import { BackupPanel } from './BackupPanel';
 
-type Tab = 'EVENTS' | 'GRAPH' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'EVALUATIONS' | 'SANDBOX';
+type Tab = 'EVENTS' | 'GRAPH' | 'MISSIONS' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'EVALUATIONS' | 'SANDBOX';
 
 /** 目录连接状态：unknown=启动检测中 / none=未连接 / connected=可用 / need-auth=已记住但需重新授权 */
 type DirState = 'unknown' | 'none' | 'connected' | 'need-auth';
@@ -69,6 +73,7 @@ const AUTO_SAVE_KEY = 'WT_EDITOR_AUTOSAVE_V1';
 const TABS: { id: Tab; label: string }[] = [
     { id: 'EVENTS', label: '剧情事件' },
     { id: 'GRAPH', label: '关系图' },
+    { id: 'MISSIONS', label: '任务管理' },
     { id: 'CHARACTERS', label: '角色档案' },
     { id: 'LOCATIONS', label: '地图地点' },
     { id: 'UNLOCKS', label: '解锁管理' },
@@ -87,6 +92,7 @@ const projectDoc = (): EditorDoc => ({
     labels: LABELS,
     chats: CHATS,
     evaluations: EVALUATIONS,
+    missions: MISSIONS_DATA,
 });
 
 export const EditorApp: React.FC = () => {
@@ -109,6 +115,9 @@ export const EditorApp: React.FC = () => {
     const lastPushRef = useRef(0);
     const [tab, setTab] = useState<Tab>('EVENTS');
     const [selectedEventId, setSelectedEventId] = useState<string | null>(doc.events[0]?.id ?? null);
+    const [selectedMissionId, setSelectedMissionId] = useState<string | null>(doc.missions?.missions?.[0]?.id ?? null);
+    /** 在剧情编辑页点「＋新建任务 / 编辑任务」时打开的轻量浮层 */
+    const [missionDrawerId, setMissionDrawerId] = useState<string | null>(null);
     const [sandbox, setSandbox] = useState<SandboxState>(() => initialSandbox((loadDraft() ?? projectDoc()).characters));
     const [toast, setToast] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -276,6 +285,62 @@ export const EditorApp: React.FC = () => {
         setTab('EVENTS');
     };
 
+    /** 选项旁「＋新建任务」：一键建 STORY_ONLY 任务、回填 acceptMissionId，并在抽屉内直接编辑 */
+    const createMissionForChoice = (choiceIndex: number) => {
+        if (!selectedEvent) return;
+        const list = doc.missions?.missions ?? [];
+        const id = generateMissionId(list, selectedEvent.characterId);
+        const created = emptyMission(id, {
+            title: `${selectedEvent.title} · 委托`,
+            characterId: selectedEvent.characterId,
+            triggerMode: 'STORY_ONLY',
+        });
+        const source: GameEvent = {
+            ...selectedEvent,
+            choices: selectedEvent.choices.map((c, i) =>
+                i === choiceIndex ? { ...c, acceptMissionId: id } : c),
+        };
+        commit({
+            ...doc,
+            events: doc.events.map(e => e.id === source.id ? source : e),
+            missions: {
+                ...(doc.missions ?? { version: 1, missions: [] }),
+                missions: [...list, created],
+            },
+        });
+        setSelectedMissionId(id);
+        setMissionDrawerId(id);
+    };
+
+    /** 「＋ 新增完成本剧情后自动触发的任务」 */
+    const createAutoMissionForEvent = () => {
+        if (!selectedEvent) return;
+        const list = doc.missions?.missions ?? [];
+        const id = generateMissionId(list, selectedEvent.characterId);
+        const created = {
+            ...emptyMission(id, {
+                title: `${selectedEvent.title} · 后续任务`,
+                characterId: selectedEvent.characterId,
+                triggerMode: 'AUTO',
+            }),
+            triggerConditions: { eventsCompleted: [selectedEvent.id] },
+        };
+        commit({
+            ...doc,
+            missions: {
+                ...(doc.missions ?? { version: 1, missions: [] }),
+                missions: [...list, created],
+            },
+        });
+        setSelectedMissionId(id);
+        setMissionDrawerId(id);
+    };
+
+    const handleEditMissionInline = (missionId: string) => {
+        setSelectedMissionId(missionId);
+        setMissionDrawerId(missionId);
+    };
+
     // --- 从这条剧情直接试玩 ---
     const handlePlaytest = () => {
         if (!selectedEvent) return;
@@ -288,6 +353,7 @@ export const EditorApp: React.FC = () => {
             patch: derivePlaytestPatch(selectedEvent),
             // 带上草稿本身，未保存的修改也能立刻看到
             events: doc.events,
+            missions: doc.missions,
         };
         const opened = launchPlaytest(payload);
         const lines = describePlaytestPatch(selectedEvent);
@@ -697,6 +763,9 @@ export const EditorApp: React.FC = () => {
         push(d.locations.added.length, '新增', '地点');
         push(d.locations.changed.length, '修改', '地点');
         push(d.locations.removed.length, '删除', '地点');
+        push(d.missions.added.length, '新增', '任务');
+        push(d.missions.changed.length, '修改', '任务');
+        push(d.missions.removed.length, '删除', '任务');
         if (d.unlocks) parts.push('解锁规则有调整');
         if (d.evaluations) parts.push('考核方案有调整');
         return parts.join('　');
@@ -953,7 +1022,11 @@ export const EditorApp: React.FC = () => {
                                 <EventForm event={selectedEvent} allEvents={doc.events}
                                     characters={doc.characters} locations={doc.locations}
                                     combats={doc.combats}
+                                    missions={doc.missions}
                                     onChange={updateEvent} onCreateFollowup={createFollowupEvent}
+                                    onCreateMissionForChoice={createMissionForChoice}
+                                    onCreateAutoMissionForEvent={createAutoMissionForEvent}
+                                    onEditMission={handleEditMissionInline}
                                     onDelete={deleteEvent} onDuplicate={duplicateEvent}
                                     onPlaytest={handlePlaytest}
                                     repeatPlaytest={repeatPlaytest}
@@ -970,6 +1043,19 @@ export const EditorApp: React.FC = () => {
                 {tab === 'GRAPH' && (
                     <GraphView events={doc.events} characters={doc.characters}
                         selectedId={selectedEventId} onSelect={selectAndEdit} onCreate={createEvent} />
+                )}
+
+                {tab === 'MISSIONS' && (
+                    <MissionPanel
+                        missionsData={doc.missions}
+                        events={doc.events}
+                        characters={doc.characters}
+                        locations={doc.locations}
+                        selectedMissionId={selectedMissionId}
+                        onSelectMission={setSelectedMissionId}
+                        onChange={missions => commit({ ...doc, missions })}
+                        onJumpToEvent={selectAndEdit}
+                    />
                 )}
 
                 {tab === 'CHARACTERS' && (
@@ -1013,6 +1099,72 @@ export const EditorApp: React.FC = () => {
                     <SandboxPanel doc={doc} sandbox={sandbox} onSandboxChange={setSandbox} />
                 )}
             </div>
+
+            {/* 剧情页内联任务编辑抽屉 */}
+            {missionDrawerId && (() => {
+                const targetMission = (doc.missions?.missions ?? []).find(m => m.id === missionDrawerId);
+                if (!targetMission) return null;
+                return (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+                        <div className="w-full max-w-4xl max-h-[90vh] bg-slate-50 border border-slate-300 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+                            <header className="px-5 py-3 bg-slate-900 text-slate-100 flex items-center justify-between shrink-0">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-xs px-2 py-0.5 rounded bg-indigo-500 text-white font-bold">任务配置</span>
+                                    <span className="font-bold text-sm truncate">{targetMission.title || targetMission.id}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setMissionDrawerId(null);
+                                            setSelectedMissionId(targetMission.id);
+                                            setTab('MISSIONS');
+                                        }}
+                                        className="text-xs px-2.5 py-1 rounded border border-slate-600 text-slate-300 hover:text-white hover:bg-slate-800"
+                                    >
+                                        转到任务管理页 ↗
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMissionDrawerId(null)}
+                                        className="text-xs px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+                                    >
+                                        完成并返回剧情
+                                    </button>
+                                </div>
+                            </header>
+                            <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">
+                                <MissionEditorCard
+                                    mission={targetMission}
+                                    allMissions={doc.missions?.missions ?? []}
+                                    events={doc.events}
+                                    characters={doc.characters}
+                                    locations={doc.locations}
+                                    onChange={updated => {
+                                        const prevId = targetMission.id;
+                                        const nextMissions = (doc.missions?.missions ?? []).map(m => (m.id === prevId ? updated : m));
+                                        let nextEvents = doc.events;
+                                        if (updated.id !== prevId) {
+                                            nextEvents = doc.events.map(ev => ({
+                                                ...ev,
+                                                choices: ev.choices.map(c =>
+                                                    c.acceptMissionId === prevId ? { ...c, acceptMissionId: updated.id } : c),
+                                            }));
+                                            setMissionDrawerId(updated.id);
+                                            setSelectedMissionId(updated.id);
+                                        }
+                                        commit({
+                                            ...doc,
+                                            events: nextEvents,
+                                            missions: { ...(doc.missions ?? { version: 1, missions: [] }), missions: nextMissions },
+                                        });
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* Toast */}
             {toast && (

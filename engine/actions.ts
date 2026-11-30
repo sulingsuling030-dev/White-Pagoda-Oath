@@ -188,6 +188,8 @@ export interface ChoiceResult {
      * gateCombatFromChoice 判（T2/T3/T4），本函数不替它做决定。
      */
     startCombatId?: string | null;
+    /** 选完该选项后要派发的任务 ID */
+    acceptMissionId?: string;
 }
 
 /** 玩家对剧情事件做出选择（主入口） */
@@ -222,6 +224,7 @@ export const applyEventChoice = (prev: GameState, event: GameEvent, choiceIndex:
         state,
         nextEventId: choice.nextEventId,
         startCombatId: combatIdFromChoice(choice),
+        acceptMissionId: choice.acceptMissionId,
     };
 };
 

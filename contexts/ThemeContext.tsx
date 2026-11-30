@@ -22,6 +22,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   useEffect(() => {
+      try {
+          const params = new URLSearchParams(window.location.search);
+          const urlTheme = params.get('theme') as ThemeId | null;
+          if (urlTheme && THEMES[urlTheme]) {
+              setThemeId(urlTheme);
+              return;
+          }
+      } catch { /* ignore */ }
       const saved = localStorage.getItem('WT_THEME_PREF') as ThemeId;
       if (saved && THEMES[saved]) {
           setThemeId(saved);

@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { ForumPost } from '../../types';
 import { useTheme } from '../../contexts/ThemeContext';
+import { isCleanUiTheme } from '../../engine/uiTheme';
 
 const INITIAL_POSTS: ForumPost[] = [
     {
@@ -70,6 +71,7 @@ export const ForumScreen: React.FC = () => {
     const [activeCategory, setActiveCategory] = useState<'ALL' | 'GENERAL' | 'HELP' | 'MATCH' | 'GOSSIP'>('ALL');
     const { currentTheme } = useTheme();
     const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const isCleanUi = isCleanUiTheme(currentTheme.id);
 
     const handleLike = (id: string) => {
         setPosts(prev => prev.map(p => {
@@ -101,6 +103,127 @@ export const ForumScreen: React.FC = () => {
             default: return cat;
         }
     };
+
+    if (isCleanUi) {
+      return (
+        <div className="h-full flex flex-col relative overflow-hidden bg-[#1b2944] text-[#f1f5f9] font-sans">
+          <div className="px-5 py-3.5 shrink-0 flex items-center justify-between border-b border-[#324a73] bg-[#162238]">
+            <h1 className="text-base font-bold text-[#f8fafc]">白塔内网论坛</h1>
+            <span className="text-xs text-emerald-300">白塔内部社区</span>
+          </div>
+
+          <div className="flex-1 flex overflow-hidden">
+            <aside className="w-52 border-r border-[#324a73] bg-[#162238] flex-col shrink-0 hidden md:flex">
+              <div className="p-3 space-y-1">
+                {(['ALL', 'GENERAL', 'GOSSIP', 'HELP', 'MATCH'] as const).map(cat => {
+                  const active = activeCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setActiveCategory(cat)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-md text-xs font-medium transition-colors border ${
+                        active
+                          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                          : 'text-[#cbd5e1] hover:bg-[#223354] hover:text-white border-transparent'
+                      }`}
+                    >
+                      {cat === 'ALL' ? '全部主题' : getCategoryLabel(cat)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-auto p-4 border-t border-[#324a73]">
+                <div className="p-3 rounded-md bg-[#223354] border border-[#354f7d] text-xs leading-relaxed text-[#cbd5e1]">
+                  <span className="font-semibold text-amber-300 block mb-1">社区守则</span>
+                  严禁讨论越塔、私奔、量子兽非法改造等违禁话题。
+                </div>
+              </div>
+            </aside>
+
+            <div className="flex-1 flex flex-col overflow-hidden">
+              <div className="md:hidden border-b border-[#324a73] bg-[#162238] p-2 flex gap-2 overflow-x-auto shrink-0">
+                {(['ALL', 'GENERAL', 'GOSSIP', 'HELP', 'MATCH'] as const).map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border ${
+                      activeCategory === cat
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                        : 'text-[#8fa6c9] border-[#324a73]'
+                    }`}
+                  >
+                    {cat === 'ALL' ? '全部' : getCategoryLabel(cat)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 custom-scrollbar">
+                {filteredPosts.map(post => {
+                  const roleAvatarTone =
+                    post.authorRole === 'SENTINEL'
+                      ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                      : post.authorRole === 'GUIDE'
+                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                        : 'bg-sky-500/20 border-sky-400/40 text-sky-300';
+                  return (
+                    <div
+                      key={post.id}
+                      className="rounded-lg bg-[#223354] border border-[#354f7d] p-5 transition-colors hover:border-emerald-400/45"
+                    >
+                      <div className="flex justify-between items-start mb-3 gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-semibold ${roleAvatarTone}`}>
+                            {post.authorRole === 'SENTINEL' ? '哨' : post.authorRole === 'GUIDE' ? '导' : '官'}
+                          </div>
+                          <div>
+                            <div className="flex items-baseline gap-2">
+                              <span className="text-sm font-semibold text-[#f8fafc]">{post.authorName}</span>
+                              {post.authorRank && (
+                                <span className="text-xs text-amber-300">{post.authorRank}级</span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#8fa6c9]">{post.timestamp}</div>
+                          </div>
+                        </div>
+                        <span className="text-xs text-emerald-300 font-medium shrink-0">{getCategoryLabel(post.category)}</span>
+                      </div>
+
+                      <div className="pl-12">
+                        <h3 className="text-base font-bold text-[#f8fafc] mb-1.5">{post.title}</h3>
+                        <p className="text-sm leading-relaxed text-[#dbe7f5]">{post.content}</p>
+                        <div className="flex items-center gap-5 mt-4 pt-3 border-t border-[#2f456e]">
+                          <button
+                            type="button"
+                            onClick={() => handleLike(post.id)}
+                            className={`flex items-center gap-1.5 text-xs transition-colors ${
+                              post.isLiked ? 'text-rose-300' : 'text-[#8fa6c9] hover:text-white'
+                            }`}
+                          >
+                            <svg className={`w-4 h-4 ${post.isLiked ? 'fill-current' : 'fill-none'}`} stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                            </svg>
+                            <span className="font-mono tabular-nums">{post.likes}</span>
+                          </button>
+                          <span className="flex items-center gap-1.5 text-xs text-[#8fa6c9]">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                            </svg>
+                            <span className="font-mono tabular-nums">{post.replies}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="text-center py-4 text-xs text-[#8fa6c9]">已到底部</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
 
     // --- STYLES ---
     const bgClass = isRetro ? "bg-[#1e293b] text-gray-300 font-mono" : "bg-emerald-50/20 text-slate-700 font-sans";

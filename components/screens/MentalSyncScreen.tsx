@@ -4,6 +4,7 @@ import { Character, CharacterId, PlayerStats, StatChange, ChatMessage, ChatOptio
 import { useTheme } from '../../contexts/ThemeContext';
 import { chatTreeOf } from '../../content/chats';
 import { RichText } from '../RichText';
+import { isCleanUiTheme } from '../../engine/uiTheme';
 
 
 export const PrivateCommsScreen: React.FC<{
@@ -18,6 +19,7 @@ export const PrivateCommsScreen: React.FC<{
     
     const { currentTheme } = useTheme();
     const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const isCleanUi = isCleanUiTheme(currentTheme.id);
 
     const characterList = (Object.values(characters) as Character[]).filter(c => c.id !== CharacterId.NONE);
     
@@ -65,6 +67,161 @@ export const PrivateCommsScreen: React.FC<{
             onSendMessage(selectedCharId, option.text, option.reply, option.nextState, option.changes || []);
         }
     };
+
+    if (isCleanUi) {
+      return (
+        <div className="h-full flex flex-col md:flex-row overflow-hidden relative bg-[#1b2944] text-[#f1f5f9] font-sans">
+          {/* 联系人列表 */}
+          <div
+            className={`flex-col md:w-72 shrink-0 bg-[#162238] border-r border-[#324a73] ${
+              mobileView === 'LIST' ? 'flex w-full h-full' : 'hidden md:flex'
+            }`}
+          >
+            <div className="px-4 py-3 text-xs font-semibold text-violet-300 flex items-center justify-between border-b border-[#324a73] shrink-0">
+              <span>联系人</span>
+              <span className="font-mono tabular-nums">{characterList.length}</span>
+            </div>
+            <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#2a3f66]">
+              {characterList.map(char => {
+                const isLocked = lockedIds.includes(char.id);
+                if (isLocked) {
+                  return (
+                    <div
+                      key={char.id}
+                      className="w-full p-4 flex items-center gap-3.5 cursor-not-allowed select-none opacity-60"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-[#223354] text-[#8fa6c9] flex items-center justify-center text-sm font-bold shrink-0">
+                        ?
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#8fa6c9]">未知信号</div>
+                        <div className="text-xs text-[#6e87b0] mt-0.5">尚未建立链接</div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const lastMsg = conversations[char.id]?.slice(-1)[0];
+                const isActive = selectedCharId === char.id;
+                return (
+                  <button
+                    key={char.id}
+                    type="button"
+                    onClick={() => handleContactSelect(char.id)}
+                    className={`w-full p-4 text-left flex items-center gap-3.5 transition-colors ${
+                      isActive ? 'bg-[#253759] text-white border-r-2 border-violet-400' : 'hover:bg-[#1e2e4c] text-[#cbd5e1]'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0 ring-2 ring-[#324a73] ${char.themeColor}`}>
+                      {char.id === CharacterId.ZERO ? 'Ø' : char.name.charAt(0)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex justify-between items-baseline gap-2 mb-0.5">
+                        <span className="text-sm font-semibold truncate">{char.name}</span>
+                        <span className="text-xs text-violet-300 shrink-0">{char.class}</span>
+                      </div>
+                      <p className="text-xs text-[#8fa6c9] truncate">
+                        {lastMsg ? (lastMsg.sender === 'PLAYER' ? `你：${lastMsg.text}` : lastMsg.text) : '无对话记录'}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 聊天区 */}
+          <div
+            className={`flex-col flex-1 relative bg-[#1b2944] ${
+              mobileView === 'CHAT' ? 'flex w-full h-full absolute inset-0 z-20 md:static' : 'hidden md:flex'
+            }`}
+          >
+            {selectedChar ? (
+              <>
+                <div className="px-5 py-3.5 border-b border-[#324a73] bg-[#162238] shrink-0 flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={handleBackToList}
+                    className="md:hidden px-2.5 py-1 rounded text-xs font-medium bg-[#223354] text-[#e2e8f0] border border-[#3a5482]"
+                  >
+                    返回
+                  </button>
+                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 ${selectedChar.themeColor}`}>
+                    {selectedChar.name.charAt(0)}
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-[#f8fafc]">{selectedChar.name}</div>
+                    <div className="text-xs text-violet-300">加密频道</div>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
+                  <div className="text-center text-xs text-[#8fa6c9] pb-2">会话开始</div>
+                  {chatHistory.map(msg => (
+                    <div key={msg.id} className={`flex items-end gap-3 ${msg.sender === 'PLAYER' ? 'justify-end' : 'justify-start'}`}>
+                      {msg.sender !== 'PLAYER' && (
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${characters[msg.sender]?.themeColor}`}>
+                          {characters[msg.sender]?.name.charAt(0)}
+                        </div>
+                      )}
+                      <div
+                        className={`max-w-[80%] md:max-w-[70%] px-4 py-3 rounded-lg text-sm leading-relaxed ${
+                          msg.sender === 'PLAYER'
+                            ? 'bg-[#0284c7] text-white'
+                            : 'bg-[#223354] border border-[#3a5482] text-[#f1f5f9]'
+                        }`}
+                      >
+                        <RichText text={msg.text} inline />
+                      </div>
+                    </div>
+                  ))}
+                  <div ref={messagesEndRef} className="h-2" />
+                </div>
+
+                <div className="p-4 border-t border-[#324a73] bg-[#162238] shrink-0">
+                  {!hasTree ? (
+                    <div className="text-center py-3 text-xs text-[#8fa6c9]">
+                      该角色暂无可用对话，可在可视化开发编辑器中配置。
+                    </div>
+                  ) : chatNode ? (
+                    chatNode.options.length > 0 ? (
+                      <div className="space-y-3 max-w-3xl mx-auto">
+                        {chatNode.prompt && (
+                          <p className="text-center text-xs text-violet-200">
+                            “<RichText text={chatNode.prompt} inline />”
+                          </p>
+                        )}
+                        <div className="grid grid-cols-1 gap-2">
+                          {chatNode.options.map((option, index) => (
+                            <button
+                              key={index}
+                              type="button"
+                              onClick={() => handleOptionClick(option)}
+                              className="w-full text-left px-4 py-3 rounded-md text-sm bg-[#223354] hover:bg-[#2a3f66] text-[#f1f5f9] hover:text-white border border-[#3a5482] hover:border-violet-400/65 transition-colors"
+                            >
+                              <span className="mr-2.5 font-mono tabular-nums text-xs text-violet-300">{index + 1}.</span>
+                              <RichText text={option.text} inline />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-center py-3 text-xs text-[#8fa6c9]">当前对话节点暂无后续选项。</div>
+                    )
+                  ) : (
+                    <div className="text-center py-3 text-xs text-rose-300">连接已中断</div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-sm text-[#8fa6c9]">
+                请选择一位联系人开始通讯
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
 
     // --- STYLES ---
     const bgClass = isRetro ? "bg-[#1e293b] text-gray-200" : "bg-violet-50/20";

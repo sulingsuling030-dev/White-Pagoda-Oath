@@ -36,7 +36,7 @@ export const BUILD_TS: number = typeof __BUILD_TS__ === 'number' ? __BUILD_TS__ 
 // 常量
 // ---------------------------------------------------------------
 
-export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats' | 'labels' | 'chats' | 'evaluations';
+export type DataFileKey = 'events' | 'unlocks' | 'characters' | 'locations' | 'calendar' | 'combats' | 'labels' | 'chats' | 'evaluations' | 'missions';
 
 export interface DataFileMeta {
     key: DataFileKey;
@@ -65,6 +65,7 @@ export const DATA_FILES: DataFileMeta[] = [
     { key: 'labels', name: 'labels.json', path: 'data/labels.json', label: '数值显示名', shape: 'object' },
     { key: 'chats', name: 'chats.json', path: 'data/chats.json', label: '通讯对话', shape: 'object' },
     { key: 'evaluations', name: 'evaluations.json', path: 'data/evaluations.json', label: '月度考核', shape: 'object' },
+    { key: 'missions', name: 'missions.json', path: 'data/missions.json', label: '任务配置', shape: 'object' },
 ];
 
 /** 保存成功后写的 sidecar：记录「编辑器上次写盘的内容指纹」。
@@ -627,6 +628,7 @@ export const substitutePart = (doc: EditorDoc, key: DataFileKey, value: unknown)
         // 同批道理 ×3：少了这个 case，磁盘上的 chats.json 会被静默丢弃
         case 'chats': return { ...doc, chats: value as EditorDoc['chats'] };
         case 'evaluations': return { ...doc, evaluations: value as EditorDoc['evaluations'] };
+        case 'missions': return { ...doc, missions: value as EditorDoc['missions'] };
         default: return doc;
     }
 };

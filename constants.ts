@@ -90,6 +90,28 @@ export const THEMES: Record<ThemeId, ThemeConfig> = {
             
             gridOpacity: 'opacity-[0.15]'
         }
+    },
+    'TACTICAL_DARK': {
+        id: 'TACTICAL_DARK',
+        name: '暗夜机能（新版）',
+        description: '深海军蓝机能 · 剧情日志居中 · 统一简明中文',
+        mode: 'dark',
+        colors: {
+            bgMain: 'bg-[#111a2e]',
+            bgPanel: 'bg-[#1b2944]',
+            bgPanelDim: 'bg-[#162238]',
+            textMain: 'text-[#f1f5f9]',
+            textMuted: 'text-[#8fa6c9]',
+            textHighlight: 'text-[#f8fafc]',
+            borderMain: 'border-[#324a73]',
+            borderHighlight: 'border-[#38bdf8]/60',
+            accentColor: 'text-[#38bdf8]',
+            accentBg: 'bg-[#38bdf8]/15',
+            accentBorder: 'border-[#38bdf8]/45',
+            buttonPrimary: 'bg-[#0284c7] hover:bg-[#0ea5e9] text-white font-semibold',
+            buttonSecondary: 'bg-[#223354] hover:bg-[#2a3f66] text-[#f1f5f9] border border-[#3a5482]',
+            gridOpacity: 'opacity-0'
+        }
     }
 };
 

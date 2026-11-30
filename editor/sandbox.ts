@@ -10,7 +10,7 @@
 
 import {
     GameState, GameEvent, Character, GameLocation, CharacterId, WeatherType,
-    StatCondition, EventConditions, EvaluationsData, EvaluationPlan,
+    StatCondition, EventConditions, EvaluationsData, EvaluationPlan, MissionsData,
 } from '../types';
 import { INITIAL_PLAYER, INITIAL_FURNITURE } from '../constants';
 import { evalEventConditions, evalStatCondition, getStatValue } from '../engine/conditions';
@@ -300,6 +300,7 @@ export const collectKnownFlags = (
     events: readonly FlagSourceEvent[],
     unlocks: UnlockData,
     evaluations?: EvaluationsData,
+    missions?: MissionsData,
 ): string[] => {
     const flags = new Set<string>();
     for (const ev of events) {
@@ -318,6 +319,14 @@ export const collectKnownFlags = (
         for (const t of plan.tiers ?? []) {
             Object.keys(t.setFlags ?? {}).forEach(f => flags.add(f));
         }
+    }
+    for (const m of missions?.missions ?? []) {
+        Object.keys(m.triggerConditions?.flags ?? {}).forEach(f => flags.add(f));
+        for (const obj of m.objectives ?? []) {
+            Object.keys(obj.conditions?.flags ?? {}).forEach(f => flags.add(f));
+        }
+        Object.keys(m.rewards?.setFlags ?? {}).forEach(f => flags.add(f));
+        Object.keys(m.onExpire?.setFlags ?? {}).forEach(f => flags.add(f));
     }
     // 游戏内置 flag
     flags.add('trade_inhibitor_started');

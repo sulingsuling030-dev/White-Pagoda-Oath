@@ -1,1 +1,40 @@
 @import "tailwindcss";
+
+/* 暗夜机能（新版）游戏化战术底纹与刻度辅助样式 */
+.hud-grid-bg {
+  background-color: #111a2e;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(56, 189, 248, 0.10), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 85% 95%, rgba(99, 102, 241, 0.08), transparent 60%),
+    linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+}
+
+.hud-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(56, 189, 248, 0.04) 6px,
+    rgba(56, 189, 248, 0.04) 7px
+  );
+}
+
+.hud-radar-bg {
+  background-image:
+    radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.06) 0, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 16px 16px, 24px 24px, 24px 24px;
+}
+
+.hud-bar-ticks {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent calc(25% - 1px),
+    rgba(11, 18, 34, 0.55) calc(25% - 1px),
+    rgba(11, 18, 34, 0.55) 25%
+  );
+}

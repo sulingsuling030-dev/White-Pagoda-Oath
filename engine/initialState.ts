@@ -50,6 +50,7 @@ export const buildInitialState = (overrides: Partial<GameState>): GameState => (
     conversations: {},
     chatStates: {},
     activeMissionId: null,
+    missionStates: {},
     actionCooldowns: {},
     hasUnreadMail: false,
     playerPosition: { x: 150, y: 150 },

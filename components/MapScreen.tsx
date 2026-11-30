@@ -4,6 +4,7 @@ import { GameLocation, ZoneId, WeatherType, Character, CharacterId, LocationId }
 import { useTheme } from '../contexts/ThemeContext';
 import { formatTimeStr as formatTime } from '../engine/time';
 import { RichText } from './RichText';
+import { isCleanUiTheme, ZONE_NAMES } from '../engine/uiTheme';
 
 interface MapScreenProps {
   locations: GameLocation[];
@@ -65,6 +66,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ locations, onLocationSelec
 
   // Check if we are in Retro/Industrial theme
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
 
   const isLocationOpen = (loc: GameLocation) => {
       if (loc.closeHour > loc.openHour) {
@@ -82,6 +84,216 @@ export const MapScreen: React.FC<MapScreenProps> = ({ locations, onLocationSelec
   const getCharactersAtLocation = (locationId: string): Character[] => {
     return (Object.values(characters) as Character[]).filter(char => char.currentLocationId === locationId);
   };
+
+const CLEAN_ZONE_THEMES: Record<ZoneId, {
+  card: string;
+  topLine: string;
+  corner: string;
+  iconBox: string;
+  title: string;
+  meta: string;
+  arrow: string;
+  leftStrip: string;
+}> = {
+    'WHITE_CORE': {
+        card: 'bg-gradient-to-br from-[#1d3559] to-[#162742] hover:from-[#23416e] hover:to-[#1a2f50] border-sky-400/45 hover:border-sky-300/80 hover:shadow-[0_0_20px_rgba(56,189,248,0.16)]',
+        topLine: 'from-sky-400/80 via-cyan-300/35 to-transparent',
+        corner: 'border-sky-300/60',
+        iconBox: 'bg-sky-500/20 border-sky-400/45 text-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.2)]',
+        title: 'text-sky-100 group-hover:text-sky-300',
+        meta: 'text-sky-200/80',
+        arrow: 'text-sky-300/80 group-hover:text-sky-200',
+        leftStrip: 'border-l-sky-400',
+    },
+    'WARM_HEARTH': {
+        card: 'bg-gradient-to-br from-[#193a47] to-[#152b3b] hover:from-[#1f4959] hover:to-[#183447] border-emerald-400/45 hover:border-emerald-300/80 hover:shadow-[0_0_20px_rgba(52,211,153,0.16)]',
+        topLine: 'from-emerald-400/80 via-teal-300/35 to-transparent',
+        corner: 'border-emerald-300/60',
+        iconBox: 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.2)]',
+        title: 'text-emerald-100 group-hover:text-emerald-300',
+        meta: 'text-emerald-200/80',
+        arrow: 'text-emerald-300/80 group-hover:text-emerald-200',
+        leftStrip: 'border-l-emerald-400',
+    },
+    'IRON_CAGE': {
+        card: 'bg-gradient-to-br from-[#332c42] to-[#23223b] hover:from-[#403752] hover:to-[#2b2947] border-amber-400/45 hover:border-amber-300/80 hover:shadow-[0_0_20px_rgba(251,191,36,0.16)]',
+        topLine: 'from-amber-400/80 via-orange-300/35 to-transparent',
+        corner: 'border-amber-300/60',
+        iconBox: 'bg-amber-500/20 border-amber-400/45 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.2)]',
+        title: 'text-amber-100 group-hover:text-amber-300',
+        meta: 'text-amber-200/80',
+        arrow: 'text-amber-300/80 group-hover:text-amber-200',
+        leftStrip: 'border-l-amber-400',
+    },
+    'GRAY_ZONE': {
+        card: 'bg-gradient-to-br from-[#2a264f] to-[#1e1f40] hover:from-[#342f61] hover:to-[#25264f] border-violet-400/45 hover:border-violet-300/80 hover:shadow-[0_0_20px_rgba(167,139,250,0.16)]',
+        topLine: 'from-violet-400/80 via-purple-300/35 to-transparent',
+        corner: 'border-violet-300/60',
+        iconBox: 'bg-violet-500/20 border-violet-400/45 text-violet-300 shadow-[0_0_12px_rgba(167,139,250,0.2)]',
+        title: 'text-violet-100 group-hover:text-violet-300',
+        meta: 'text-violet-200/80',
+        arrow: 'text-violet-300/80 group-hover:text-violet-200',
+        leftStrip: 'border-l-violet-400',
+    },
+};
+
+  if (isCleanUi) {
+    const travelMod = getTravelMod();
+
+    if (!activeZone) {
+      return (
+        <div className="h-full flex flex-col bg-transparent text-[#f1f5f9] min-h-0">
+          <div className="relative px-4 h-11 shrink-0 border-b border-[#324a73] bg-[#162238] flex justify-between items-center">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-emerald-400/45 via-sky-300/15 to-transparent" />
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="w-1 h-4 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
+              <h2 className="text-sm font-semibold text-[#f8fafc] tracking-wide">区域导航</h2>
+            </div>
+            <span className="px-2 py-0.5 rounded-sm bg-[#223354] border border-[#354f7d] text-xs text-sky-300">选择前往区域</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3.5 custom-scrollbar">
+            <div className="grid grid-cols-2 gap-3">
+              {(Object.keys(ZONE_CONFIG) as ZoneId[]).map(zoneKey => {
+                const config = ZONE_CONFIG[zoneKey];
+                const zTheme = CLEAN_ZONE_THEMES[zoneKey];
+                const zoneLocs = locations.filter(l => l.zone === zoneKey);
+                const presentCount = zoneLocs.reduce((acc, l) => acc + getCharactersAtLocation(l.id).length, 0);
+
+                return (
+                  <button
+                    key={zoneKey}
+                    type="button"
+                    onClick={() => setActiveZone(zoneKey)}
+                    className={`relative overflow-hidden text-left p-4 rounded-md border transition-all duration-200 flex flex-col gap-3 group ${zTheme.card}`}
+                  >
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-0 hud-radar-bg opacity-65" />
+                    <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${zTheme.topLine}`} />
+                    <span aria-hidden="true" className={`pointer-events-none absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 ${zTheme.corner} opacity-55 group-hover:opacity-100 transition-opacity`} />
+
+                    <div className="relative z-10 flex items-center justify-between">
+                      <div className={`w-9 h-9 rounded-md border flex items-center justify-center transition-colors ${zTheme.iconBox}`}>
+                        {React.cloneElement(config.icon as React.ReactElement<{ className?: string }>, { className: 'w-5 h-5' })}
+                      </div>
+                      <svg className={`w-4 h-4 group-hover:translate-x-1 transition-all ${zTheme.arrow}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
+                    </div>
+                    <div className="relative z-10">
+                      <div className={`text-sm font-semibold tracking-wide transition-colors ${zTheme.title}`}>
+                        {ZONE_NAMES[zoneKey]}
+                      </div>
+                      <div className={`text-xs mt-1 font-mono tabular-nums ${zTheme.meta}`}>
+                        {zoneLocs.length} 个地点{presentCount > 0 ? ` · ${presentCount} 人在场` : ''}
+                      </div>
+                    </div>
+                    <div className="relative z-10 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-[#cbd5e1]/80">
+                      <span>点击进入</span>
+                      <span aria-hidden="true" className={`w-1.5 h-1.5 rotate-45 border-t border-r ${zTheme.corner}`} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const filteredLocs = locations.filter(l => l.zone === activeZone);
+    const activeZoneTheme = CLEAN_ZONE_THEMES[activeZone];
+    return (
+      <div className="h-full flex flex-col bg-transparent text-[#f1f5f9] min-h-0">
+        <div className="relative px-4 h-11 shrink-0 border-b border-[#324a73] bg-[#162238] flex justify-between items-center gap-2">
+          <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r ${activeZoneTheme.topLine}`} />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveZone(null)}
+              className="px-2.5 py-1 rounded text-xs font-medium text-[#e2e8f0] hover:text-white bg-[#223354] hover:bg-[#2a3f66] border border-[#3a5482] transition-colors whitespace-nowrap shrink-0"
+            >
+              返回
+            </button>
+            <h2 className={`text-sm font-semibold truncate ${activeZoneTheme.title}`}>{ZONE_NAMES[activeZone]}</h2>
+          </div>
+          {travelMod > 0 && (
+            <span className="px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-400/40 text-xs text-amber-300 whitespace-nowrap shrink-0">
+              天气影响 · 额外消耗 {travelMod} 体力
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3.5 custom-scrollbar">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {filteredLocs.map(loc => {
+              const lockHint = lockedLocations[loc.id];
+              const isLocked = lockHint !== undefined;
+              const isOpen = !isLocked && isLocationOpen(loc);
+              const presentCharacters = getCharactersAtLocation(loc.id);
+              const totalCost = loc.travelStaminaCost + travelMod;
+
+              return (
+                <button
+                  key={loc.id}
+                  type="button"
+                  onClick={() => isOpen && onLocationSelect(loc.id)}
+                  disabled={!isOpen}
+                  className={`relative overflow-hidden flex flex-col text-left p-3.5 rounded-md border transition-all duration-200 ${
+                    isOpen
+                      ? `bg-gradient-to-br from-[#243659] to-[#1c2b47] hover:from-[#2b4069] hover:to-[#223456] border-[#354f7d] border-l-2 ${activeZoneTheme.leftStrip} hover:border-sky-400/70 hover:shadow-[0_0_16px_rgba(56,189,248,0.14)] cursor-pointer group`
+                      : 'bg-[#152036] border-[#293c5e] opacity-65 cursor-not-allowed'
+                  }`}
+                >
+                  {isOpen && (
+                    <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-sky-400/35 group-hover:border-sky-300/80 transition-colors" />
+                  )}
+                  <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                    <span className={`text-sm font-semibold truncate ${isOpen ? 'text-[#f8fafc] group-hover:text-sky-300' : 'text-[#8fa6c9]'}`}>
+                      {loc.name}
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded-sm text-[11px] shrink-0 font-mono tabular-nums border ${
+                      isLocked
+                        ? 'bg-slate-800/70 border-slate-600/50 text-slate-300'
+                        : !isOpen
+                          ? 'bg-rose-500/10 border-rose-400/35 text-rose-300'
+                          : travelMod > 0
+                            ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                            : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                    }`}>
+                      {isLocked ? '未解锁' : !isOpen ? '未开放' : `消耗 ${totalCost} 体力`}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#cbd5e1] leading-relaxed line-clamp-2 mb-2.5">
+                    <RichText text={isLocked ? lockHint : loc.description} inline />
+                  </p>
+
+                  <div className="mt-auto pt-2 border-t border-[#2f456e] flex items-center justify-between gap-2 text-xs text-[#8fa6c9]">
+                    <span className="font-mono tabular-nums flex items-center gap-1">
+                      <svg className="w-3 h-3 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      {formatTime(loc.openHour)} - {formatTime(loc.closeHour)}
+                    </span>
+                    {presentCharacters.length > 0 && (
+                      <span className="flex items-center gap-1.5 text-sky-200 truncate">
+                        <span className="flex items-center -space-x-1 shrink-0">
+                          {presentCharacters.slice(0, 3).map(c => (
+                            <span key={c.id} className={`w-2 h-2 rounded-full ${c.themeColor} ring-1 ring-[#1b2944]`} />
+                          ))}
+                        </span>
+                        <span className="truncate">{presentCharacters.map(c => c.name).join('、')}</span>
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // --- ZONE SELECTION VIEW ---
   if (!activeZone) {

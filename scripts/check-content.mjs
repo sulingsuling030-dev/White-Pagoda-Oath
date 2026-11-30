@@ -70,6 +70,8 @@ const labels = readJson('labels.json');
 const chats = readJson('chats.json');
 // 月度考核框架（第 9 个数据文件）。同上的硬顺序道理。
 const evaluations = readJson('evaluations.json');
+// 任务系统配置（第 10 个数据文件）。同上的硬顺序道理。
+const missions = readJson('missions.json');
 
 const eventIds = new Set(Array.isArray(events) ? events.map((e) => e && e.id).filter(Boolean) : []);
 const charIds = new Set(Array.isArray(characters) ? characters.map((c) => c && c.id).filter(Boolean) : []);
@@ -121,6 +123,23 @@ if (evaluations && typeof evaluations === 'object' && Array.isArray(evaluations.
                 flagNames.add(k);
             }
         }
+    }
+}
+const missionIds = new Set();
+if (missions && typeof missions === 'object' && Array.isArray(missions.missions)) {
+    for (const m of missions.missions) {
+        if (!m || typeof m !== 'object') continue;
+        if (typeof m.id === 'string' && m.id.trim()) missionIds.add(m.id.trim());
+        for (const k of Object.keys((m.triggerConditions && m.triggerConditions.flags) || {})) {
+            flagNames.add(k);
+        }
+        for (const obj of (Array.isArray(m.objectives) ? m.objectives : [])) {
+            for (const k of Object.keys((obj && obj.conditions && obj.conditions.flags) || {})) {
+                flagNames.add(k);
+            }
+        }
+        for (const k of Object.keys((m.rewards && m.rewards.setFlags) || {})) flagNames.add(k);
+        for (const k of Object.keys((m.onExpire && m.onExpire.setFlags) || {})) flagNames.add(k);
     }
 }
 
@@ -185,6 +204,9 @@ if (Array.isArray(events)) {
             const cat = `${at} 选项${j + 1}`;
             if (c.nextEventId !== undefined && !eventIds.has(c.nextEventId)) {
                 err('A1', cat, `nextEventId「${c.nextEventId}」是死链——玩家点这个选项后剧情静默中断`);
+            }
+            if (c.acceptMissionId !== undefined && !missionIds.has(c.acceptMissionId)) {
+                err('A3', cat, `acceptMissionId「${c.acceptMissionId}」不存在于 missions.json——派发任务将失败`);
             }
             for (const ef of c.effects || []) {
                 if (ef && ef.stat !== undefined) checkStat(ef.target, ef.stat, `${cat} effects`);
@@ -292,6 +314,8 @@ const ENGINE_INTERNAL_BY_FILE = {
         'red', 'amber', 'cyan', 'emerald', 'violet', 'muted',
         'highlight', 'color', 'bold', 'italic', 'underline',
     ]),
+    // missions.ts 任务进度统计：'day' 为天数条件对应的展示键
+    'missions.ts': new Set(['day']),
 };
 // 已冻结基线：engine 里未加引号的对象键内容引用（泛扫对象键噪音过大，改为清单校验）
 // F9 / 附录 A 定案的完整 8 个 —— 其中任何一个在 locations.json 里被改名或删除，
@@ -1126,6 +1150,99 @@ const a20Stats = [];
     }
 }
 
+// ---------- A21 任务系统（missions.json，第 10 个数据文件）----------
+const a21Stats = [];
+{
+    const CATEGORIES = new Set(['MAIN', 'CHARACTER', 'SIDE']);
+    const TRIGGER_MODES = new Set(['STORY_ONLY', 'AUTO']);
+    const DEADLINE_MODES = new Set(['NONE', 'DAYS_AFTER_ACCEPT', 'FIXED_DAY']);
+    if (!missions || typeof missions !== 'object' || Array.isArray(missions)) {
+        err('A21', 'missions.json', '整体不是对象（应为 { version, missions }）');
+    } else if (!Array.isArray(missions.missions)) {
+        err('A21', 'missions.missions', 'missions 不是数组');
+    } else {
+        const seenMissions = new Set();
+        let objectiveCount = 0;
+        const checkOutcome = (out, oat) => {
+            if (!out || typeof out !== 'object') return;
+            if (Array.isArray(out.changes)) {
+                out.changes.forEach((ch, ci) => {
+                    if (!ch || typeof ch !== 'object' || typeof ch.target !== 'string' || typeof ch.stat !== 'string' || typeof ch.value !== 'number') {
+                        err('A21', `${oat}.changes[${ci}]`, 'change 需要 {target, stat, value:number}');
+                    } else if (ch.target !== 'PLAYER' && !charIds.has(ch.target)) {
+                        warn('A21', `${oat}.changes[${ci}]`, `target「${ch.target}」不在 characters.json 里`);
+                    } else {
+                        checkStat(ch.target, ch.stat, `${oat}.changes[${ci}]`);
+                    }
+                });
+            }
+            if (typeof out.nextEventId === 'string' && out.nextEventId.trim() && !eventIds.has(out.nextEventId)) {
+                err('A21', `${oat}.nextEventId`, `nextEventId「${out.nextEventId}」不存在于 events.json`);
+            }
+        };
+
+        missions.missions.forEach((m, mi) => {
+            const at = `missions.missions[${mi}]${m && m.id ? ' ' + m.id : ''}`;
+            if (!m || typeof m !== 'object') { err('A21', at, '条目不是对象'); return; }
+            if (typeof m.id !== 'string' || !m.id.trim()) err('A21', at, '缺少任务 id');
+            else if (seenMissions.has(m.id)) err('A21', at, `任务 id「${m.id}」重复`);
+            else seenMissions.add(m.id);
+
+            if (typeof m.title !== 'string' || !m.title.trim()) err('A21', at, '缺少任务标题 title');
+            if (!CATEGORIES.has(m.category)) err('A21', `${at}.category`, `category「${String(m.category)}」无效`);
+            if (!TRIGGER_MODES.has(m.triggerMode)) err('A21', `${at}.triggerMode`, `triggerMode「${String(m.triggerMode)}」无效`);
+            if (m.characterId !== undefined && m.characterId !== 'NONE' && !charIds.has(m.characterId)) {
+                warn('A21', `${at}.characterId`, `关联角色「${m.characterId}」不存在于 characters.json`);
+            }
+            if (!m.deadline || typeof m.deadline !== 'object' || !DEADLINE_MODES.has(m.deadline.mode)) {
+                err('A21', `${at}.deadline`, 'deadline.mode 必须是 NONE / DAYS_AFTER_ACCEPT / FIXED_DAY');
+            }
+            const tc = m.triggerConditions;
+            if (tc && typeof tc === 'object') {
+                if (tc.locationId !== undefined && !locIds.has(tc.locationId)) {
+                    warn('A21', `${at}.triggerConditions.locationId`, `地点「${tc.locationId}」不在 locations.json 里`);
+                }
+                for (const eid of tc.eventsCompleted || []) {
+                    if (!eventIds.has(eid)) err('A21', `${at}.triggerConditions.eventsCompleted`, `事件「${eid}」不存在于 events.json`);
+                }
+                for (const sc of tc.stats || []) {
+                    if (sc && sc.stat !== undefined) checkStat(sc.target, sc.stat, `${at}.triggerConditions.stats`);
+                }
+            }
+
+            if (!Array.isArray(m.objectives) || m.objectives.length === 0) {
+                warn('A21', `${at}.objectives`, 'objectives 为空（任务将无法交付）');
+            } else {
+                const seenObj = new Set();
+                m.objectives.forEach((obj, oi) => {
+                    const oat = `${at}.objectives[${oi}]`;
+                    if (!obj || typeof obj !== 'object') { err('A21', oat, '目标不是对象'); return; }
+                    objectiveCount++;
+                    if (typeof obj.id !== 'string' || !obj.id.trim()) err('A21', oat, '目标缺少 id');
+                    else if (seenObj.has(obj.id)) err('A21', oat, `目标 id「${obj.id}」重复`);
+                    else seenObj.add(obj.id);
+                    const oc = obj.conditions;
+                    if (oc && typeof oc === 'object') {
+                        if (oc.locationId !== undefined && !locIds.has(oc.locationId)) {
+                            warn('A21', `${oat}.conditions.locationId`, `地点「${oc.locationId}」不在 locations.json 里`);
+                        }
+                        for (const eid of oc.eventsCompleted || []) {
+                            if (!eventIds.has(eid)) err('A21', `${oat}.conditions.eventsCompleted`, `事件「${eid}」不存在于 events.json`);
+                        }
+                        for (const sc of oc.stats || []) {
+                            if (sc && sc.stat !== undefined) checkStat(sc.target, sc.stat, `${oat}.conditions.stats`);
+                        }
+                    }
+                });
+            }
+
+            checkOutcome(m.rewards, `${at}.rewards`);
+            checkOutcome(m.onExpire, `${at}.onExpire`);
+        });
+        a21Stats.push(`任务 ${missions.missions.length} 项 / 目标 ${objectiveCount} 条`);
+    }
+}
+
 // ---------- 汇总 ----------
 console.log('===== 内容数据体检 (check-content) =====');
 console.log(`数据规模：${eventIds.size} 事件 / ${charIds.size} 角色 / ${locIds.size} 地点 / ${actionIds.size} 行动 / ${flagNames.size} flag`);
@@ -1136,6 +1253,7 @@ if (a17Stats.length > 0) console.log(`A17 历法作息：${a17Stats.join('；')}
 if (combatStats.length > 0) console.log(`战斗（combats.json）：${combatStats.join('；')}`);
 if (a19Stats.length > 0) console.log(`A19 通讯对话（chats.json）：${a19Stats.join('；')}`);
 if (a20Stats.length > 0) console.log(`A20 月度考核（evaluations.json）：${a20Stats.join('；')}`);
+if (a21Stats.length > 0) console.log(`A21 任务系统（missions.json）：${a21Stats.join('；')}`);
 if (errors.length > 0) {
     console.log(`\n✘ ${errors.length} 个错误：`);
     for (const e of errors) console.log('  ' + e);

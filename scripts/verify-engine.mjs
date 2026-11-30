@@ -486,7 +486,7 @@ try {
             E.PLAYER_LABEL_KEYS.map(x => x.key).join(',') === 'stamina,sanity,empathy,shielding,merit,cleanliness,day'
             && E.CHAR_LABEL_KEYS.map(x => x.key).join(',') === 'craving,paranoia,pollution,brutality,shielding');
 
-        // --- 落盘管线：9 个文件、顺序一致、labels/chats/evaluations 往返 ---
+        // --- 落盘管线：10 个文件、顺序一致、labels/chats/evaluations/missions 往返 ---
         const doc = {
             events: [], unlocks: {}, characters: [], locations: [],
             calendar: { seasons: [], festivals: [], schedules: {} },
@@ -494,11 +494,12 @@ try {
             labels: { version: 1, player: { stamina: '体力' }, characters: {} },
             chats: { version: 1, chats: { ALEX: { initial: { prompt: '有事？', options: [{ text: '聊聊', reply: '……', nextState: 'initial' }] } } } },
             evaluations: { version: 1, enabled: true, plans: [] },
+            missions: { version: 1, missions: [] },
         };
         const files = E.docToDataFiles(doc);
-        ok('docToDataFiles 产出 9 个文件', files.length === 9, '实际 ' + files.length);
+        ok('docToDataFiles 产出 10 个文件', files.length === 10, '实际 ' + files.length);
         ok('文件顺序锚定（事务写顺序）',
-            files.map(f => f.key).join(',') === 'events,unlocks,characters,locations,calendar,combats,labels,chats,evaluations',
+            files.map(f => f.key).join(',') === 'events,unlocks,characters,locations,calendar,combats,labels,chats,evaluations,missions',
             files.map(f => f.key).join(','));
         ok('labels.json 内容往返一致',
             JSON.stringify(JSON.parse(files[6].json)) === JSON.stringify(doc.labels));
@@ -506,8 +507,10 @@ try {
             JSON.stringify(JSON.parse(files[7].json)) === JSON.stringify(doc.chats));
         ok('evaluations.json 内容往返一致',
             JSON.stringify(JSON.parse(files[8].json)) === JSON.stringify(doc.evaluations));
+        ok('missions.json 内容往返一致',
+            JSON.stringify(JSON.parse(files[9].json)) === JSON.stringify(doc.missions));
         ok('DATA_FILES 与 docToDataFiles 顺序一致',
-            E.DATA_FILES.length === 9 && E.DATA_FILES.map(f => f.key).join(',') === files.map(f => f.key).join(','),
+            E.DATA_FILES.length === 10 && E.DATA_FILES.map(f => f.key).join(',') === files.map(f => f.key).join(','),
             E.DATA_FILES.map(f => f.key).join(','));
 
         // --- 磁盘载入/备份恢复的组装口 ---

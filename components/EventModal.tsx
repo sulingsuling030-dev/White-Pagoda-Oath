@@ -3,6 +3,8 @@ import React from 'react';
 import { GameEvent, Character } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { RichText } from './RichText';
+import { isCleanUiTheme } from '../engine/uiTheme';
+import { TacticalCorners, TacticalSectionDivider } from './TacticalFrame';
 
 interface EventModalProps {
   event: GameEvent;
@@ -13,6 +15,84 @@ interface EventModalProps {
 export const EventModal: React.FC<EventModalProps> = ({ event, character, onChoice }) => {
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
+
+  if (isCleanUi) {
+    return (
+      <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-[#091122]/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="relative bg-[#1b2944] border border-[#3a5482] rounded-md shadow-[0_20px_50px_rgba(4,9,20,0.65)] max-w-2xl w-full flex flex-col max-h-[85vh] overflow-hidden text-[#f1f5f9]">
+          <TacticalCorners tone="sky" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-sky-400/80 to-transparent z-20" />
+
+          <div className="relative shrink-0 bg-[#162238] hud-hatch border-b border-[#324a73] px-6 py-5">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/50 via-indigo-400/25 to-transparent" />
+            <div className="flex items-center gap-2 text-xs font-medium text-sky-300 mb-1.5">
+              <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]" />
+              <span>剧情事件</span>
+            </div>
+            <h2 className="text-2xl font-serif font-semibold tracking-wide text-[#f8fafc] leading-snug">
+              <RichText text={event.title} inline />
+            </h2>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-6 py-5 bg-[#1b2944] custom-scrollbar">
+            {character && character.id !== 'NONE' && (
+              <div className="relative overflow-hidden flex items-center gap-3 mb-5 p-3 rounded-md bg-gradient-to-r from-[#162238] to-[#1c2b47] border border-[#324a73] border-l-2 border-l-amber-400 max-w-sm">
+                <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-amber-300/45" />
+                <div className={`w-9 h-9 rounded-md flex items-center justify-center text-white text-sm font-bold shrink-0 ring-1 ring-white/20 ${character.themeColor}`}>
+                  {character.name.charAt(0)}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-semibold text-sm text-[#f8fafc]">{character.name}</span>
+                    <span className="px-1.5 py-0.5 rounded-sm bg-amber-500/15 border border-amber-400/35 text-[11px] text-amber-200">{character.class}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="max-w-none pl-3 border-l border-[#2d436b]">
+              <RichText
+                text={event.narrative}
+                inline={false}
+                paragraphClassName="mb-4 last:mb-0 leading-8 text-[15px] font-serif text-[#e2e8f0]"
+              />
+            </div>
+          </div>
+
+          <div className="px-6 py-4 border-t border-[#324a73] bg-[#162238] shrink-0 flex flex-col gap-2.5">
+            <TacticalSectionDivider label="选择行动" tone="sky" />
+            {event.choices.map((choice, idx) => (
+              <button
+                key={idx}
+                onClick={() => onChoice(idx)}
+                className="relative overflow-hidden w-full text-left p-3 rounded-md bg-gradient-to-r from-[#233557] to-[#1c2b47] border border-[#3a5482] border-l-2 border-l-sky-400/75 hover:border-sky-400 hover:from-[#2b426b] hover:to-[#223456] hover:shadow-[0_0_16px_rgba(56,189,248,0.16)] transition-all group"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <span className="block font-medium text-sm text-[#f8fafc] group-hover:text-sky-300 transition-colors">
+                      <span className="mr-2 px-1.5 py-0.5 rounded-sm bg-sky-500/15 border border-sky-400/35 text-xs font-mono tabular-nums text-sky-300">
+                        0{idx + 1}
+                      </span>
+                      <RichText text={choice.text} inline />
+                    </span>
+                    {choice.effectDescription && (
+                      <span className="block text-xs text-emerald-300 pl-9 mt-0.5">
+                        <RichText text={choice.effectDescription} inline />
+                      </span>
+                    )}
+                  </div>
+                  <svg className="w-4 h-4 text-sky-300/60 group-hover:text-sky-300 group-hover:translate-x-0.5 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Styles
   const overlayClass = isRetro ? "bg-black/90 backdrop-blur-md" : "bg-slate-900/80 backdrop-blur-sm";

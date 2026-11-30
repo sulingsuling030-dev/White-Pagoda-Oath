@@ -29,8 +29,9 @@ import type { GameState, Character, CharacterId } from '../types';
  * v2 → v3：GameState 新增顶层字段 `combatDaily`（战斗系统的当日额度）。
  * v3 → v4：**删除**该字段（v1.0 N5：不要次数限制）。
  * v4 → v5：GameState 新增顶层字段 `completedEvaluationIds`（已结算的月度考核节点 ID）。
+ * v5 → v6：GameState 新增顶层字段 `missionStates`（多任务并行状态表，兼容迁移旧 `activeMissionId`）。
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export const SAVE_STORAGE_KEY = 'WT_SAVES_V2';
 export const SAVE_FILE_KIND = 'WT_SAVE';
@@ -216,7 +217,7 @@ const droppedWarn = (keys: string[]): string | null =>
 // ---------------------------------------------------------------
 export const SAVE_TOP_LEVEL_KEYS = [
     'currentScreen', 'player', 'characters', 'currentHour', 'currentLocationId',
-    'logHistory', 'weather', 'conversations', 'chatStates', 'activeMissionId',
+    'logHistory', 'weather', 'conversations', 'chatStates', 'activeMissionId', 'missionStates',
     'actionCooldowns', 'hasUnreadMail', 'playerPosition', 'furniture',
     'npcInDorm', 'npcPosition', 'npcTargetFurnitureId', 'flags', 'completedEventIds',
     'completedEvaluationIds',
@@ -247,6 +248,23 @@ const normalizeState = (
 
     const normalized = picked as unknown as GameState;
     if (!Array.isArray(normalized.logHistory)) normalized.logHistory = [];
+    if (!isPlainObject(normalized.missionStates)) {
+        const legacyId = typeof normalized.activeMissionId === 'string' && normalized.activeMissionId.trim()
+            ? normalized.activeMissionId.trim()
+            : null;
+        if (legacyId) {
+            const playerObj = data['player'] as { day?: unknown };
+            const day = typeof playerObj.day === 'number' ? playerObj.day : 1;
+            const hour = typeof normalized.currentHour === 'number' ? normalized.currentHour : 8;
+            normalized.missionStates = {
+                [legacyId]: {
+                    status: 'ACTIVE',
+                    acceptedDay: day,
+                    acceptedHour: hour,
+                },
+            };
+        }
+    }
     return { ok: true, data: normalized, droppedKeys };
 };
 

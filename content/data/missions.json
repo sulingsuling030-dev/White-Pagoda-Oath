@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "missions": [
+    {
+      "id": "QUALIFICATION_CERTIFICATION",
+      "title": "向导资格认证",
+      "category": "MAIN",
+      "sender": "白塔中央AI",
+      "characterId": "NONE",
+      "description": "欢迎来到白塔，见习向导。你的临时身份凭证已激活。请在规定时限内，前往**白塔大厅**报到，随后在终端内交付本任务以领取正式认证与初始名望嘉奖。",
+      "enabled": true,
+      "triggerMode": "AUTO",
+      "triggerConditions": {
+        "minDay": 1
+      },
+      "deadline": {
+        "mode": "FIXED_DAY",
+        "day": 1
+      },
+      "objectives": [
+        {
+          "id": "REPORT_TOWER_HALL",
+          "label": "前往白塔大厅报到",
+          "sticky": true,
+          "conditions": {
+            "locationId": "TOWER_HALL"
+          }
+        }
+      ],
+      "rewards": {
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": 15
+          },
+          {
+            "target": "PLAYER",
+            "stat": "empathy",
+            "value": 5
+          }
+        ],
+        "setFlags": {
+          "qualification_certified": true
+        },
+        "nextEventId": null,
+        "logText": "【白塔终端】向导资格认证已完成，名望 +15，疏导力 +5。"
+      },
+      "onExpire": {
+        "changes": [
+          {
+            "target": "PLAYER",
+            "stat": "merit",
+            "value": -5
+          }
+        ],
+        "setFlags": {
+          "qualification_missed": true
+        },
+        "nextEventId": null,
+        "logText": "【白塔终端】未能在今日完成资格认证报到，白塔记录了一次延误（名望 -5）。"
+      }
+    }
+  ]
+}

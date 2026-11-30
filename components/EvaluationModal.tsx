@@ -5,6 +5,7 @@ import { statLabelOf } from '../content/labels';
 import { getEventById } from '../engine/eventEngine';
 import { useTheme } from '../contexts/ThemeContext';
 import { RichText } from './RichText';
+import { isCleanUiTheme } from '../engine/uiTheme';
 
 interface EvaluationModalProps {
   report: EvaluationReport;
@@ -58,28 +59,37 @@ const getTierStyle = (tone: EvaluationTierTone | undefined, isRetro: boolean, is
 export const EvaluationModal: React.FC<EvaluationModalProps> = ({ report, characters, onConfirm }) => {
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
   const isDark = currentTheme.mode === 'dark';
 
-  const overlayClass = isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-900/80 backdrop-blur-sm';
-  const modalClass = isRetro
-    ? 'bg-[#0f172a] border-2 border-[#334155] shadow-[0_0_32px_rgba(0,0,0,0.6)] max-w-2xl w-full flex flex-col max-h-[88vh] overflow-hidden relative'
-    : `${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-[#f8fafc] border-slate-200 text-slate-900'} border-2 rounded-sm shadow-2xl max-w-2xl w-full flex flex-col max-h-[88vh] overflow-hidden relative`;
+  const overlayClass = isRetro ? 'bg-black/90 backdrop-blur-md' : 'bg-slate-950/75 backdrop-blur-sm';
+  const modalClass = isCleanUi
+    ? 'bg-[#1b2944] border border-[#3a5482] text-[#f1f5f9] rounded-md shadow-2xl max-w-2xl w-full flex flex-col max-h-[88vh] overflow-hidden relative'
+    : isRetro
+      ? 'bg-[#0f172a] border-2 border-[#334155] shadow-[0_0_32px_rgba(0,0,0,0.6)] max-w-2xl w-full flex flex-col max-h-[88vh] overflow-hidden relative'
+      : `${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-[#f8fafc] border-slate-200 text-slate-900'} border-2 rounded-sm shadow-2xl max-w-2xl w-full flex flex-col max-h-[88vh] overflow-hidden relative`;
 
-  const headerClass = isRetro
-    ? 'bg-[#1e293b] border-b border-[#334155] px-6 py-5 text-gray-100'
-    : `${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'} border-b px-6 sm:px-8 py-5`;
+  const headerClass = isCleanUi
+    ? 'bg-[#162238] border-b border-[#324a73] px-6 py-5 text-[#f8fafc]'
+    : isRetro
+      ? 'bg-[#1e293b] border-b border-[#334155] px-6 py-5 text-gray-100'
+      : `${isDark ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'} border-b px-6 sm:px-8 py-5`;
 
-  const bodyClass = isRetro
-    ? 'bg-[#0f172a] text-gray-200'
-    : isDark
-      ? 'bg-slate-900 text-slate-200'
-      : 'bg-[#f8fafc] text-slate-800';
+  const bodyClass = isCleanUi
+    ? 'bg-[#1b2944] text-[#e2e8f0]'
+    : isRetro
+      ? 'bg-[#0f172a] text-gray-200'
+      : isDark
+        ? 'bg-slate-900 text-slate-200'
+        : 'bg-[#f8fafc] text-slate-800';
 
-  const footerClass = isRetro
-    ? 'bg-[#0f172a] border-t border-[#334155]'
-    : isDark
-      ? 'bg-slate-950 border-t border-slate-800'
-      : 'bg-white border-t border-slate-200 shadow-[0_-10px_30px_-15px_rgba(0,0,0,0.08)]';
+  const footerClass = isCleanUi
+    ? 'bg-[#162238] border-t border-[#324a73]'
+    : isRetro
+      ? 'bg-[#0f172a] border-t border-[#334155]'
+      : isDark
+        ? 'bg-slate-950 border-t border-slate-800'
+        : 'bg-white border-t border-slate-200 shadow-[0_-10px_30px_-15px_rgba(0,0,0,0.08)]';
 
   const tier = report.matchedTier;
   const tierStyle = getTierStyle(tier?.tone, isRetro, isDark);
@@ -106,18 +116,18 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({ report, charac
             <div className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[#F59E0B]" />
             <div className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[#F59E0B]" />
           </>
-        ) : (
+        ) : !isCleanUi ? (
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 via-indigo-500 to-cyan-500" />
-        )}
+        ) : null}
 
         {/* Header */}
         <div className={`shrink-0 flex flex-wrap justify-between items-start gap-3 ${headerClass}`}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1.5">
-              <span className={`px-2 py-0.5 text-[10px] font-mono tracking-widest uppercase rounded-sm ${isRetro ? 'bg-[#F59E0B] text-black font-bold' : 'bg-slate-800 text-white'}`}>
+              <span className={`px-2 py-0.5 text-[11px] font-medium rounded-sm ${isCleanUi ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40' : isRetro ? 'font-mono uppercase tracking-widest bg-[#F59E0B] text-black font-bold' : 'font-mono uppercase tracking-widest bg-slate-800 text-white'}`}>
                 {isRetro ? 'EVALUATION_REPORT' : '周期考核评定'}
               </span>
-              <span className={`px-2 py-0.5 text-[10px] font-mono rounded-sm border ${isRetro ? 'border-[#22d3ee]/40 text-[#22d3ee] bg-[#0f172a]' : isDark ? 'border-slate-700 text-cyan-300 bg-slate-900' : 'border-slate-300 text-slate-600 bg-slate-100'}`}>
+              <span className={`px-2 py-0.5 text-[11px] font-mono tabular-nums rounded-sm border ${isCleanUi ? 'border-[#3a5482] text-[#cbd5e1] bg-[#223354]' : isRetro ? 'border-[#22d3ee]/40 text-[#22d3ee] bg-[#0f172a]' : isDark ? 'border-slate-700 text-cyan-300 bg-slate-900' : 'border-slate-300 text-slate-600 bg-slate-100'}`}>
                 第 {report.triggerDay} 天
               </span>
             </div>
@@ -128,18 +138,18 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({ report, charac
               <RichText text={report.plan.title} inline />
             </h2>
             {report.plan.description && (
-              <p className={`text-xs mt-1.5 leading-relaxed ${isRetro ? 'text-slate-400 font-mono' : currentTheme.colors.textMuted}`}>
+              <p className={`text-xs mt-1.5 leading-relaxed ${isCleanUi ? 'text-[#8fa6c9]' : isRetro ? 'text-slate-400 font-mono' : currentTheme.colors.textMuted}`}>
                 <RichText text={report.plan.description} inline />
               </p>
             )}
           </div>
 
-          <div className={`shrink-0 px-3 py-2 border rounded-sm text-right ${isRetro ? 'bg-[#0f172a] border-[#334155]' : isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-            <div className={`text-[10px] font-mono uppercase ${currentTheme.colors.textMuted}`}>综合成绩</div>
-            <div className={`text-lg font-bold font-mono ${isRetro ? 'text-[#22d3ee]' : currentTheme.colors.accentColor}`}>
+          <div className={`shrink-0 px-3 py-2 border rounded-md text-right ${isCleanUi ? 'bg-[#223354] border-[#3a5482]' : isRetro ? 'bg-[#0f172a] border-[#334155]' : isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+            <div className={`text-[11px] ${isCleanUi ? 'text-[#8fa6c9]' : `font-mono uppercase ${currentTheme.colors.textMuted}`}`}>综合成绩</div>
+            <div className={`text-lg font-bold font-mono tabular-nums ${isCleanUi ? 'text-sky-300' : isRetro ? 'text-[#22d3ee]' : currentTheme.colors.accentColor}`}>
               {report.passedCount}/{report.totalCount} 项
             </div>
-            <div className={`text-[11px] font-mono ${currentTheme.colors.textMuted}`}>
+            <div className={`text-[11px] font-mono tabular-nums ${isCleanUi ? 'text-[#cbd5e1]' : currentTheme.colors.textMuted}`}>
               得分 {report.earnedScore} / {report.maxScore}
             </div>
           </div>
@@ -282,9 +292,11 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({ report, charac
             type="button"
             onClick={onConfirm}
             className={`px-6 py-2.5 text-sm font-bold tracking-wider transition-all ${
-              isRetro
-                ? 'bg-[#F59E0B] text-black hover:bg-[#fbbf24] font-mono rounded-none'
-                : `${currentTheme.colors.buttonPrimary} rounded-sm`
+              isCleanUi
+                ? 'bg-[#38bdf8] text-[#07111a] hover:bg-[#60ccf9] rounded-md'
+                : isRetro
+                  ? 'bg-[#F59E0B] text-black hover:bg-[#fbbf24] font-mono rounded-none'
+                  : `${currentTheme.colors.buttonPrimary} rounded-sm`
             }`}
           >
             签收考核评定

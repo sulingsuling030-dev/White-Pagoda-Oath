@@ -15,7 +15,7 @@ export enum LocationId {
 }
 
 // --- THEME TYPES ---
-export type ThemeId = 'WHITE_TOWER' | 'DEEP_DIVE' | 'RETRO_TERMINAL';
+export type ThemeId = 'WHITE_TOWER' | 'DEEP_DIVE' | 'RETRO_TERMINAL' | 'TACTICAL_DARK';
 
 export interface ThemeColors {
     // Backgrounds
@@ -539,6 +539,7 @@ export interface GameState {
   conversations: Partial<Record<CharacterId, ChatMessage[]>>;
   chatStates: Partial<Record<CharacterId, string>>;
   activeMissionId: string | null;
+  missionStates?: Record<string, MissionRecord>;
   actionCooldowns: Record<string, number>;
   hasUnreadMail: boolean;
   playerPosition: { x: number; y: number };
@@ -606,6 +607,8 @@ export interface EventChoice {
    * 能不能真的开打（T2/T3 两道门槛）由 gateCombat 判，不是这个字段的事。
    */
   startCombatId?: string;
+  /** 选了它即在终端派发/接取指定任务 */
+  acceptMissionId?: string;
 }
 
 /** 一个完整的剧情事件（数据） */
@@ -794,4 +797,70 @@ export interface EvaluationsData {
   enabled: boolean;
   plans: EvaluationPlan[];
 }
+
+// ============================================================
+// 任务系统框架（第 10 个数据文件 content/data/missions.json）
+//
+// 支持剧情派发与前置条件自动触发、多任务并行、终端手动交付领奖、
+// 以及不限时 / 限时（接取后 X 天 / 固定第 X 天）双模式。
+// ============================================================
+
+export type MissionCategory = 'MAIN' | 'CHARACTER' | 'SIDE';
+
+export type MissionTriggerMode = 'STORY_ONLY' | 'AUTO';
+
+export type MissionDeadline =
+  | { mode: 'NONE' }
+  | { mode: 'DAYS_AFTER_ACCEPT'; days: number }
+  | { mode: 'FIXED_DAY'; day: number };
+
+export interface MissionObjective {
+  id: string;
+  label: string;
+  /** true 时在任务进行中达成过一次即锁定完成（地点抵达类建议开启） */
+  sticky?: boolean;
+  conditions: EventConditions;
+}
+
+export interface MissionOutcome {
+  changes?: StatChange[];
+  setFlags?: Record<string, boolean>;
+  nextEventId?: string | null;
+  logText?: string;
+}
+
+export interface MissionDefinition {
+  id: string;
+  title: string;
+  category: MissionCategory;
+  sender: string;
+  characterId?: CharacterId;
+  description: string;
+  enabled: boolean;
+  triggerMode: MissionTriggerMode;
+  triggerConditions?: EventConditions;
+  deadline: MissionDeadline;
+  objectives: MissionObjective[];
+  rewards: MissionOutcome;
+  onExpire?: MissionOutcome;
+}
+
+export interface MissionsData {
+  version: number;
+  missions: MissionDefinition[];
+}
+
+export type MissionRuntimeStatus = 'ACTIVE' | 'CLAIMED' | 'EXPIRED';
+
+export interface MissionRecord {
+  status: MissionRuntimeStatus;
+  acceptedDay: number;
+  acceptedHour: number;
+  deadlineDay?: number;
+  completedObjectiveIds?: string[];
+  claimedDay?: number;
+  expiredDay?: number;
+  unread?: boolean;
+}
+
 

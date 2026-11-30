@@ -4,6 +4,7 @@ import { LogEntry } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { RichText } from './RichText';
 import { stripRichText } from '../engine/richText';
+import { isCleanUiTheme } from '../engine/uiTheme';
 
 interface GameLogProps {
   logs: LogEntry[];
@@ -22,10 +23,156 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
   const bottomRef = useRef<HTMLDivElement>(null);
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [logs]);
+
+  if (isCleanUi) {
+    return (
+      <div className="bg-transparent text-[#f1f5f9] flex flex-col h-full min-h-0 overflow-hidden font-sans">
+        <div className="relative px-5 h-11 border-b border-[#324a73] bg-[#162238] flex justify-between items-center shrink-0">
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/45 via-sky-300/15 to-transparent" />
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="w-1 h-4 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]" />
+            <h2 className="text-sm font-semibold text-[#f8fafc] tracking-wide">剧情日志</h2>
+          </div>
+          <span className="px-2 py-0.5 rounded-sm bg-[#223354] border border-[#354f7d] text-xs font-mono tabular-nums text-sky-300">
+            共 {logs.length} 条记录
+          </span>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-5 scroll-smooth custom-scrollbar">
+          {logs.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-[#8fa6c9] text-sm gap-3">
+              <div className="w-8 h-8 rounded-md bg-[#162238] border border-[#324a73] flex items-center justify-center">
+                <span aria-hidden="true" className="w-2.5 h-2.5 rotate-45 bg-sky-400/70 shadow-[0_0_8px_rgba(56,189,248,0.6)]" />
+              </div>
+              <span>暂无剧情记录，点击右侧地点或行动开始探索。</span>
+            </div>
+          ) : (
+            <div className="max-w-3xl mx-auto space-y-3 pb-4">
+              {logs.map((log, index) => {
+                const plainText = stripRichText(log.text);
+                const isNew = index === logs.length - 1;
+                const animClass = isNew ? 'animate-in fade-in duration-300' : '';
+
+                if (log.type === 'system') {
+                  const isWarning =
+                    plainText.includes('警报') ||
+                    plainText.includes('失败') ||
+                    plainText.includes('危险') ||
+                    plainText.includes('撤离') ||
+                    plainText.includes('侵蚀');
+                  const isSuccess =
+                    plainText.includes('获得') ||
+                    plainText.includes('成功') ||
+                    plainText.includes('提升') ||
+                    plainText.includes('恢复') ||
+                    plainText.includes('确认');
+
+                  const toneClass = isWarning
+                    ? 'border-rose-400/45 border-l-rose-400 bg-gradient-to-r from-rose-500/18 to-[#1a2742] text-rose-100'
+                    : isSuccess
+                      ? 'border-emerald-400/45 border-l-emerald-400 bg-gradient-to-r from-emerald-500/18 to-[#1a2742] text-emerald-100'
+                      : 'border-sky-400/45 border-l-sky-400 bg-gradient-to-r from-sky-500/16 to-[#1a2742] text-sky-100';
+                  const tagLabel = isWarning ? '系统警报' : isSuccess ? '执行确认' : '系统提示';
+                  const tagColor = isWarning
+                    ? 'text-rose-300'
+                    : isSuccess
+                      ? 'text-emerald-300'
+                      : 'text-sky-300';
+                  const dotColor = isWarning
+                    ? 'bg-rose-400'
+                    : isSuccess
+                      ? 'bg-emerald-400'
+                      : 'bg-sky-400';
+
+                  return (
+                    <div key={log.id} className={`relative overflow-hidden rounded-md border border-l-[3px] px-4 py-3 ${toneClass} ${animClass}`}>
+                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-current opacity-35" />
+                      <div className="flex items-baseline justify-between gap-3 mb-1">
+                        <span className={`text-xs font-semibold flex items-center gap-1.5 ${tagColor}`}>
+                          <span aria-hidden="true" className={`w-1.5 h-1.5 rotate-45 ${dotColor}`} />
+                          {tagLabel}
+                        </span>
+                        <span className="text-xs font-mono tabular-nums text-[#8fa6c9] shrink-0">
+                          第{log.day}天 {log.timeStr}
+                        </span>
+                      </div>
+                      <div className="text-sm leading-6 pl-3">
+                        <RichText text={log.text} inline />
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (log.type === 'action') {
+                  return (
+                    <div
+                      key={log.id}
+                      className={`relative flex items-baseline justify-between gap-4 rounded-md border border-[#354f7d] border-l-2 border-l-emerald-400 bg-gradient-to-r from-[#233659] to-[#1d2d4a] px-3.5 py-2.5 shadow-sm ${animClass}`}
+                    >
+                      <div className="flex items-baseline gap-2.5 min-w-0">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 shrink-0">
+                          <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" />
+                          行动
+                        </span>
+                        <span className="text-sm text-[#f8fafc] break-words">
+                          <RichText text={log.text} inline />
+                        </span>
+                      </div>
+                      <span className="text-xs font-mono tabular-nums text-[#8fa6c9] shrink-0">
+                        {log.timeStr}
+                      </span>
+                    </div>
+                  );
+                }
+
+                const isDialogue = plainText.includes('“') || plainText.includes('”');
+                return (
+                  <div
+                    key={log.id}
+                    className={`relative flex items-baseline gap-3.5 ${
+                      isDialogue
+                        ? 'rounded-md bg-gradient-to-r from-[#223557]/90 to-[#1b2a47]/80 border border-[#375282]/85 border-l-2 border-l-sky-400 px-3.5 py-2.5'
+                        : 'py-1.5 pl-1'
+                    } ${animClass}`}
+                  >
+                    {isDialogue && (
+                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-sky-400/40" />
+                    )}
+                    <div className="w-14 shrink-0 flex items-center justify-end gap-2">
+                      <span className="text-xs font-mono tabular-nums text-[#8fa6c9]">
+                        {log.timeStr}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rotate-45 shrink-0 ${
+                          isDialogue
+                            ? 'bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.7)]'
+                            : 'bg-[#4b6999]'
+                        }`}
+                      />
+                    </div>
+                    <div
+                      className={`flex-1 min-w-0 text-[15px] leading-7 font-serif pl-3 border-l border-[#2d436b] ${
+                        isDialogue ? 'text-[#f8fafc]' : 'text-[#dbe7f5]'
+                      }`}
+                    >
+                      <RichText text={log.text} inline={false} paragraphClassName="mb-1.5 last:mb-0" />
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} className="h-2" />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const getLogConfig = (log: LogEntry) => {
     const plainText = stripRichText(log.text);

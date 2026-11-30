@@ -1,8 +1,11 @@
 
 import React, { useState } from 'react';
-import { Character, CharacterClass, CharacterId } from '../../types';
+import { Character, CharacterId } from '../../types';
 import { useTheme } from '../../contexts/ThemeContext';
 import { RichText } from '../RichText';
+import { charStatLabel } from '../../content/labels';
+import { clampMeterPercent, getCharCoreSpecs, getCharPsycheSpecs, isCleanUiTheme } from '../../engine/uiTheme';
+import { TacticalSectionDivider } from '../TacticalFrame';
 
 interface StatBarProps {
     label: string;
@@ -260,6 +263,145 @@ const CharacterProfile: React.FC<CharacterProfileProps> = ({ char, onCharacterUp
     )
 }
 
+const CleanCharacterProfile: React.FC<{
+    char: Character;
+    onCharacterUpdate: (charId: CharacterId, updates: Partial<Character>) => void;
+    onBack: () => void;
+}> = ({ char, onCharacterUpdate, onBack }) => {
+    const coreSpecs = getCharCoreSpecs(char);
+    const psycheSpecs = getCharPsycheSpecs(char);
+
+    return (
+        <div className="h-full flex flex-col w-full bg-[#1b2944] text-[#f1f5f9] font-sans">
+            <div className="flex items-center gap-3 px-5 h-13 border-b border-[#324a73] bg-[#162238] shrink-0">
+                <button
+                    type="button"
+                    onClick={onBack}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium bg-[#223354] hover:bg-[#2a3f66] text-[#e2e8f0] hover:text-white border border-[#3a5482] transition-colors"
+                >
+                    返回
+                </button>
+                <span className="text-sm font-semibold text-[#f8fafc]">人员档案 · <span className="text-amber-300">{char.name}</span></span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar">
+                <div className="max-w-4xl mx-auto p-5 md:p-7 space-y-6">
+                    {/* 顶部名片 */}
+                    <div className="relative overflow-hidden rounded-lg bg-[#162238] hud-hatch border border-[#324a73] border-l-2 border-l-amber-400 p-5 flex flex-col sm:flex-row sm:items-center gap-5">
+                        <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-amber-300/50" />
+                        <div className={`w-16 h-16 rounded-lg flex items-center justify-center text-white text-2xl font-bold shrink-0 ring-2 ring-[#3a5482] shadow-md ${char.themeColor}`}>
+                            {char.id === CharacterId.ZERO ? 'Ø' : char.name.charAt(0)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-2.5">
+                                <h3 className="text-2xl font-bold text-[#f8fafc]">{char.name}</h3>
+                                <span className="px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200">
+                                    {char.class} · {char.rank}级 · {char.affiliation}
+                                </span>
+                            </div>
+                            <p className="mt-2 text-sm text-[#cbd5e1]">
+                                <RichText text={char.description} inline />
+                            </p>
+                        </div>
+                        <div className="rounded-md bg-gradient-to-br from-amber-500/20 to-[#1a2640] border border-amber-400/45 px-4 py-3 text-center shrink-0">
+                            <div className="text-xs text-amber-200">{charStatLabel('craving')}</div>
+                            <div className="text-2xl font-mono tabular-nums font-bold text-amber-300 mt-0.5">{char.craving}</div>
+                        </div>
+                    </div>
+
+                    {/* 数值区 */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="rounded-lg bg-[#162238] border border-[#324a73] p-5 space-y-4">
+                            <TacticalSectionDivider label="核心状态" tone="sky" />
+                            <div className="space-y-3.5">
+                                {coreSpecs.map(s => (
+                                    <div key={s.key}>
+                                        <div className="flex items-baseline justify-between text-xs mb-1">
+                                            <span className="text-[#cbd5e1]">{s.label}</span>
+                                            <span className="font-mono tabular-nums font-semibold text-[#f8fafc]">{s.value}</span>
+                                        </div>
+                                        <div className="relative h-2.5 w-full rounded-sm bg-[#0f172a] border border-[#2d436b] overflow-hidden p-[1px]">
+                                            <div
+                                                className={`h-full rounded-[1px] ${s.tone === 'ROSE' ? 'bg-gradient-to-r from-rose-500 to-pink-400' : s.tone === 'AMBER' ? 'bg-gradient-to-r from-amber-500 to-yellow-300' : s.tone === 'EMERALD' ? 'bg-gradient-to-r from-emerald-500 to-teal-300' : 'bg-gradient-to-r from-sky-500 to-cyan-300'}`}
+                                                style={{ width: `${clampMeterPercent(s.value, s.max)}%` }}
+                                            />
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-0 hud-bar-ticks" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="rounded-lg bg-[#162238] border border-[#324a73] p-5 space-y-4">
+                            <TacticalSectionDivider label="关系与倾向" tone="violet" />
+                            <div className="space-y-3.5">
+                                {psycheSpecs.map(s => (
+                                    <div key={s.key}>
+                                        <div className="flex items-baseline justify-between text-xs mb-1">
+                                            <span className="text-[#cbd5e1]">{s.label}</span>
+                                            <span className="font-mono tabular-nums font-semibold text-[#f8fafc]">{s.value}</span>
+                                        </div>
+                                        <div className="relative h-2.5 w-full rounded-sm bg-[#0f172a] border border-[#2d436b] overflow-hidden p-[1px]">
+                                            <div
+                                                className={`h-full rounded-[1px] ${s.tone === 'INDIGO' ? 'bg-gradient-to-r from-indigo-500 to-sky-400' : s.tone === 'ROSE' ? 'bg-gradient-to-r from-rose-500 to-pink-400' : 'bg-gradient-to-r from-amber-500 to-yellow-300'}`}
+                                                style={{ width: `${clampMeterPercent(s.value, s.max)}%` }}
+                                            />
+                                            <span aria-hidden="true" className="pointer-events-none absolute inset-0 hud-bar-ticks" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 精神体 */}
+                    <div className="relative overflow-hidden rounded-lg bg-gradient-to-r from-indigo-500/18 to-[#17233b] border border-indigo-400/40 border-l-2 border-l-indigo-400 p-5 flex items-center gap-4">
+                        <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-indigo-300/45" />
+                        <div className="w-12 h-12 rounded-md bg-indigo-500/25 border border-indigo-400/40 flex items-center justify-center text-indigo-200 shrink-0 shadow-[0_0_14px_rgba(99,102,241,0.3)]">
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" /></svg>
+                        </div>
+                        <div className="min-w-0">
+                            <div className="text-xs text-indigo-300">精神体 · 状态：{char.quantumBeast.status}</div>
+                            <div className="text-lg font-bold text-[#f8fafc] mt-0.5">{char.quantumBeast.name}</div>
+                            <p className="text-sm text-[#cbd5e1] mt-1"><RichText text={char.quantumBeast.description} inline /></p>
+                        </div>
+                    </div>
+
+                    {/* 档案条目 */}
+                    {char.profile && Object.entries(char.profile).some(([, v]) => v && String(v).trim()) && (
+                        <div className="rounded-lg bg-[#162238] border border-[#324a73] p-5 space-y-4">
+                            <TacticalSectionDivider label="档案条目" tone="amber" />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {(Object.entries(char.profile) as [string, string][])
+                                    .filter(([, v]) => v && String(v).trim())
+                                    .map(([key, value]) => (
+                                        <div key={key} className="rounded-md bg-[#223354] border border-[#354f7d] border-l-2 border-l-amber-400/70 p-3">
+                                            <div className="text-xs text-[#8fa6c9]">{PROFILE_ENTRY_LABELS[key] ?? key}</div>
+                                            <div className="text-sm text-[#f8fafc] mt-1 whitespace-pre-wrap">
+                                                <RichText text={value} inline />
+                                            </div>
+                                        </div>
+                                    ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 观察记录 */}
+                    <div className="space-y-2 pb-4">
+                        <label className="text-xs font-semibold text-[#8fa6c9] block">观察记录</label>
+                        <textarea
+                            className="w-full h-36 p-4 rounded-lg bg-[#162238] border border-[#324a73] focus:border-sky-400 text-sm text-[#f8fafc] leading-relaxed focus:outline-none resize-none"
+                            placeholder="输入备注..."
+                            value={char.notes || ''}
+                            onChange={(e) => onCharacterUpdate(char.id, { notes: e.target.value })}
+                        />
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 // --- MAIN SCREEN COMPONENT ---
 interface DatabaseScreenProps {
     characters: Character[];
@@ -272,8 +414,78 @@ export const DatabaseScreen: React.FC<DatabaseScreenProps> = ({ characters, onCh
     const [selectedId, setSelectedId] = useState<CharacterId | null>(null);
     const { currentTheme } = useTheme();
     const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const isCleanUi = isCleanUiTheme(currentTheme.id);
 
     const selectedCharacter = characters.find(c => c.id === selectedId);
+
+    if (isCleanUi) {
+        if (selectedCharacter) {
+            return (
+                <CleanCharacterProfile
+                    char={selectedCharacter}
+                    onCharacterUpdate={onCharacterUpdate}
+                    onBack={() => setSelectedId(null)}
+                />
+            );
+        }
+
+        const unlockedCount = characters.filter(c => !lockedIds.includes(c.id)).length;
+        return (
+            <div className="h-full flex flex-col bg-[#1b2944] text-[#f1f5f9] font-sans overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#324a73] bg-[#162238] flex items-baseline justify-between shrink-0">
+                    <h2 className="text-base font-bold text-[#f8fafc]">人员档案库</h2>
+                    <span className="text-xs font-mono tabular-nums text-amber-300">
+                        已收录 {unlockedCount} / {characters.length}
+                    </span>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                        {characters.map(char =>
+                            lockedIds.includes(char.id) ? (
+                                <div
+                                    key={char.id}
+                                    className="rounded-lg bg-[#162238] border border-dashed border-[#324a73] p-5 flex flex-col items-center justify-center min-h-[200px] opacity-65 select-none"
+                                >
+                                    <div className="w-14 h-14 rounded-full bg-[#223354] text-[#8fa6c9] flex items-center justify-center text-lg font-bold mb-3">
+                                        ?
+                                    </div>
+                                    <div className="text-sm font-semibold text-[#8fa6c9]">未知信号</div>
+                                    <div className="text-xs text-[#6e87b0] mt-1">尚未建档</div>
+                                </div>
+                            ) : (
+                                <button
+                                    key={char.id}
+                                    type="button"
+                                    onClick={() => setSelectedId(char.id)}
+                                    className="relative overflow-hidden rounded-lg bg-gradient-to-b from-[#233557] to-[#1b2944] hover:from-[#2b426b] hover:to-[#213354] border border-[#354f7d] hover:border-amber-400/70 hover:shadow-[0_0_18px_rgba(251,191,36,0.14)] p-5 flex flex-col items-center text-center transition-all group"
+                                >
+                                    <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-amber-400/35 group-hover:border-amber-300/80 transition-colors" />
+                                    <div className={`w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-bold mb-3 ring-2 ring-[#3a5482] shadow-md ${char.themeColor}`}>
+                                        {char.id === CharacterId.ZERO ? 'Ø' : char.name.charAt(0)}
+                                    </div>
+                                    <div className="text-base font-bold text-[#f8fafc] group-hover:text-amber-200 transition-colors truncate w-full">
+                                        {char.name}
+                                    </div>
+                                    <div className="text-xs text-[#cbd5e1] mt-1 flex items-center justify-center gap-1.5">
+                                        <span>{char.class}</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span className={char.rank === 'S' ? 'text-amber-300 font-semibold' : 'text-sky-300 font-semibold'}>
+                                            {char.rank}级
+                                        </span>
+                                    </div>
+                                    <div className="mt-4 pt-3 border-t border-[#2f456e] w-full flex items-baseline justify-between text-xs">
+                                        <span className="text-[#8fa6c9]">{charStatLabel('craving')}</span>
+                                        <span className="font-mono tabular-nums font-semibold text-amber-300">{char.craving}</span>
+                                    </div>
+                                </button>
+                            )
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     if (selectedCharacter) {
         return (

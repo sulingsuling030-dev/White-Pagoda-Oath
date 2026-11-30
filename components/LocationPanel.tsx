@@ -5,6 +5,8 @@ import { useTheme } from '../contexts/ThemeContext';
 import { evalActionCondition } from '../engine/conditions';
 import { getCooldownRemaining } from '../engine/actions';
 import { RichText } from './RichText';
+import { isCleanUiTheme, ZONE_NAMES } from '../engine/uiTheme';
+import { TacticalSectionDivider } from './TacticalFrame';
 
 interface LocationPanelProps {
   location: GameLocation;
@@ -50,7 +52,143 @@ const getZoneTheme = (zone: ZoneId, isRetro: boolean, isDark: boolean) => {
 export const LocationPanel: React.FC<LocationPanelProps> = ({ location, characters, player, gameState, onAction, onLeave, weather }) => {
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
   const isDark = currentTheme.mode === 'dark';
+
+  if (isCleanUi) {
+    const zoneAccent: Record<ZoneId, { text: string; bar: string; borderLeft: string; line: string }> = {
+      WHITE_CORE: {
+        text: 'text-sky-300',
+        bar: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]',
+        borderLeft: 'border-l-sky-400',
+        line: 'from-sky-400/50 via-sky-300/15 to-transparent',
+      },
+      WARM_HEARTH: {
+        text: 'text-emerald-300',
+        bar: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]',
+        borderLeft: 'border-l-emerald-400',
+        line: 'from-emerald-400/50 via-emerald-300/15 to-transparent',
+      },
+      IRON_CAGE: {
+        text: 'text-amber-300',
+        bar: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]',
+        borderLeft: 'border-l-amber-400',
+        line: 'from-amber-400/50 via-amber-300/15 to-transparent',
+      },
+      GRAY_ZONE: {
+        text: 'text-violet-300',
+        bar: 'bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.7)]',
+        borderLeft: 'border-l-violet-400',
+        line: 'from-violet-400/50 via-violet-300/15 to-transparent',
+      },
+    };
+    const zStyle = zoneAccent[location.zone];
+
+    return (
+      <div className="h-full flex flex-col overflow-hidden bg-transparent text-[#f1f5f9]">
+        <div className="relative px-4 h-11 border-b border-[#324a73] bg-[#162238] shrink-0 flex items-center justify-between gap-3">
+          <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r ${zStyle.line}`} />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span aria-hidden="true" className={`w-1 h-4 rounded-full shrink-0 ${zStyle.bar}`} />
+            <h2 className="text-sm font-semibold text-[#f8fafc] truncate">{location.name}</h2>
+            <span className={`text-xs font-medium shrink-0 ${zStyle.text}`}>
+              · {ZONE_NAMES[location.zone]}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onLeave}
+            className="px-2.5 py-1 rounded text-xs font-medium text-[#e2e8f0] hover:text-white bg-[#223354] hover:bg-[#2a3f66] border border-[#3a5482] transition-colors whitespace-nowrap shrink-0"
+          >
+            返回地图
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+          <div className={`relative overflow-hidden rounded-md bg-[#162238]/85 hud-hatch border border-[#2d436b] border-l-2 ${zStyle.borderLeft} px-3.5 py-3`}>
+            <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-sky-400/40" />
+            <p className="text-xs leading-6 text-[#cbd5e1]">
+              <RichText text={location.description} inline />
+            </p>
+          </div>
+
+          {weather !== WeatherType.SUNNY && (
+            <div className="rounded-md bg-gradient-to-r from-amber-500/15 to-[#18253f] border border-amber-400/40 border-l-2 border-l-amber-400 px-3.5 py-2.5 text-xs text-amber-100">
+              <span className="font-semibold text-amber-300 mr-2">天气提示</span>
+              <span>
+                {weather === WeatherType.RAINY && location.id === 'GARDEN'
+                  ? '雨水滋润了植物，空气格外清新。'
+                  : weather === WeatherType.STORM
+                    ? '雷暴干扰了部分设施的运作效率。'
+                    : weather === WeatherType.FOGGY
+                      ? '浓雾笼罩，视野受限。'
+                      : '阴雨连绵。'}
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <TacticalSectionDivider label="可用行动" tone="sky" />
+            {location.actions.map((action) => {
+              const canAfford = player.stamina >= action.staminaCost;
+              const conditionOk = evalActionCondition(gameState, action.condition);
+              const cooldownRemaining = getCooldownRemaining(gameState, action.id);
+              const onCooldown = cooldownRemaining > 0;
+              const isAvailable = canAfford && conditionOk && !onCooldown;
+
+              let disabledReason: string | null = null;
+              if (!conditionOk) {
+                disabledReason = action.disabledText || '条件未满足';
+              } else if (onCooldown) {
+                disabledReason = `冷却中，剩余约 ${Math.ceil(cooldownRemaining)} 小时`;
+              } else if (!canAfford) {
+                disabledReason = '体力不足';
+              }
+
+              return (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => isAvailable && onAction(action)}
+                  disabled={!isAvailable}
+                  className={`relative overflow-hidden w-full text-left p-3.5 rounded-md border transition-all duration-200 ${
+                    isAvailable
+                      ? 'bg-gradient-to-r from-[#24385c] to-[#1d2e4c] hover:from-[#2b436e] hover:to-[#223659] border-[#354f7d] border-l-2 border-l-sky-400 hover:border-sky-400/75 hover:shadow-[0_0_16px_rgba(56,189,248,0.14)] cursor-pointer group'
+                      : 'bg-[#152036] border-[#293c5e] opacity-60 cursor-not-allowed'
+                  }`}
+                >
+                  {isAvailable && (
+                    <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-sky-400/35 group-hover:border-sky-300/80 transition-colors" />
+                  )}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className={`text-sm font-semibold flex items-center gap-2 ${isAvailable ? 'text-[#f8fafc] group-hover:text-sky-300' : 'text-[#8fa6c9]'}`}>
+                      <span aria-hidden="true" className={`w-1.5 h-1.5 rotate-45 shrink-0 transition-transform group-hover:scale-125 ${isAvailable ? 'bg-sky-400' : 'bg-[#6b84ad]'}`} />
+                      {action.label}
+                    </span>
+                    <span className="text-xs font-mono tabular-nums shrink-0 flex items-center gap-1.5">
+                      <span className={`px-1.5 py-0.5 rounded-sm border ${
+                        action.staminaCost > 0
+                          ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300'
+                          : 'bg-[#162238] border-[#2d436b] text-[#8fa6c9]'
+                      }`}>
+                        -{action.staminaCost} 体力
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-sm bg-sky-500/12 border border-sky-400/30 text-sky-300">
+                        {action.timeCost} 小时
+                      </span>
+                    </span>
+                  </div>
+                  <div className={`text-xs mt-1.5 pl-3.5 leading-relaxed ${isAvailable ? 'text-[#cbd5e1]' : 'text-amber-300/80'}`}>
+                    <RichText text={disabledReason ?? action.description} inline />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const theme = getZoneTheme(location.zone, isRetro, isDark);
   

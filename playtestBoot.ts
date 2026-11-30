@@ -41,6 +41,8 @@ export interface PlaytestPayload {
     patch?: PlaytestPatch;
     /** 运行时剧情覆盖（免重新打包预览草稿） */
     events?: unknown[];
+    /** 运行时任务覆盖（免重新打包预览草稿任务） */
+    missions?: unknown;
 }
 
 // ---------------------------------------------------------------

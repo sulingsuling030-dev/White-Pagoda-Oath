@@ -1,15 +1,23 @@
 
-import React, { useState } from 'react';
-import { Character, CharacterId, LinkerModule, PlayerStats, StatChange, ChatMessage } from '../types';
+import React, { useEffect, useState } from 'react';
+import { Character, CharacterId, LinkerModule, PlayerStats, StatChange, ChatMessage, GameState, MissionsData } from '../types';
+import type { TerminalMissionCounts } from '../engine/missions';
 import { TowerProtocolScreen } from './screens/TowerProtocolScreen';
 import { DatabaseScreen } from './screens/DatabaseScreen';
 import { PrivateCommsScreen } from './screens/MentalSyncScreen';
 import { ForumScreen } from './screens/ForumScreen';
 import { useTheme } from '../contexts/ThemeContext';
+import { isCleanUiTheme } from '../engine/uiTheme';
+import { TacticalCorners, TowerCrestIcon } from './TacticalFrame';
 
 interface NeuralLinkerProps {
   characters: Record<CharacterId, Character>;
   player: PlayerStats;
+  gameState: GameState;
+  missionsData: MissionsData;
+  missionCounts: TerminalMissionCounts;
+  onClaimMission: (missionId: string) => void;
+  onMarkMissionsRead?: () => void;
   onClose: () => void;
   onStatChange: (changes: StatChange[], logText?: string) => void;
   onCharacterUpdate: (charId: CharacterId, updates: Partial<Character>) => void;
@@ -25,6 +33,7 @@ interface NeuralLinkerProps {
   onOpenSaveLoad?: (mode: 'SAVE' | 'LOAD') => void;
   onSave?: () => void;
   onLogout?: () => void;
+  initialModule?: LinkerModule;
 }
 
 type ThemeColor = 'cyan' | 'amber' | 'violet' | 'emerald';
@@ -67,6 +76,11 @@ const MODULES: { id: LinkerModule; name: string; subtitle: string; icon: React.R
 export const NeuralLinker: React.FC<NeuralLinkerProps> = ({ 
     characters, 
     player, 
+    gameState,
+    missionsData,
+    missionCounts,
+    onClaimMission,
+    onMarkMissionsRead,
     onClose, 
     onStatChange, 
     onCharacterUpdate,
@@ -76,13 +90,193 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
     activeMissionId,
     onAcceptMission,
     onOpenSaveLoad,
-    lockedIds = []
+    lockedIds = [],
+    initialModule = 'TOWER_PROTOCOL',
 }) => {
-  const [activeModule, setActiveModule] = useState<LinkerModule>('TOWER_PROTOCOL');
+  const [activeModule, setActiveModule] = useState<LinkerModule>(initialModule);
   const { currentTheme } = useTheme();
   const isRetro = currentTheme.id === 'RETRO_TERMINAL';
-  
+  const isCleanUi = isCleanUiTheme(currentTheme.id);
+
+  useEffect(() => {
+    setActiveModule(initialModule);
+  }, [initialModule]);
+
+  useEffect(() => {
+    if (activeModule === 'TOWER_PROTOCOL') {
+      onMarkMissionsRead?.();
+    }
+  }, [activeModule, onMarkMissionsRead]);
+
   const selectedModule = MODULES.find(m => m.id === activeModule)!;
+
+  const renderTerminalBadge = () => {
+    if (missionCounts.claimableCount > 0) {
+      return (
+        <span className="px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 tabular-nums">
+          {missionCounts.claimableCount}
+        </span>
+      );
+    }
+    if (missionCounts.unreadCount > 0) {
+      return <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />;
+    }
+    return null;
+  };
+
+  if (isCleanUi) {
+    const cleanTabStyle: Record<ThemeColor, { active: string; icon: string }> = {
+      cyan: {
+        active: 'bg-sky-500/20 text-sky-200 border-sky-400/50 font-semibold',
+        icon: 'text-sky-300',
+      },
+      amber: {
+        active: 'bg-amber-500/20 text-amber-200 border-amber-400/50 font-semibold',
+        icon: 'text-amber-300',
+      },
+      violet: {
+        active: 'bg-violet-500/20 text-violet-200 border-violet-400/50 font-semibold',
+        icon: 'text-violet-300',
+      },
+      emerald: {
+        active: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50 font-semibold',
+        icon: 'text-emerald-300',
+      },
+    };
+
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 md:p-5 bg-[#091122]/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="relative w-full h-full md:max-w-6xl md:h-[90vh] md:max-h-[820px] flex flex-col md:flex-row overflow-hidden bg-[#1b2944] border border-[#3a5482] md:rounded-lg shadow-[0_20px_50px_rgba(4,9,20,0.65)] text-[#f1f5f9] font-sans">
+          <TacticalCorners tone="sky" />
+          {/* Desktop Sidebar */}
+          <aside className="hidden md:flex w-56 flex-col shrink-0 bg-[#162238] border-r border-[#324a73]">
+            <div className="relative px-5 py-4 border-b border-[#324a73] hud-hatch">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/50 via-sky-300/15 to-transparent" />
+              <div className="flex items-center gap-2">
+                <TowerCrestIcon className="w-4 h-4 text-sky-400 drop-shadow-[0_0_6px_rgba(56,189,248,0.65)] shrink-0" />
+                <h1 className="text-base font-bold text-[#f8fafc] tracking-wide">白塔终端</h1>
+              </div>
+              <p className="text-xs text-sky-300/90 mt-1 pl-6">功能面板</p>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              {MODULES.map(m => {
+                const active = activeModule === m.id;
+                const tabTone = cleanTabStyle[m.theme];
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => !m.disabled && setActiveModule(m.id)}
+                    disabled={m.disabled}
+                    className={`w-full px-3.5 py-2.5 rounded-md text-left flex items-center justify-between gap-2 transition-colors border ${
+                      active
+                        ? `${tabTone.active} border-l-2`
+                        : 'text-[#cbd5e1] hover:bg-[#223354] hover:text-white border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span className={`shrink-0 ${active ? tabTone.icon : 'text-[#8fa6c9]'}`}>{m.icon}</span>
+                      <span className="text-sm">{m.name}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {m.id === 'TOWER_PROTOCOL' && renderTerminalBadge()}
+                      {active && <span aria-hidden="true" className={`w-1.5 h-1.5 rotate-45 bg-current shrink-0 ${tabTone.icon}`} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="p-3.5 border-t border-[#324a73]">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2 px-3 rounded-md text-xs font-medium text-[#e2e8f0] hover:text-white bg-[#223354] hover:bg-[#2a3f66] border border-[#3a5482] transition-colors"
+              >
+                关闭
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Content */}
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#1b2944]">
+            <header className="relative px-5 h-14 border-b border-[#324a73] bg-[#162238] flex items-center justify-between shrink-0">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/45 via-sky-300/15 to-transparent" />
+              <div className="flex items-center gap-2.5">
+                <span className={cleanTabStyle[selectedModule.theme].icon}>{selectedModule.icon}</span>
+                <h2 className="text-base font-bold text-[#f8fafc]">{selectedModule.name}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="关闭终端"
+                className="px-3 py-1.5 rounded-md text-xs font-medium text-[#e2e8f0] hover:text-white bg-[#223354] hover:bg-[#2a3f66] border border-[#3a5482] transition-colors md:hidden"
+              >
+                关闭
+              </button>
+            </header>
+
+            <main className="flex-1 overflow-y-auto relative custom-scrollbar min-h-0">
+              {activeModule === 'TOWER_PROTOCOL' && (
+                <TowerProtocolScreen
+                  player={player}
+                  gameState={gameState}
+                  missionsData={missionsData}
+                  activeMissionId={activeMissionId}
+                  onAcceptMission={onAcceptMission}
+                  onClaimMission={onClaimMission}
+                  onOpenSaveLoad={onOpenSaveLoad}
+                />
+              )}
+              {activeModule === 'DATABASE' && (
+                <DatabaseScreen
+                  characters={Object.values(characters).filter((c: Character) => c.id !== CharacterId.NONE)}
+                  onCharacterUpdate={onCharacterUpdate}
+                  lockedIds={lockedIds}
+                />
+              )}
+              {activeModule === 'MENTAL_SYNC' && (
+                <PrivateCommsScreen
+                  characters={characters}
+                  player={player}
+                  onSendMessage={onSendMessage}
+                  conversations={conversations}
+                  chatStates={chatStates}
+                  lockedIds={lockedIds}
+                />
+              )}
+              {activeModule === 'FORUM' && <ForumScreen />}
+            </main>
+
+            {/* Mobile Bottom Nav */}
+            <nav className="md:hidden flex justify-around items-center p-1.5 bg-[#162238] border-t border-[#324a73] shrink-0">
+              {MODULES.map(m => {
+                const active = activeModule === m.id;
+                const tabTone = cleanTabStyle[m.theme];
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => !m.disabled && setActiveModule(m.id)}
+                    className={`relative flex flex-col items-center justify-center py-2 px-3 rounded-md flex-1 transition-colors border ${
+                      active ? tabTone.active : 'text-[#8fa6c9] border-transparent'
+                    }`}
+                  >
+                    {m.icon}
+                    <span className="text-xs font-medium mt-1">{m.name}</span>
+                    {m.id === 'TOWER_PROTOCOL' && (missionCounts.claimableCount > 0 || missionCounts.unreadCount > 0) && (
+                      <span className={`absolute top-1.5 right-3 w-2 h-2 rounded-full ${missionCounts.claimableCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // --- STYLES CONFIG ---
   // Industrial / Military: Aggressive corners using polygon clip-path
@@ -195,10 +389,13 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
                 `}
               >
                 <div className={`shrink-0 transform skew-x-[10deg] ${isRetro && activeModule === m.id ? 'text-[#0f172a]' : ''}`}>{m.icon}</div>
-                <div className="transform skew-x-[10deg]">
+                <div className="transform skew-x-[10deg] flex-1 min-w-0">
                   <div className={`text-sm font-bold truncate ${isRetro ? 'font-mono uppercase tracking-wider' : ''}`}>{m.name}</div>
                   <div className={`text-[10px] font-mono tracking-tighter uppercase opacity-70 ${isRetro && activeModule === m.id ? 'text-[#0f172a]/80 font-bold' : ''}`}>{m.subtitle}</div>
                 </div>
+                {m.id === 'TOWER_PROTOCOL' && (missionCounts.claimableCount > 0 || missionCounts.unreadCount > 0) && (
+                  <span className="transform skew-x-[10deg] shrink-0">{renderTerminalBadge()}</span>
+                )}
               </button>
             ))}
           </div>
@@ -249,9 +446,12 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
 
           <main className={`flex-1 overflow-y-auto relative scroll-smooth custom-scrollbar`}>
             {activeModule === 'TOWER_PROTOCOL' && <TowerProtocolScreen 
-              player={player} 
+              player={player}
+              gameState={gameState}
+              missionsData={missionsData}
               activeMissionId={activeMissionId}
               onAcceptMission={onAcceptMission}
+              onClaimMission={onClaimMission}
               onOpenSaveLoad={onOpenSaveLoad}
             />}
             {activeModule === 'DATABASE' && <DatabaseScreen characters={Object.values(characters).filter((c: Character) => c.id !== CharacterId.NONE)} onCharacterUpdate={onCharacterUpdate} lockedIds={lockedIds} />}

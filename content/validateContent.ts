@@ -15,7 +15,7 @@
 // 因为它需要跨文件引用表，且要给 UI 跳转信息。
 // ============================================================
 
-import type { GameEvent, Character, GameLocation, EventConditions, CalendarData, CombatData, StatLabelsData, ChatsData, EvaluationsData } from '../types';
+import type { GameEvent, Character, GameLocation, EventConditions, CalendarData, CombatData, StatLabelsData, ChatsData, EvaluationsData, MissionsData } from '../types';
 import { ACTION_SPECIALS } from '../types';
 import type { ActionSpecial } from '../types';
 import type { UnlockRule } from './progress';
@@ -54,6 +54,7 @@ const STAGES = new Set(['初识', '试探', '羁绊', '亲密', '誓约']);
  */
 export interface CombatRefs {
     encounterIds?: Iterable<string>;
+    missionIds?: Iterable<string>;
 }
 
 /** 读一个「挂载战斗的载体」上的 startCombatId；类型不对返回 null（由调用方报 error） */
@@ -90,6 +91,7 @@ const validateCombatLink = (
 export function validateEvents(raw: unknown, refs?: CombatRefs): DataIssue[] {
     if (!Array.isArray(raw)) return [{ level: 'error', at: 'events', text: '整体不是数组' }];
     const encounterIds = refSet(refs?.encounterIds);
+    const missionIds = refSet(refs?.missionIds);
     const issues: DataIssue[] = [];
     raw.forEach((e, i) => {
         const at = `events[${i}]${isObj(e) && isStr(e.id) ? ' ' + e.id : ''}`;
@@ -115,6 +117,13 @@ export function validateEvents(raw: unknown, refs?: CombatRefs): DataIssue[] {
                 if (!isStr(c.text) || !c.text.trim()) issues.push({ level: 'warn', at: cat, text: '选项文本为空' });
                 // 一次性战斗入口（EventChoice.startCombatId）：与地点行动共用同一份死链规则
                 validateCombatLink(c, cat, encounterIds, issues);
+                if (c.acceptMissionId !== undefined) {
+                    if (!isStr(c.acceptMissionId) || !c.acceptMissionId.trim()) {
+                        issues.push({ level: 'error', at: cat, text: 'acceptMissionId 必须是非空字符串' });
+                    } else if (missionIds && !missionIds.has(c.acceptMissionId)) {
+                        issues.push({ level: 'error', at: cat, text: `acceptMissionId「${c.acceptMissionId}」在 missions.json 里不存在` });
+                    }
+                }
                 if (c.nextEventId !== undefined && !isStr(c.nextEventId)) issues.push({ level: 'error', at: cat, text: 'nextEventId 不是字符串' });
                 if (c.effects !== undefined && !Array.isArray(c.effects)) issues.push({ level: 'error', at: cat, text: 'effects 不是数组' });
                 if (Array.isArray(c.effects)) {
@@ -945,6 +954,192 @@ export function sanitizeEvaluations(raw: unknown): unknown {
 }
 
 // ---------------------------------------------------------------
+// 任务系统（missions.json，第 10 个数据文件）
+// ---------------------------------------------------------------
+
+const MISSION_CATEGORIES = new Set(['MAIN', 'CHARACTER', 'SIDE']);
+const MISSION_TRIGGER_MODES = new Set(['STORY_ONLY', 'AUTO']);
+const MISSION_DEADLINE_MODES = new Set(['NONE', 'DAYS_AFTER_ACCEPT', 'FIXED_DAY']);
+
+export interface MissionsRefs {
+    characterIds?: Iterable<string>;
+    locationIds?: Iterable<string>;
+    eventIds?: Iterable<string>;
+}
+
+const validateOutcomeBlock = (
+    block: unknown,
+    at: string,
+    charIds: Set<string> | null,
+    eventIds: Set<string> | null,
+    issues: DataIssue[],
+) => {
+    if (!isObj(block)) {
+        issues.push({ level: 'error', at, text: '结算块不是对象' });
+        return;
+    }
+    if (block.changes !== undefined) {
+        if (!Array.isArray(block.changes)) {
+            issues.push({ level: 'error', at: `${at}.changes`, text: 'changes 不是数组' });
+        } else {
+            block.changes.forEach((ch, ci) => {
+                if (!isObj(ch) || !isStr(ch.target) || !isStr(ch.stat) || !isNum(ch.value)) {
+                    issues.push({ level: 'error', at: `${at}.changes[${ci}]`, text: 'change 需要 {target, stat, value:number}' });
+                } else if (ch.target !== 'PLAYER' && charIds && !charIds.has(ch.target)) {
+                    issues.push({ level: 'warn', at: `${at}.changes[${ci}]`, text: `目标角色「${ch.target}」不存在于 characters.json` });
+                }
+            });
+        }
+    }
+    if (block.setFlags !== undefined && !isObj(block.setFlags)) {
+        issues.push({ level: 'error', at: `${at}.setFlags`, text: 'setFlags 不是对象' });
+    }
+    if (block.nextEventId !== undefined && block.nextEventId !== null) {
+        if (!isStr(block.nextEventId)) {
+            issues.push({ level: 'error', at: `${at}.nextEventId`, text: 'nextEventId 必须是字符串或 null' });
+        } else if (block.nextEventId.trim() && eventIds && !eventIds.has(block.nextEventId)) {
+            issues.push({ level: 'error', at: `${at}.nextEventId`, text: `nextEventId「${block.nextEventId}」不存在于 events.json` });
+        }
+    }
+    if (block.logText !== undefined && !isStr(block.logText)) {
+        issues.push({ level: 'warn', at: `${at}.logText`, text: 'logText 不是字符串' });
+    }
+};
+
+export function validateMissions(raw: unknown, refs?: MissionsRefs): DataIssue[] {
+    if (!isObj(raw)) return [{ level: 'error', at: 'missions', text: '整体不是对象' }];
+    const issues: DataIssue[] = [];
+    const err = (at: string, text: string) => issues.push({ level: 'error', at, text });
+    const warn = (at: string, text: string) => issues.push({ level: 'warn', at, text });
+
+    const charIds = refSet(refs?.characterIds);
+    const locIds = refSet(refs?.locationIds);
+    const eventIds = refSet(refs?.eventIds);
+
+    if (!Array.isArray(raw.missions)) {
+        err('missions.missions', 'missions 不是数组');
+        return issues;
+    }
+
+    const seenIds = new Set<string>();
+    raw.missions.forEach((m, idx) => {
+        const at = `missions.missions[${idx}]${isObj(m) && isStr(m.id) ? ' ' + m.id : ''}`;
+        if (!isObj(m)) { err(at, '任务条目不是对象'); return; }
+        if (!isStr(m.id) || !m.id.trim()) err(at, '缺少任务 id');
+        else if (seenIds.has(m.id)) err(at, `任务 id「${m.id}」重复`);
+        else seenIds.add(m.id);
+
+        if (!isStr(m.title) || !m.title.trim()) warn(at, '缺少 title（任务标题）');
+        if (m.category !== undefined && (!isStr(m.category) || !MISSION_CATEGORIES.has(m.category))) {
+            err(`${at}.category`, 'category 必须是 MAIN / CHARACTER / SIDE');
+        }
+        if (m.sender !== undefined && !isStr(m.sender)) warn(`${at}.sender`, 'sender 不是字符串');
+        if (m.characterId !== undefined && m.characterId !== 'NONE' && charIds && !charIds.has(String(m.characterId))) {
+            warn(`${at}.characterId`, `关联角色「${String(m.characterId)}」不存在于 characters.json`);
+        }
+        if (m.description !== undefined && !isStr(m.description)) warn(`${at}.description`, 'description 不是字符串');
+        if (m.enabled !== undefined && !isBool(m.enabled)) err(`${at}.enabled`, 'enabled 必须是布尔值');
+
+        if (!isStr(m.triggerMode) || !MISSION_TRIGGER_MODES.has(m.triggerMode)) {
+            err(`${at}.triggerMode`, 'triggerMode 必须是 STORY_ONLY 或 AUTO');
+        }
+        if (m.triggerConditions !== undefined) {
+            validateConditions(m.triggerConditions, `${at}.triggerConditions`, issues);
+        }
+
+        const dl = m.deadline;
+        if (!isObj(dl)) {
+            err(`${at}.deadline`, 'deadline 缺失或不是对象');
+        } else if (!isStr(dl.mode) || !MISSION_DEADLINE_MODES.has(dl.mode)) {
+            err(`${at}.deadline.mode`, 'deadline.mode 必须是 NONE / DAYS_AFTER_ACCEPT / FIXED_DAY');
+        } else if (dl.mode === 'DAYS_AFTER_ACCEPT') {
+            if (!isNum(dl.days) || !Number.isInteger(dl.days) || dl.days < 0) {
+                err(`${at}.deadline.days`, 'days 必须是 >= 0 的整数');
+            }
+        } else if (dl.mode === 'FIXED_DAY') {
+            if (!isNum(dl.day) || !Number.isInteger(dl.day) || dl.day < 1) {
+                err(`${at}.deadline.day`, 'day 必须是 >= 1 的整数');
+            }
+        }
+
+        if (!Array.isArray(m.objectives) || m.objectives.length === 0) {
+            err(`${at}.objectives`, 'objectives 至少需要 1 项任务目标');
+        } else {
+            const seenObjIds = new Set<string>();
+            m.objectives.forEach((obj, oi) => {
+                const oat = `${at}.objectives[${oi}]`;
+                if (!isObj(obj)) { err(oat, '目标不是对象'); return; }
+                if (!isStr(obj.id) || !obj.id.trim()) err(oat, '目标缺少 id');
+                else if (seenObjIds.has(obj.id)) err(oat, `目标 id「${obj.id}」重复`);
+                else seenObjIds.add(obj.id);
+                if (!isStr(obj.label) || !obj.label.trim()) warn(oat, '目标缺少说明文案 label');
+                if (obj.sticky !== undefined && !isBool(obj.sticky)) err(`${oat}.sticky`, 'sticky 必须是布尔值');
+                if (!isObj(obj.conditions)) {
+                    err(`${oat}.conditions`, '目标缺少 conditions 条件对象');
+                } else {
+                    validateConditions(obj.conditions, `${oat}.conditions`, issues);
+                    if (isStr(obj.conditions.locationId) && locIds && !locIds.has(obj.conditions.locationId)) {
+                        warn(`${oat}.conditions.locationId`, `地点「${obj.conditions.locationId}」不存在`);
+                    }
+                    if (Array.isArray(obj.conditions.eventsCompleted) && eventIds) {
+                        obj.conditions.eventsCompleted.forEach((eid: unknown) => {
+                            if (isStr(eid) && !eventIds.has(eid)) {
+                                warn(`${oat}.conditions.eventsCompleted`, `事件「${eid}」不存在`);
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        if (m.rewards === undefined) {
+            err(`${at}.rewards`, '缺少 rewards 奖励配置');
+        } else {
+            validateOutcomeBlock(m.rewards, `${at}.rewards`, charIds, eventIds, issues);
+        }
+
+        if (m.onExpire !== undefined) {
+            validateOutcomeBlock(m.onExpire, `${at}.onExpire`, charIds, eventIds, issues);
+        }
+    });
+
+    return issues;
+}
+
+export function sanitizeMissions(raw: unknown): unknown {
+    if (!isObj(raw)) return { version: 1, missions: [] };
+    const list = Array.isArray(raw.missions) ? raw.missions : [];
+    const missions = list
+        .filter((m): m is Record<string, unknown> => isObj(m) && isStr(m.id) && !!m.id.trim())
+        .map(m => {
+            const triggerMode = isStr(m.triggerMode) && MISSION_TRIGGER_MODES.has(m.triggerMode) ? m.triggerMode : 'STORY_ONLY';
+            const dl = isObj(m.deadline) && isStr(m.deadline.mode) && MISSION_DEADLINE_MODES.has(m.deadline.mode)
+                ? m.deadline
+                : { mode: 'NONE' };
+            const objectives = Array.isArray(m.objectives)
+                ? m.objectives.filter((o): o is Record<string, unknown> => isObj(o) && isStr(o.id) && !!o.id.trim() && isObj(o.conditions))
+                : [];
+            return {
+                ...m,
+                title: isStr(m.title) ? m.title : m.id,
+                category: isStr(m.category) && MISSION_CATEGORIES.has(m.category) ? m.category : 'SIDE',
+                sender: isStr(m.sender) ? m.sender : '白塔系统',
+                description: isStr(m.description) ? m.description : '',
+                enabled: isBool(m.enabled) ? m.enabled : true,
+                triggerMode,
+                deadline: dl,
+                objectives,
+                rewards: isObj(m.rewards) ? m.rewards : {},
+            };
+        });
+    return {
+        ...raw,
+        version: isNum(raw.version) ? raw.version : 1,
+        missions,
+    };
+}
+
+// ---------------------------------------------------------------
 // 条件块（事件 conditions / 行动 condition / 解锁 conditions 共用）
 // ---------------------------------------------------------------
 
@@ -994,6 +1189,8 @@ export interface ContentDocLike {
     chats: unknown;
     /** 月度考核（第 9 个数据文件）。同批道理同上，必须与 EditorDoc.evaluations 一起加 */
     evaluations: unknown;
+    /** 任务系统（第 10 个数据文件）。同批道理同上，必须与 EditorDoc.missions 一起加 */
+    missions: unknown;
 }
 
 /**
@@ -1027,13 +1224,33 @@ const eventIdsOf = (raw: unknown): string[] => {
         .filter(id => id !== '');
 };
 
+const locationIdsOf = (raw: unknown): string[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter((l): l is Record<string, unknown> => isObj(l))
+        .map(l => (isStr(l['id']) ? l['id'] : ''))
+        .filter(id => id !== '');
+};
+
+const missionIdsOf = (raw: unknown): string[] => {
+    if (!isObj(raw) || !Array.isArray(raw['missions'])) return [];
+    return raw['missions']
+        .filter((m): m is Record<string, unknown> => isObj(m))
+        .map(m => (isStr(m['id']) ? m['id'] : ''))
+        .filter(id => id !== '');
+};
+
 export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarRefs): DataIssue[] {
     // 战斗入口横跨三个文件（events / locations / combats），死链检查必须由
     // 同时握有全部文件的一方把引用喂进去 —— 不传的话两个载体只做结构校验，
     // 「遭遇被删了但按钮还指着它」会静默溜过保存。
-    const combatRefs: CombatRefs = { encounterIds: combatEncounterIds(doc.combats) };
+    const combatRefs: CombatRefs = {
+        encounterIds: combatEncounterIds(doc.combats),
+        missionIds: missionIdsOf(doc.missions),
+    };
     const charIds = characterIdsOf(doc.characters);
     const evIds = eventIdsOf(doc.events);
+    const locIds = locationIdsOf(doc.locations);
     return [
         ...validateEvents(doc.events, combatRefs),
         ...validateCharacters(doc.characters),
@@ -1044,6 +1261,7 @@ export function validateContentDoc(doc: ContentDocLike, calendarRefs?: CalendarR
         ...validateLabels(doc.labels),
         ...validateChats(doc.chats, { characterIds: charIds }),
         ...validateEvaluations(doc.evaluations, { characterIds: charIds, eventIds: evIds }),
+        ...validateMissions(doc.missions, { characterIds: charIds, locationIds: locIds, eventIds: evIds }),
     ];
 }
 
@@ -1104,6 +1322,11 @@ export function loadChats(raw: unknown): ChatsData {
 export function loadEvaluations(raw: unknown): EvaluationsData {
     reportIssues('evaluations.json', validateEvaluations(raw));
     return sanitizeEvaluations(raw) as unknown as EvaluationsData;
+}
+
+export function loadMissions(raw: unknown): MissionsData {
+    reportIssues('missions.json', validateMissions(raw));
+    return sanitizeMissions(raw) as unknown as MissionsData;
 }
 
 export interface UnlocksData {
