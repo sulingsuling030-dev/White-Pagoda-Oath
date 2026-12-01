@@ -8,6 +8,7 @@ import {
 } from '../engine/saveSchema';
 import { isCleanUiTheme, getCurrentPlaceLabel } from '../engine/uiTheme';
 import { LOCATIONS } from '../content/locations';
+import { TacticalCorners } from './TacticalFrame';
 
 interface SaveLoadModalProps {
   mode: 'SAVE' | 'LOAD';
@@ -150,15 +151,17 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
 
   if (isCleanUi) {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-        <div className="w-full max-w-lg rounded-md border border-[#3a5482] bg-[#1b2944] text-[#f1f5f9] shadow-2xl overflow-hidden relative">
-          <div className="px-5 py-4 flex justify-between items-center bg-[#162238] border-b border-[#324a73]">
-            <h2 className="text-base font-semibold tracking-wide text-[#f8fafc]">
-              {mode === 'SAVE' ? '保存进度' : '读取进度'}
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+        <div className="w-full max-w-lg rounded-none border-2 border-[#F59E0B]/85 bg-[#1e293b] text-[#F1F5F9] shadow-[0_24px_60px_rgba(0,0,0,0.75)] overflow-hidden relative">
+          <TacticalCorners tone="amber" />
+          <div className="px-5 py-4 flex justify-between items-center bg-[#0f172a] hud-hatch border-b border-[#334155]">
+            <h2 className="text-base font-bold tracking-wide text-[#F8FAFC] flex items-center gap-2">
+              <span aria-hidden="true" className="w-2 h-2 bg-[#F59E0B]" />
+              <span>{mode === 'SAVE' ? '保存进度' : '读取进度'}</span>
             </h2>
             <button
               onClick={onClose}
-              className="p-1.5 rounded text-[#8fa6c9] hover:text-[#f8fafc] hover:bg-[#223354] transition-colors"
+              className="p-1.5 rounded-none border border-transparent text-[#94A3B8] hover:text-[#F59E0B] hover:border-[#F59E0B]/50 hover:bg-[#1e293b] transition-colors"
               aria-label="关闭存档窗口"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -166,7 +169,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
           </div>
 
           {feedback && (
-            <div className="mx-5 mt-4 px-3.5 py-2 rounded-md border border-sky-400/45 bg-sky-500/15 text-sky-200 text-xs font-medium whitespace-pre-line">
+            <div className="mx-5 mt-4 px-3.5 py-2 rounded-none border border-[#22d3ee]/60 bg-[#0f172a] text-[#22d3ee] text-xs font-medium whitespace-pre-line">
               {feedback}
             </div>
           )}
@@ -189,26 +192,26 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
                       else loadFromSlot(index);
                     }
                   }}
-                  className={`w-full p-4 rounded-md border transition-colors text-left cursor-pointer ${
+                  className={`w-full p-4 rounded-none border transition-colors text-left cursor-pointer ${
                     slot
-                      ? 'bg-[#223354] border-[#354f7d] hover:border-sky-400'
-                      : 'bg-[#162238] border-dashed border-[#324a73] hover:border-[#4c6fa8]'
+                      ? 'bg-[#0f172a] border-[#475569] border-l-[3px] border-l-[#F59E0B]/80 hover:border-[#F59E0B] hover:bg-[#243244]'
+                      : 'bg-[#0f172a]/70 border-dashed border-[#475569] hover:border-[#F59E0B]/70'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <span className="text-[11px] font-medium text-sky-300 block mb-1 tabular-nums">
+                      <span className="text-[11px] font-bold text-[#F59E0B] block mb-1 font-mono tabular-nums">
                         槽位 0{index + 1}
                       </span>
                       {slot ? (
                         <div>
-                          <div className="font-semibold text-sm text-[#f8fafc] truncate">{slot.data.player.name}</div>
-                          <div className="text-xs text-[#cbd5e1] mt-1 tabular-nums">
+                          <div className="font-semibold text-sm text-[#F8FAFC] truncate">{slot.data.player.name}</div>
+                          <div className="text-xs text-[#CBD5E1] mt-1 tabular-nums">
                             第 {slot.data.player.day} 天 · {placeLabel} · {new Date(slot.timestamp).toLocaleString()}
                           </div>
                         </div>
                       ) : (
-                        <span className="text-sm text-[#8fa6c9]">
+                        <span className="text-sm text-[#94A3B8]">
                           {mode === 'SAVE' ? '空槽位 — 点击写入当前进度' : '空槽位'}
                         </span>
                       )}
@@ -220,17 +223,17 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
                           type="button"
                           onClick={(e) => exportSlot(e, index)}
                           title="导出为 .json 存档文件"
-                          className="px-2 py-1 rounded text-xs text-[#cbd5e1] hover:text-sky-200 hover:bg-[#1b2944] border border-[#3a5482] transition-colors"
+                          className="px-2 py-1 rounded-none text-xs text-[#CBD5E1] bg-[#1e293b] hover:text-[#F59E0B] hover:border-[#F59E0B] border border-[#475569] transition-colors"
                         >
                           导出
                         </button>
                         <button
                           type="button"
                           onClick={(e) => deleteSlot(e, index)}
-                          className={`px-2 py-1 rounded text-xs border transition-colors ${
+                          className={`px-2 py-1 rounded-none text-xs border transition-colors ${
                             confirmDeleteIdx === index
-                              ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                              : 'text-[#cbd5e1] border-[#3a5482] hover:text-rose-300 hover:bg-[#1b2944]'
+                              ? 'bg-rose-500/20 border-rose-400 text-rose-200 font-bold'
+                              : 'text-[#CBD5E1] bg-[#1e293b] border-[#475569] hover:text-rose-300 hover:border-rose-400/70'
                           }`}
                         >
                           {confirmDeleteIdx === index ? '确认删除' : '删除'}
@@ -243,9 +246,9 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
             })}
           </div>
 
-          <div className="px-5 py-4 border-t border-[#324a73] bg-[#162238] text-center">
+          <div className="px-5 py-4 border-t border-[#334155] bg-[#0f172a] text-center">
             {mode === 'LOAD' && (
-              <label className="inline-block mb-2.5 px-4 py-2 text-xs font-semibold cursor-pointer transition-colors rounded-md border border-sky-400/45 text-sky-200 bg-sky-500/15 hover:bg-sky-500/25">
+              <label className="inline-block mb-2.5 px-4 py-2 text-xs font-bold cursor-pointer transition-colors rounded-none border border-[#F59E0B]/70 text-[#F59E0B] bg-[#1e293b] hover:bg-[#F59E0B] hover:text-[#0f172a]">
                 导入本地存档文件 (.json)
                 <input
                   type="file"
@@ -259,8 +262,8 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({ mode, currentGameS
                 />
               </label>
             )}
-            <p className="text-[11px] text-[#8fa6c9]">
-              存档保存在当前浏览器本地，建议定期点击“导出”留存备份（共 {SAVE_SLOT_COUNT} 个槽位）。
+            <p className="text-[11px] text-[#94A3B8]">
+              存档保存在当前浏览器本地，建议定期点击“导出”留存备份（共 {SAVE_SLOT_COUNT} 槽）。
             </p>
           </div>
         </div>

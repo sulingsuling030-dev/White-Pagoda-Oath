@@ -106,14 +106,14 @@ export const ForumScreen: React.FC = () => {
 
     if (isCleanUi) {
       return (
-        <div className="h-full flex flex-col relative overflow-hidden bg-[#1b2944] text-[#f1f5f9] font-sans">
-          <div className="px-5 py-3.5 shrink-0 flex items-center justify-between border-b border-[#324a73] bg-[#162238]">
-            <h1 className="text-base font-bold text-[#f8fafc]">白塔内网论坛</h1>
-            <span className="text-xs text-emerald-300">白塔内部社区</span>
+        <div className="h-full flex flex-col relative overflow-hidden bg-[#1e293b] text-[#F1F5F9] font-sans">
+          <div className="px-5 py-3.5 shrink-0 flex items-center justify-between border-b border-[#334155] bg-[#0f172a]">
+            <h1 className="text-base font-bold text-[#F59E0B]">白塔内网论坛</h1>
+            <span className="text-xs font-medium text-[#34d399]">白塔内部社区</span>
           </div>
 
           <div className="flex-1 flex overflow-hidden">
-            <aside className="w-52 border-r border-[#324a73] bg-[#162238] flex-col shrink-0 hidden md:flex">
+            <aside className="w-52 border-r border-[#334155] bg-[#0f172a] flex-col shrink-0 hidden md:flex">
               <div className="p-3 space-y-1">
                 {(['ALL', 'GENERAL', 'GOSSIP', 'HELP', 'MATCH'] as const).map(cat => {
                   const active = activeCategory === cat;
@@ -122,10 +122,10 @@ export const ForumScreen: React.FC = () => {
                       key={cat}
                       type="button"
                       onClick={() => setActiveCategory(cat)}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-md text-xs font-medium transition-colors border ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-none text-xs font-bold transition-colors border ${
                         active
-                          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                          : 'text-[#cbd5e1] hover:bg-[#223354] hover:text-white border-transparent'
+                          ? 'bg-[#F59E0B] text-[#0f172a] border-[#F59E0B]'
+                          : 'text-[#CBD5E1] hover:bg-[#1e293b] hover:text-[#F59E0B] border-transparent'
                       }`}
                     >
                       {cat === 'ALL' ? '全部主题' : getCategoryLabel(cat)}
@@ -133,25 +133,25 @@ export const ForumScreen: React.FC = () => {
                   );
                 })}
               </div>
-              <div className="mt-auto p-4 border-t border-[#324a73]">
-                <div className="p-3 rounded-md bg-[#223354] border border-[#354f7d] text-xs leading-relaxed text-[#cbd5e1]">
-                  <span className="font-semibold text-amber-300 block mb-1">社区守则</span>
+              <div className="mt-auto p-4 border-t border-dashed border-[#334155]">
+                <div className="p-3 rounded-none bg-[#1e293b] border border-[#334155] text-xs leading-relaxed text-[#CBD5E1]">
+                  <span className="font-bold text-[#F59E0B] block mb-1">社区守则</span>
                   严禁讨论越塔、私奔、量子兽非法改造等违禁话题。
                 </div>
               </div>
             </aside>
 
             <div className="flex-1 flex flex-col overflow-hidden">
-              <div className="md:hidden border-b border-[#324a73] bg-[#162238] p-2 flex gap-2 overflow-x-auto shrink-0">
+              <div className="md:hidden border-b border-[#334155] bg-[#0f172a] p-2 flex gap-2 overflow-x-auto shrink-0">
                 {(['ALL', 'GENERAL', 'GOSSIP', 'HELP', 'MATCH'] as const).map(cat => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setActiveCategory(cat)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border ${
+                    className={`px-3 py-1.5 rounded-none text-xs font-bold whitespace-nowrap border ${
                       activeCategory === cat
-                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                        : 'text-[#8fa6c9] border-[#324a73]'
+                        ? 'bg-[#F59E0B] text-[#0f172a] border-[#F59E0B]'
+                        : 'text-[#94A3B8] border-[#334155]'
                     }`}
                   >
                     {cat === 'ALL' ? '全部' : getCategoryLabel(cat)}
@@ -163,42 +163,42 @@ export const ForumScreen: React.FC = () => {
                 {filteredPosts.map(post => {
                   const roleAvatarTone =
                     post.authorRole === 'SENTINEL'
-                      ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                      ? 'bg-rose-950/70 border-rose-500/60 text-rose-300'
                       : post.authorRole === 'GUIDE'
-                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                        : 'bg-sky-500/20 border-sky-400/40 text-sky-300';
+                        ? 'bg-emerald-950/70 border-[#34d399]/60 text-[#34d399]'
+                        : 'bg-[#1e293b] border-[#22d3ee]/60 text-[#22d3ee]';
                   return (
                     <div
                       key={post.id}
-                      className="rounded-lg bg-[#223354] border border-[#354f7d] p-5 transition-colors hover:border-emerald-400/45"
+                      className="rounded-none bg-[#0f172a] border border-[#334155] p-5 transition-colors hover:border-[#F59E0B] group"
                     >
                       <div className="flex justify-between items-start mb-3 gap-3">
                         <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-semibold ${roleAvatarTone}`}>
+                          <div className={`w-9 h-9 rounded-none border flex items-center justify-center text-xs font-bold ${roleAvatarTone}`}>
                             {post.authorRole === 'SENTINEL' ? '哨' : post.authorRole === 'GUIDE' ? '导' : '官'}
                           </div>
                           <div>
                             <div className="flex items-baseline gap-2">
-                              <span className="text-sm font-semibold text-[#f8fafc]">{post.authorName}</span>
+                              <span className="text-sm font-bold text-[#F8FAFC]">{post.authorName}</span>
                               {post.authorRank && (
-                                <span className="text-xs text-amber-300">{post.authorRank}级</span>
+                                <span className="text-xs font-mono text-[#F59E0B] border border-[#334155] px-1">{post.authorRank}级</span>
                               )}
                             </div>
-                            <div className="text-xs text-[#8fa6c9]">{post.timestamp}</div>
+                            <div className="text-xs text-[#94A3B8]">{post.timestamp}</div>
                           </div>
                         </div>
-                        <span className="text-xs text-emerald-300 font-medium shrink-0">{getCategoryLabel(post.category)}</span>
+                        <span className="text-xs bg-[#1e293b] border border-[#334155] px-2 py-0.5 text-[#22d3ee] font-semibold shrink-0">{getCategoryLabel(post.category)}</span>
                       </div>
 
                       <div className="pl-12">
-                        <h3 className="text-base font-bold text-[#f8fafc] mb-1.5">{post.title}</h3>
-                        <p className="text-sm leading-relaxed text-[#dbe7f5]">{post.content}</p>
-                        <div className="flex items-center gap-5 mt-4 pt-3 border-t border-[#2f456e]">
+                        <h3 className="text-base font-bold text-[#F59E0B] group-hover:text-white transition-colors mb-1.5">{post.title}</h3>
+                        <p className="text-sm leading-relaxed text-[#CBD5E1]">{post.content}</p>
+                        <div className="flex items-center gap-5 mt-4 pt-3 border-t border-[#334155]">
                           <button
                             type="button"
                             onClick={() => handleLike(post.id)}
                             className={`flex items-center gap-1.5 text-xs transition-colors ${
-                              post.isLiked ? 'text-rose-300' : 'text-[#8fa6c9] hover:text-white'
+                              post.isLiked ? 'text-rose-400' : 'text-[#94A3B8] hover:text-[#F59E0B]'
                             }`}
                           >
                             <svg className={`w-4 h-4 ${post.isLiked ? 'fill-current' : 'fill-none'}`} stroke="currentColor" viewBox="0 0 24 24">
@@ -206,7 +206,7 @@ export const ForumScreen: React.FC = () => {
                             </svg>
                             <span className="font-mono tabular-nums">{post.likes}</span>
                           </button>
-                          <span className="flex items-center gap-1.5 text-xs text-[#8fa6c9]">
+                          <span className="flex items-center gap-1.5 text-xs text-[#94A3B8]">
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                             </svg>
@@ -217,7 +217,7 @@ export const ForumScreen: React.FC = () => {
                     </div>
                   );
                 })}
-                <div className="text-center py-4 text-xs text-[#8fa6c9]">已到底部</div>
+                <div className="text-center py-4 text-xs text-[#64748B]">已到底部</div>
               </div>
             </div>
           </div>

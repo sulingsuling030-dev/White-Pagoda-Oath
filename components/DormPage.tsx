@@ -3,6 +3,7 @@ import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import { GameState, LocationAction, LocationId, Furniture, CharacterId, Character } from '../types';
 import { LOCATIONS } from '../constants';
 import { useTheme } from '../contexts/ThemeContext';
+import { isCleanUiTheme } from '../engine/uiTheme';
 
 interface DormPageProps {
   gameState: GameState;
@@ -193,6 +194,8 @@ const Entity: React.FC<{
 export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave, onPlayerMove, onNpcMove, onUpdateFurniture, onAddLog }) => {
     const { currentTheme } = useTheme();
     const isRetro = currentTheme.id === 'RETRO_TERMINAL';
+    const isCleanUi = isCleanUiTheme(currentTheme.id);
+    const isIndustrial = isRetro || isCleanUi;
 
     const playerPosRef = useRef(gameState.playerPosition);
     const playerPathRef = useRef<Point[]>([]);
@@ -578,35 +581,35 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
 
     const activeInteraction = getActiveInteraction();
 
-    // Styles for Retro Mode
-    const headerClass = isRetro 
-        ? "bg-[#111827]/90 text-[#F59E0B] border border-[#F59E0B] rounded-none font-mono"
+    // Styles for Heavy Industry Mode
+    const headerClass = isIndustrial 
+        ? "bg-[#0f172a]/95 text-[#F59E0B] border border-[#F59E0B] rounded-none"
         : "bg-white/90 text-amber-900 border border-amber-200 rounded font-serif";
     
-    const btnClass = isRetro
-        ? "bg-[#1F2937] hover:bg-[#374151] border border-[#F59E0B]/50 text-[#F59E0B] font-mono rounded-none"
+    const btnClass = isIndustrial
+        ? "bg-[#1e293b] hover:bg-[#334155] border border-[#F59E0B]/60 text-[#F59E0B] rounded-none font-semibold"
         : "bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded font-bold";
 
-    const editBtnClass = isRetro
-        ? "bg-[#0f172a] hover:bg-[#1e293b] border border-[#34d399] text-[#34d399] font-mono rounded-none"
+    const editBtnClass = isIndustrial
+        ? "bg-[#0f172a] hover:bg-[#1e293b] border border-[#34d399] text-[#34d399] rounded-none font-semibold"
         : "bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-200 rounded font-bold";
 
-    const floorColor = isRetro ? '#1F2937' : '#FEF3C7';
-    const floorBorder = isRetro ? '1px solid #374151' : '1px solid #FDE68A';
-    const bgContainer = isRetro ? 'bg-[#111827]' : 'bg-[#FFFBEB]';
+    const floorColor = isIndustrial ? '#1e293b' : '#FEF3C7';
+    const floorBorder = isIndustrial ? '1px solid #334155' : '1px solid #FDE68A';
+    const bgContainer = isIndustrial ? 'bg-[#0f172a]' : 'bg-[#FFFBEB]';
 
     return (
         <div className={`w-full h-full flex flex-col overflow-hidden relative group ${bgContainer}`}>
             
             {/* Background Container */}
-            <div className={`absolute inset-0 pointer-events-none z-0 ${isRetro ? 'bg-[#0f172a]' : 'bg-amber-50/50'}`}></div>
+            <div className={`absolute inset-0 pointer-events-none z-0 ${isIndustrial ? 'bg-[#0f172a]' : 'bg-amber-50/50'}`}></div>
 
             {/* FLOATING HEADER BAR */}
             <div className="absolute top-0 left-0 right-0 h-12 px-4 flex items-center justify-between z-30 pointer-events-none">
                 <div className={`flex flex-col pointer-events-auto px-3 py-1 shadow-md backdrop-blur ${headerClass}`}>
                      <h2 className="font-bold text-sm tracking-widest flex items-center gap-2">
-                        <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${isRetro ? 'bg-[#F59E0B]' : 'bg-amber-500'}`}></span>
-                        {isRetro ? 'PRIVATE_SECTOR_101' : '私人休息室 101'}
+                        <span className={`w-1.5 h-1.5 ${isIndustrial ? 'rotate-45 bg-[#F59E0B]' : 'rounded-full animate-pulse bg-amber-500'}`}></span>
+                        {isCleanUi ? '私人休息室 101' : isRetro ? 'PRIVATE_SECTOR_101' : '私人休息室 101'}
                      </h2>
                 </div>
 
@@ -617,28 +620,28 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                                 onClick={onLeave}
                                 className={`px-3 py-1.5 transition-all text-xs shadow-md tracking-wide ${btnClass}`}
                             >
-                                {isRetro ? '返回地图' : '返回地图'}
+                                返回地图
                             </button>
                             <button 
                                 onClick={() => { setEditMode(true); setTempFurniture(gameState.furniture); }}
                                 className={`px-3 py-1.5 transition-all text-xs shadow-md tracking-wide ${editBtnClass}`}
                             >
-                                {isRetro ? '装修模式' : '装修模式'}
+                                装修模式
                             </button>
                         </>
                     ) : (
                         <div className="flex gap-2 animate-in slide-in-from-top-2">
                             <button 
                                 onClick={() => { onUpdateFurniture(tempFurniture); setEditMode(false); }}
-                                className={`px-4 py-1.5 text-xs font-bold shadow-lg ${isRetro ? 'bg-[#34d399] text-black hover:bg-[#10b981] rounded-none' : 'bg-emerald-600 hover:bg-emerald-500 text-white rounded'}`}
+                                className={`px-4 py-1.5 text-xs font-bold shadow-lg ${isIndustrial ? 'bg-[#34d399] text-[#0f172a] hover:bg-[#10b981] rounded-none' : 'bg-emerald-600 hover:bg-emerald-500 text-white rounded'}`}
                             >
-                                {isRetro ? '保存' : '保存更改'}
+                                {isIndustrial ? '保存' : '保存更改'}
                             </button>
                             <button 
                                 onClick={() => { setEditMode(false); }}
-                                className={`px-4 py-1.5 text-xs font-bold shadow-lg ${isRetro ? 'bg-[#334155] text-white hover:bg-[#475569] rounded-none' : 'bg-slate-700 hover:bg-slate-600 text-white rounded'}`}
+                                className={`px-4 py-1.5 text-xs font-bold shadow-lg ${isIndustrial ? 'bg-[#334155] text-white hover:bg-[#475569] rounded-none' : 'bg-slate-700 hover:bg-slate-600 text-white rounded'}`}
                             >
-                                {isRetro ? '取消' : '取消'}
+                                取消
                             </button>
                         </div>
                     )}
@@ -652,12 +655,12 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                         width: ROOM_WIDTH, 
                         height: ROOM_HEIGHT,
                         transform: `scale(${scale})`,
-                        boxShadow: isRetro ? '0 0 50px rgba(34, 211, 238, 0.1)' : '0 0 50px rgba(251, 191, 36, 0.2)'
+                        boxShadow: isIndustrial ? '0 0 40px rgba(245, 158, 11, 0.08)' : '0 0 50px rgba(251, 191, 36, 0.2)'
                     }}
                 >
                     <div 
                         ref={roomRef}
-                        className={`relative cursor-pointer overflow-hidden w-full h-full border-[8px] ${isRetro ? 'border-[#374151]' : 'border-[#FEF3C7]'}`}
+                        className={`relative cursor-pointer overflow-hidden w-full h-full border-[8px] ${isIndustrial ? 'border-[#334155]' : 'border-[#FEF3C7]'}`}
                         style={{ 
                             backgroundColor: floorColor,
                             outline: floorBorder,
@@ -668,29 +671,29 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                         onMouseLeave={handleGlobalMouseUp}
                     >
                         {/* FLOOR TEXTURE */}
-                        <div className={`absolute inset-4 opacity-100 z-0 ${isRetro ? 'bg-[#111827] border border-[#374151]' : 'bg-[#FFFBEB] border border-amber-200'}`}>
+                        <div className={`absolute inset-4 opacity-100 z-0 ${isIndustrial ? 'bg-[#161e2b] border border-[#334155]' : 'bg-[#FFFBEB] border border-amber-200'}`}>
                              {/* Carpet Area */}
-                             <div className={`absolute top-[20%] left-[20%] right-[20%] bottom-[20%] rounded-xl pointer-events-none ${isRetro ? 'bg-[#374151]/30' : 'bg-[#FDE68A]/40'}`}></div>
+                             <div className={`absolute top-[20%] left-[20%] right-[20%] bottom-[20%] pointer-events-none ${isIndustrial ? 'bg-[#1e293b]/75 border border-dashed border-[#475569]' : 'rounded-xl bg-[#FDE68A]/40'}`}></div>
                         </div>
 
                         {/* DECORATIVE ELEMENTS */}
-                        {!isRetro && <div className="absolute top-0 right-20 w-32 h-64 bg-white/40 transform -skew-x-12 pointer-events-none z-0 mix-blend-soft-light"></div>}
+                        {!isIndustrial && <div className="absolute top-0 right-20 w-32 h-64 bg-white/40 transform -skew-x-12 pointer-events-none z-0 mix-blend-soft-light"></div>}
                         
-                        {isRetro && (
-                            <div className="absolute inset-0 pointer-events-none opacity-10 bg-[linear-gradient(#22d3ee_1px,transparent_1px),linear-gradient(90deg,#22d3ee_1px,transparent_1px)] bg-[length:50px_50px]"></div>
+                        {isIndustrial && (
+                            <div className="absolute inset-0 pointer-events-none opacity-10 bg-[linear-gradient(#F59E0B_1px,transparent_1px),linear-gradient(90deg,#F59E0B_1px,transparent_1px)] bg-[length:50px_50px]"></div>
                         )}
 
                         {editMode && (
-                            <div className="absolute inset-0 pointer-events-none z-0 opacity-10"
+                            <div className="absolute inset-0 pointer-events-none z-0 opacity-15"
                                 style={{ 
-                                    backgroundImage: `linear-gradient(${isRetro ? '#34d399' : '#d97706'} 1px, transparent 1px), linear-gradient(90deg, ${isRetro ? '#34d399' : '#d97706'} 1px, transparent 1px)`,
+                                    backgroundImage: `linear-gradient(${isIndustrial ? '#34d399' : '#d97706'} 1px, transparent 1px), linear-gradient(90deg, ${isIndustrial ? '#34d399' : '#d97706'} 1px, transparent 1px)`,
                                     backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`
                                 }} 
                             />
                         )}
 
                         {clickTarget && !editMode && (
-                            <div className={`absolute w-6 h-6 border-2 rounded-full animate-ping pointer-events-none z-0 ${isRetro ? 'border-[#22d3ee]' : 'border-amber-500'}`}
+                            <div className={`absolute w-6 h-6 border-2 rounded-full animate-ping pointer-events-none z-0 ${isIndustrial ? 'border-[#F59E0B]' : 'border-amber-500'}`}
                                  style={{ left: clickTarget.x - 12, top: clickTarget.y - 12 }} />
                         )}
 
@@ -713,13 +716,13 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                                 >
                                     {item.emoji}
                                 </div>
-                                <div className={`absolute bottom-3 w-3/4 h-2 rounded-[100%] z-0 pointer-events-none blur-[1px] ${isRetro ? 'bg-black/50' : 'bg-amber-900/10'}`} />
+                                <div className={`absolute bottom-3 w-3/4 h-2 rounded-[100%] z-0 pointer-events-none blur-[1px] ${isIndustrial ? 'bg-black/50' : 'bg-amber-900/10'}`} />
                                 
                                 {/* Furniture Label */}
                                 <div className={`absolute -top-6 pointer-events-none transition-opacity duration-200 z-50 whitespace-nowrap
                                     ${editMode || dragId === item.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}
                                 `}>
-                                    <span className={`px-2 py-1 rounded text-[10px] font-bold shadow-sm ${isRetro ? 'bg-[#1e293b] text-white border border-[#334155]' : 'bg-white text-slate-800 border border-slate-200'}`}>
+                                    <span className={`px-2 py-1 text-[10px] font-bold shadow-sm ${isIndustrial ? 'rounded-none bg-[#0f172a] text-[#F8FAFC] border border-[#F59E0B]/60' : 'rounded bg-white text-slate-800 border border-slate-200'}`}>
                                         {item.name} {editMode && <span className="text-[8px] opacity-60">({item.width}x{item.height})</span>}
                                     </span>
                                 </div>
@@ -735,7 +738,7 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                                 className="pointer-events-none"
                             >
                                 <div className={`w-8 h-8 rounded-full border-2 border-white shadow-xl flex items-center justify-center
-                                    transition-transform duration-200 relative group ${isRetro ? 'bg-[#22d3ee] border-[#22d3ee] shadow-[0_0_10px_#22d3ee]' : 'bg-slate-800'}`}
+                                    transition-transform duration-200 relative group ${isIndustrial ? 'bg-[#F59E0B] border-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.5)]' : 'bg-slate-800'}`}
                                     style={{ transform: playerFacingRef.current === 'left' ? 'scaleX(-1)' : 'none' }}
                                 >
                                     <div className="w-full h-full rounded-full border border-slate-600/50 flex items-center justify-center overflow-hidden bg-slate-900">
@@ -770,12 +773,14 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
 
             {/* BOTTOM COMMAND DECK (Floating Overlay) */}
             {activeInteraction && !editMode && (
-                <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-auto min-w-[320px] backdrop-blur-md z-40 p-4 shadow-2xl animate-in slide-in-from-bottom-4 flex flex-col gap-3 transition-all duration-300 ${isRetro ? 'bg-[#0f172a]/90 border border-[#F59E0B] rounded-none' : 'bg-white/95 border border-amber-200 rounded-xl'}`}>
-                     <div className={`flex justify-between items-center border-b pb-2 ${isRetro ? 'border-[#F59E0B]/30' : 'border-amber-100'}`}>
-                        <div className={`font-bold text-lg flex items-center gap-2 ${isRetro ? 'text-white font-mono' : 'text-amber-900 font-serif'}`}>
+                <div className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-auto min-w-[320px] backdrop-blur-md z-40 p-4 shadow-2xl animate-in slide-in-from-bottom-4 flex flex-col gap-3 transition-all duration-300 ${isIndustrial ? 'bg-[#0f172a]/95 border-2 border-[#F59E0B] rounded-none' : 'bg-white/95 border border-amber-200 rounded-xl'}`}>
+                     <div className={`flex justify-between items-center border-b pb-2 ${isIndustrial ? 'border-[#334155]' : 'border-amber-100'}`}>
+                        <div className={`font-bold text-lg flex items-center gap-2 ${isIndustrial ? 'text-[#F8FAFC]' : 'text-amber-900 font-serif'}`}>
                            {activeInteraction.type === 'NPC' ? (activeInteraction.data as Character).name : (activeInteraction.data as Furniture).name}
                         </div>
-                        <span className={`text-[10px] uppercase tracking-widest font-mono border px-1.5 rounded ${isRetro ? 'text-[#F59E0B] border-[#F59E0B]' : 'text-amber-600 border-amber-200'}`}>交互对象 (INTERACTIVE)</span>
+                        <span className={`text-[10px] tracking-widest border px-1.5 py-0.5 ${isIndustrial ? 'rounded-none text-[#F59E0B] border-[#F59E0B]/70 bg-[#1e293b]' : 'rounded font-mono uppercase text-amber-600 border-amber-200'}`}>
+                          {isCleanUi ? '交互对象' : '交互对象 (INTERACTIVE)'}
+                        </span>
                      </div>
                      
                      <div className="flex gap-2 justify-center flex-wrap">
@@ -784,7 +789,7 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                              LOCATIONS.find(l => l.id === LocationId.DORM)?.actions
                                 .filter(a => ['talk_to_samuel', 'observe_samuel'].includes(a.id))
                                 .map(action => (
-                                    <button key={action.id} onClick={() => onAction(action)} className={`px-4 py-2 transition-all text-xs font-bold shadow-sm whitespace-nowrap active:scale-95 ${isRetro ? 'bg-[#1F2937] hover:bg-[#374151] border border-[#22d3ee] text-[#22d3ee] rounded-none font-mono' : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg'}`}>
+                                    <button key={action.id} onClick={() => onAction(action)} className={`px-4 py-2 transition-all text-xs font-bold shadow-sm whitespace-nowrap active:scale-95 ${isIndustrial ? 'bg-[#1e293b] hover:bg-[#334155] border border-[#22d3ee]/70 text-[#22d3ee] rounded-none' : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg'}`}>
                                         {action.label}
                                     </button>
                                 ))
@@ -796,10 +801,10 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
                                     <button 
                                         key={action.id} 
                                         onClick={() => onAction(action)}
-                                        className={`px-4 py-2 transition-all text-xs font-bold shadow-sm flex items-center gap-2 whitespace-nowrap group active:scale-95 ${isRetro ? 'bg-[#1F2937] hover:bg-[#374151] border border-gray-600 text-gray-300 hover:text-white rounded-none font-mono' : 'bg-slate-50 hover:bg-white hover:text-cyan-700 text-slate-700 border border-slate-200 hover:border-cyan-200 rounded-lg'}`}
+                                        className={`px-4 py-2 transition-all text-xs font-bold shadow-sm flex items-center gap-2 whitespace-nowrap group active:scale-95 ${isIndustrial ? 'bg-[#1e293b] hover:bg-[#243244] border border-[#475569] hover:border-[#F59E0B] text-[#E2E8F0] hover:text-[#F59E0B] rounded-none' : 'bg-slate-50 hover:bg-white hover:text-cyan-700 text-slate-700 border border-slate-200 hover:border-cyan-200 rounded-lg'}`}
                                     >
                                         <span>{action.label}</span>
-                                        <span className={`text-[9px] font-mono opacity-70 ${isRetro ? 'text-[#F59E0B]' : 'text-slate-400 group-hover:text-cyan-500'}`}>-{action.staminaCost}</span>
+                                        <span className={`text-[10px] font-mono ${isIndustrial ? 'text-[#F59E0B]' : 'text-slate-400 group-hover:text-cyan-500'}`}>-{action.staminaCost}</span>
                                     </button>
                                 ))
                          )}
@@ -809,8 +814,8 @@ export const DormPage: React.FC<DormPageProps> = ({ gameState, onAction, onLeave
             
             {editMode && (
                 <div className="absolute bottom-6 left-0 right-0 text-center pointer-events-none">
-                    <span className={`text-xs px-3 py-1.5 backdrop-blur border shadow-lg ${isRetro ? 'bg-black/80 text-[#34d399] border-[#34d399] rounded-none font-mono' : 'bg-black/70 text-white border-white/20 rounded-full'}`}>
-                        {isRetro ? '拖拽移动 // 边缘缩放' : '拖拽移动 · 边缘缩放'}
+                    <span className={`text-xs px-3 py-1.5 backdrop-blur border shadow-lg ${isIndustrial ? 'bg-[#0f172a]/90 text-[#34d399] border-[#34d399] rounded-none' : 'bg-black/70 text-white border-white/20 rounded-full'}`}>
+                        {isCleanUi ? '拖拽移动 · 边缘缩放' : isRetro ? '拖拽移动 // 边缘缩放' : '拖拽移动 · 边缘缩放'}
                     </span>
                 </div>
             )}

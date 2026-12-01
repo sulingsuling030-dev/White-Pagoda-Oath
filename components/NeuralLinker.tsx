@@ -127,36 +127,36 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
   if (isCleanUi) {
     const cleanTabStyle: Record<ThemeColor, { active: string; icon: string }> = {
       cyan: {
-        active: 'bg-sky-500/20 text-sky-200 border-sky-400/50 font-semibold',
-        icon: 'text-sky-300',
+        active: 'bg-[#F59E0B] text-[#0f172a] border-[#F59E0B] font-bold',
+        icon: 'text-[#22d3ee]',
       },
       amber: {
-        active: 'bg-amber-500/20 text-amber-200 border-amber-400/50 font-semibold',
-        icon: 'text-amber-300',
+        active: 'bg-[#F59E0B] text-[#0f172a] border-[#F59E0B] font-bold',
+        icon: 'text-[#F59E0B]',
       },
       violet: {
-        active: 'bg-violet-500/20 text-violet-200 border-violet-400/50 font-semibold',
-        icon: 'text-violet-300',
+        active: 'bg-[#F59E0B] text-[#0f172a] border-[#F59E0B] font-bold',
+        icon: 'text-[#a78bfa]',
       },
       emerald: {
-        active: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50 font-semibold',
-        icon: 'text-emerald-300',
+        active: 'bg-[#F59E0B] text-[#0f172a] border-[#F59E0B] font-bold',
+        icon: 'text-[#34d399]',
       },
     };
 
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 md:p-5 bg-[#091122]/80 backdrop-blur-sm animate-in fade-in duration-200">
-        <div className="relative w-full h-full md:max-w-6xl md:h-[90vh] md:max-h-[820px] flex flex-col md:flex-row overflow-hidden bg-[#1b2944] border border-[#3a5482] md:rounded-lg shadow-[0_20px_50px_rgba(4,9,20,0.65)] text-[#f1f5f9] font-sans">
-          <TacticalCorners tone="sky" />
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 md:p-5 bg-[#0f172a]/90 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="relative w-full h-full md:max-w-6xl md:h-[90vh] md:max-h-[820px] flex flex-col md:flex-row overflow-hidden bg-[#1e293b] border-2 border-[#F59E0B]/85 rounded-none shadow-[0_20px_50px_rgba(4,9,20,0.75)] text-[#F1F5F9] font-sans">
+          <TacticalCorners tone="amber" />
           {/* Desktop Sidebar */}
-          <aside className="hidden md:flex w-56 flex-col shrink-0 bg-[#162238] border-r border-[#324a73]">
-            <div className="relative px-5 py-4 border-b border-[#324a73] hud-hatch">
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/50 via-sky-300/15 to-transparent" />
+          <aside className="hidden md:flex w-56 flex-col shrink-0 bg-[#0f172a] border-r border-[#334155]">
+            <div className="relative px-5 py-4 border-b border-[#334155] hud-hatch">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-[#F59E0B]/70 via-[#22d3ee]/20 to-transparent" />
               <div className="flex items-center gap-2">
-                <TowerCrestIcon className="w-4 h-4 text-sky-400 drop-shadow-[0_0_6px_rgba(56,189,248,0.65)] shrink-0" />
-                <h1 className="text-base font-bold text-[#f8fafc] tracking-wide">白塔终端</h1>
+                <TowerCrestIcon className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                <h1 className="text-base font-bold text-[#F8FAFC] tracking-wide">白塔终端</h1>
               </div>
-              <p className="text-xs text-sky-300/90 mt-1 pl-6">功能面板</p>
+              <p className="text-xs text-[#F59E0B]/90 mt-1 pl-6">功能面板</p>
             </div>
 
             <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
@@ -169,30 +169,30 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
                     type="button"
                     onClick={() => !m.disabled && setActiveModule(m.id)}
                     disabled={m.disabled}
-                    className={`w-full px-3.5 py-2.5 rounded-md text-left flex items-center justify-between gap-2 transition-colors border ${
+                    className={`w-full px-3.5 py-2.5 rounded-none text-left flex items-center justify-between gap-2 transition-colors border ${
                       active
-                        ? `${tabTone.active} border-l-2`
-                        : 'text-[#cbd5e1] hover:bg-[#223354] hover:text-white border-transparent'
+                        ? `${tabTone.active} shadow-sm`
+                        : 'text-[#CBD5E1] hover:bg-[#1e293b] hover:text-[#F59E0B] border-transparent hover:border-[#334155]'
                     }`}
                   >
                     <span className="flex items-center gap-3 min-w-0">
-                      <span className={`shrink-0 ${active ? tabTone.icon : 'text-[#8fa6c9]'}`}>{m.icon}</span>
+                      <span className={`shrink-0 ${active ? 'text-[#0f172a]' : tabTone.icon}`}>{m.icon}</span>
                       <span className="text-sm">{m.name}</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
                       {m.id === 'TOWER_PROTOCOL' && renderTerminalBadge()}
-                      {active && <span aria-hidden="true" className={`w-1.5 h-1.5 rotate-45 bg-current shrink-0 ${tabTone.icon}`} />}
+                      {active && <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 bg-[#0f172a] shrink-0" />}
                     </span>
                   </button>
                 );
               })}
             </nav>
 
-            <div className="p-3.5 border-t border-[#324a73]">
+            <div className="p-3.5 border-t border-[#334155]">
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2 px-3 rounded-md text-xs font-medium text-[#e2e8f0] hover:text-white bg-[#223354] hover:bg-[#2a3f66] border border-[#3a5482] transition-colors"
+                className="w-full py-2 px-3 rounded-none text-xs font-semibold text-[#E2E8F0] hover:text-[#F59E0B] bg-[#1e293b] hover:bg-[#263345] border border-[#475569] hover:border-[#F59E0B]/70 transition-colors"
               >
                 关闭
               </button>
@@ -200,18 +200,18 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
           </aside>
 
           {/* Main Content */}
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#1b2944]">
-            <header className="relative px-5 h-14 border-b border-[#324a73] bg-[#162238] flex items-center justify-between shrink-0">
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/45 via-sky-300/15 to-transparent" />
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#1e293b]">
+            <header className="relative px-5 h-14 border-b border-[#334155] bg-[#0f172a] flex items-center justify-between shrink-0">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-[#F59E0B]/65 via-[#22d3ee]/20 to-transparent" />
               <div className="flex items-center gap-2.5">
                 <span className={cleanTabStyle[selectedModule.theme].icon}>{selectedModule.icon}</span>
-                <h2 className="text-base font-bold text-[#f8fafc]">{selectedModule.name}</h2>
+                <h2 className="text-base font-bold text-[#F8FAFC]">{selectedModule.name}</h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="关闭终端"
-                className="px-3 py-1.5 rounded-md text-xs font-medium text-[#e2e8f0] hover:text-white bg-[#223354] hover:bg-[#2a3f66] border border-[#3a5482] transition-colors md:hidden"
+                className="px-3 py-1.5 rounded-none text-xs font-semibold text-[#E2E8F0] hover:text-[#F59E0B] bg-[#1e293b] hover:bg-[#263345] border border-[#475569] transition-colors md:hidden"
               >
                 关闭
               </button>
@@ -250,7 +250,7 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
             </main>
 
             {/* Mobile Bottom Nav */}
-            <nav className="md:hidden flex justify-around items-center p-1.5 bg-[#162238] border-t border-[#324a73] shrink-0">
+            <nav className="md:hidden flex justify-around items-center p-1.5 bg-[#0f172a] border-t border-[#334155] shrink-0">
               {MODULES.map(m => {
                 const active = activeModule === m.id;
                 const tabTone = cleanTabStyle[m.theme];
@@ -259,14 +259,14 @@ export const NeuralLinker: React.FC<NeuralLinkerProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => !m.disabled && setActiveModule(m.id)}
-                    className={`relative flex flex-col items-center justify-center py-2 px-3 rounded-md flex-1 transition-colors border ${
-                      active ? tabTone.active : 'text-[#8fa6c9] border-transparent'
+                    className={`relative flex flex-col items-center justify-center py-2 px-3 rounded-none flex-1 transition-colors border ${
+                      active ? tabTone.active : 'text-[#94A3B8] border-transparent'
                     }`}
                   >
                     {m.icon}
-                    <span className="text-xs font-medium mt-1">{m.name}</span>
+                    <span className="text-xs font-semibold mt-1">{m.name}</span>
                     {m.id === 'TOWER_PROTOCOL' && (missionCounts.claimableCount > 0 || missionCounts.unreadCount > 0) && (
-                      <span className={`absolute top-1.5 right-3 w-2 h-2 rounded-full ${missionCounts.claimableCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                      <span className={`absolute top-1.5 right-3 w-2 h-2 rounded-full ${missionCounts.claimableCount > 0 ? 'bg-emerald-400' : 'bg-[#F59E0B]'}`} />
                     )}
                   </button>
                 );

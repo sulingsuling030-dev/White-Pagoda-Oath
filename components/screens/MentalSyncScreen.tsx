@@ -70,18 +70,18 @@ export const PrivateCommsScreen: React.FC<{
 
     if (isCleanUi) {
       return (
-        <div className="h-full flex flex-col md:flex-row overflow-hidden relative bg-[#1b2944] text-[#f1f5f9] font-sans">
+        <div className="h-full flex flex-col md:flex-row overflow-hidden relative bg-[#1e293b] text-[#F1F5F9] font-sans">
           {/* 联系人列表 */}
           <div
-            className={`flex-col md:w-72 shrink-0 bg-[#162238] border-r border-[#324a73] ${
+            className={`flex-col md:w-72 shrink-0 bg-[#0f172a] border-r border-[#334155] ${
               mobileView === 'LIST' ? 'flex w-full h-full' : 'hidden md:flex'
             }`}
           >
-            <div className="px-4 py-3 text-xs font-semibold text-violet-300 flex items-center justify-between border-b border-[#324a73] shrink-0">
+            <div className="px-4 py-3 text-xs font-bold text-[#F59E0B] flex items-center justify-between border-b border-[#334155] shrink-0">
               <span>联系人</span>
-              <span className="font-mono tabular-nums">{characterList.length}</span>
+              <span className="font-mono tabular-nums text-[#22d3ee]">{characterList.length}</span>
             </div>
-            <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#2a3f66]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-[#1e293b]">
               {characterList.map(char => {
                 const isLocked = lockedIds.includes(char.id);
                 if (isLocked) {
@@ -90,12 +90,12 @@ export const PrivateCommsScreen: React.FC<{
                       key={char.id}
                       className="w-full p-4 flex items-center gap-3.5 cursor-not-allowed select-none opacity-60"
                     >
-                      <div className="w-10 h-10 rounded-full bg-[#223354] text-[#8fa6c9] flex items-center justify-center text-sm font-bold shrink-0">
+                      <div className="w-10 h-10 rounded-none bg-[#1e293b] text-[#64748B] border border-[#334155] flex items-center justify-center text-sm font-bold shrink-0">
                         ?
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[#8fa6c9]">未知信号</div>
-                        <div className="text-xs text-[#6e87b0] mt-0.5">尚未建立链接</div>
+                        <div className="text-sm font-semibold text-[#94A3B8]">未知信号</div>
+                        <div className="text-xs text-[#64748B] mt-0.5">尚未建立链接</div>
                       </div>
                     </div>
                   );
@@ -108,19 +108,19 @@ export const PrivateCommsScreen: React.FC<{
                     key={char.id}
                     type="button"
                     onClick={() => handleContactSelect(char.id)}
-                    className={`w-full p-4 text-left flex items-center gap-3.5 transition-colors ${
-                      isActive ? 'bg-[#253759] text-white border-r-2 border-violet-400' : 'hover:bg-[#1e2e4c] text-[#cbd5e1]'
+                    className={`w-full p-4 text-left flex items-center gap-3.5 transition-colors border-l-4 ${
+                      isActive ? 'bg-[#1e293b] text-[#F8FAFC] border-l-[#F59E0B]' : 'hover:bg-[#1e293b]/70 text-[#CBD5E1] border-l-transparent'
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0 ring-2 ring-[#324a73] ${char.themeColor}`}>
+                    <div className={`w-10 h-10 rounded-none flex items-center justify-center text-sm font-bold text-white shrink-0 border border-[#475569] ${char.themeColor}`}>
                       {char.id === CharacterId.ZERO ? 'Ø' : char.name.charAt(0)}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-baseline gap-2 mb-0.5">
-                        <span className="text-sm font-semibold truncate">{char.name}</span>
-                        <span className="text-xs text-violet-300 shrink-0">{char.class}</span>
+                        <span className="text-sm font-bold truncate">{char.name}</span>
+                        <span className="text-xs text-[#F59E0B] shrink-0">{char.class}</span>
                       </div>
-                      <p className="text-xs text-[#8fa6c9] truncate">
+                      <p className="text-xs text-[#94A3B8] truncate">
                         {lastMsg ? (lastMsg.sender === 'PLAYER' ? `你：${lastMsg.text}` : lastMsg.text) : '无对话记录'}
                       </p>
                     </div>
@@ -132,43 +132,45 @@ export const PrivateCommsScreen: React.FC<{
 
           {/* 聊天区 */}
           <div
-            className={`flex-col flex-1 relative bg-[#1b2944] ${
+            className={`flex-col flex-1 relative bg-[#1e293b] ${
               mobileView === 'CHAT' ? 'flex w-full h-full absolute inset-0 z-20 md:static' : 'hidden md:flex'
             }`}
           >
             {selectedChar ? (
               <>
-                <div className="px-5 py-3.5 border-b border-[#324a73] bg-[#162238] shrink-0 flex items-center gap-3.5">
+                <div className="px-5 py-3.5 border-b border-[#334155] bg-[#0f172a] shrink-0 flex items-center gap-3.5">
                   <button
                     type="button"
                     onClick={handleBackToList}
-                    className="md:hidden px-2.5 py-1 rounded text-xs font-medium bg-[#223354] text-[#e2e8f0] border border-[#3a5482]"
+                    className="md:hidden px-2.5 py-1 rounded-none text-xs font-semibold bg-[#1e293b] text-[#E2E8F0] border border-[#475569]"
                   >
                     返回
                   </button>
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 ${selectedChar.themeColor}`}>
+                  <div className={`w-9 h-9 rounded-none flex items-center justify-center text-white text-sm font-bold shrink-0 border border-[#475569] ${selectedChar.themeColor}`}>
                     {selectedChar.name.charAt(0)}
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-[#f8fafc]">{selectedChar.name}</div>
-                    <div className="text-xs text-violet-300">加密频道</div>
+                    <div className="text-sm font-bold text-[#F59E0B]">{selectedChar.name}</div>
+                    <div className="text-xs text-[#34d399]">加密频道</div>
                   </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
-                  <div className="text-center text-xs text-[#8fa6c9] pb-2">会话开始</div>
+                  <div className="text-center pb-2">
+                    <span className="text-xs text-[#94A3B8] bg-[#0f172a] border border-[#334155] px-3 py-1">会话开始</span>
+                  </div>
                   {chatHistory.map(msg => (
                     <div key={msg.id} className={`flex items-end gap-3 ${msg.sender === 'PLAYER' ? 'justify-end' : 'justify-start'}`}>
                       {msg.sender !== 'PLAYER' && (
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${characters[msg.sender]?.themeColor}`}>
+                        <div className={`w-8 h-8 rounded-none flex items-center justify-center text-white text-xs font-bold shrink-0 border border-[#475569] ${characters[msg.sender]?.themeColor}`}>
                           {characters[msg.sender]?.name.charAt(0)}
                         </div>
                       )}
                       <div
-                        className={`max-w-[80%] md:max-w-[70%] px-4 py-3 rounded-lg text-sm leading-relaxed ${
+                        className={`max-w-[80%] md:max-w-[70%] px-4 py-3 rounded-none text-sm leading-relaxed border ${
                           msg.sender === 'PLAYER'
-                            ? 'bg-[#0284c7] text-white'
-                            : 'bg-[#223354] border border-[#3a5482] text-[#f1f5f9]'
+                            ? 'bg-[#334155] border-[#F59E0B]/70 text-[#FDE68A]'
+                            : 'bg-[#0f172a] border-[#334155] text-[#F1F5F9]'
                         }`}
                       >
                         <RichText text={msg.text} inline />
@@ -178,16 +180,16 @@ export const PrivateCommsScreen: React.FC<{
                   <div ref={messagesEndRef} className="h-2" />
                 </div>
 
-                <div className="p-4 border-t border-[#324a73] bg-[#162238] shrink-0">
+                <div className="p-4 border-t border-[#334155] bg-[#0f172a] shrink-0">
                   {!hasTree ? (
-                    <div className="text-center py-3 text-xs text-[#8fa6c9]">
+                    <div className="text-center py-3 text-xs text-[#94A3B8]">
                       该角色暂无可用对话，可在可视化开发编辑器中配置。
                     </div>
                   ) : chatNode ? (
                     chatNode.options.length > 0 ? (
                       <div className="space-y-3 max-w-3xl mx-auto">
                         {chatNode.prompt && (
-                          <p className="text-center text-xs text-violet-200">
+                          <p className="text-center text-xs text-[#F59E0B]">
                             “<RichText text={chatNode.prompt} inline />”
                           </p>
                         )}
@@ -197,24 +199,24 @@ export const PrivateCommsScreen: React.FC<{
                               key={index}
                               type="button"
                               onClick={() => handleOptionClick(option)}
-                              className="w-full text-left px-4 py-3 rounded-md text-sm bg-[#223354] hover:bg-[#2a3f66] text-[#f1f5f9] hover:text-white border border-[#3a5482] hover:border-violet-400/65 transition-colors"
+                              className="w-full text-left px-4 py-3 rounded-none text-sm bg-[#1e293b] hover:bg-[#243244] text-[#F1F5F9] hover:text-[#F59E0B] border border-[#475569] hover:border-[#F59E0B] transition-colors group"
                             >
-                              <span className="mr-2.5 font-mono tabular-nums text-xs text-violet-300">{index + 1}.</span>
+                              <span className="mr-2.5 font-mono tabular-nums text-xs font-bold text-[#F59E0B]">{index + 1}.</span>
                               <RichText text={option.text} inline />
                             </button>
                           ))}
                         </div>
                       </div>
                     ) : (
-                      <div className="text-center py-3 text-xs text-[#8fa6c9]">当前对话节点暂无后续选项。</div>
+                      <div className="text-center py-3 text-xs text-[#94A3B8]">当前对话节点暂无后续选项。</div>
                     )
                   ) : (
-                    <div className="text-center py-3 text-xs text-rose-300">连接已中断</div>
+                    <div className="text-center py-3 text-xs text-rose-400">连接已中断</div>
                   )}
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center text-sm text-[#8fa6c9]">
+              <div className="flex-1 flex items-center justify-center text-sm text-[#94A3B8]">
                 请选择一位联系人开始通讯
               </div>
             )}

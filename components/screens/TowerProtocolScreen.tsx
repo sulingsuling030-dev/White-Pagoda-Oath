@@ -141,47 +141,47 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
   if (isCleanUi) {
     const vitals = getPlayerVitalSpecs(player);
     const barToneColor: Record<string, string> = {
-      CYAN: 'bg-sky-400',
-      EMERALD: 'bg-emerald-400',
-      VIOLET: 'bg-violet-400',
-      AMBER: 'bg-amber-400',
-      ROSE: 'bg-rose-400',
-      SKY: 'bg-cyan-400',
-      INDIGO: 'bg-indigo-400',
+      CYAN: 'bg-[#22d3ee]',
+      EMERALD: 'bg-[#34d399]',
+      VIOLET: 'bg-[#a78bfa]',
+      AMBER: 'bg-[#F59E0B]',
+      ROSE: 'bg-[#fb7185]',
+      SKY: 'bg-[#22d3ee]',
+      INDIGO: 'bg-[#818cf8]',
     };
     const labelToneColor: Record<string, string> = {
-      CYAN: 'text-sky-300',
-      EMERALD: 'text-emerald-300',
-      VIOLET: 'text-violet-300',
-      AMBER: 'text-amber-300',
-      ROSE: 'text-rose-300',
-      SKY: 'text-cyan-300',
-      INDIGO: 'text-indigo-300',
+      CYAN: 'text-[#22d3ee]',
+      EMERALD: 'text-[#34d399]',
+      VIOLET: 'text-[#a78bfa]',
+      AMBER: 'text-[#F59E0B]',
+      ROSE: 'text-[#fb7185]',
+      SKY: 'text-[#22d3ee]',
+      INDIGO: 'text-[#818cf8]',
     };
     const categoryStyle: Record<MissionCategory, string> = {
-      MAIN: 'bg-sky-500/15 text-sky-200 border-sky-400/40',
-      CHARACTER: 'bg-violet-500/15 text-violet-200 border-violet-400/40',
-      SIDE: 'bg-slate-500/20 text-slate-200 border-slate-400/35',
+      MAIN: 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/50',
+      CHARACTER: 'bg-[#22d3ee]/15 text-[#22d3ee] border-[#22d3ee]/50',
+      SIDE: 'bg-[#334155]/50 text-[#CBD5E1] border-[#475569]',
     };
 
     return (
-      <div className="h-full overflow-y-auto p-5 md:p-7 text-sm bg-[#1b2944] text-[#f1f5f9] font-sans custom-scrollbar">
+      <div className="h-full overflow-y-auto p-5 md:p-7 text-sm bg-[#1e293b] text-[#F1F5F9] font-sans custom-scrollbar">
         <div className="flex flex-col lg:flex-row gap-6 max-w-5xl mx-auto">
           {/* 左侧：任务列表 */}
           <div className="flex-1 space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <TacticalSectionDivider label="任务中心" tone="sky" />
+              <TacticalSectionDivider label="任务中心" tone="amber" />
 
-              <div className="inline-flex rounded-md bg-[#162238] border border-[#324a73] p-0.5 gap-0.5" role="tablist">
+              <div className="inline-flex rounded-none bg-[#0f172a] border border-[#334155] p-0.5 gap-0.5" role="tablist">
                 <button
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'ACTIVE'}
                   onClick={() => setActiveTab('ACTIVE')}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-none text-xs font-bold transition-colors ${
                     activeTab === 'ACTIVE'
-                      ? 'bg-[#223354] text-sky-200 border border-sky-400/45'
-                      : 'text-[#8fa6c9] hover:text-white border border-transparent'
+                      ? 'bg-[#F59E0B] text-[#0f172a]'
+                      : 'text-[#94A3B8] hover:text-white'
                   }`}
                 >
                   进行中 ({activeMissions.length})
@@ -191,10 +191,10 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                   role="tab"
                   aria-selected={activeTab === 'CLAIMED'}
                   onClick={() => setActiveTab('CLAIMED')}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-none text-xs font-bold transition-colors ${
                     activeTab === 'CLAIMED'
-                      ? 'bg-[#223354] text-emerald-200 border border-emerald-400/45'
-                      : 'text-[#8fa6c9] hover:text-white border border-transparent'
+                      ? 'bg-[#34d399] text-[#0f172a]'
+                      : 'text-[#94A3B8] hover:text-white'
                   }`}
                 >
                   已完成 ({claimedMissions.length})
@@ -204,10 +204,10 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                   role="tab"
                   aria-selected={activeTab === 'EXPIRED'}
                   onClick={() => setActiveTab('EXPIRED')}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-none text-xs font-bold transition-colors ${
                     activeTab === 'EXPIRED'
-                      ? 'bg-[#223354] text-rose-200 border border-rose-400/45'
-                      : 'text-[#8fa6c9] hover:text-white border border-transparent'
+                      ? 'bg-rose-500 text-white'
+                      : 'text-[#94A3B8] hover:text-white'
                   }`}
                 >
                   已过期 ({expiredMissions.length})
@@ -216,7 +216,7 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
             </div>
 
             {displayedMissions.length === 0 ? (
-              <div className="rounded-lg bg-[#162238] border border-[#324a73] p-8 text-center text-[#8fa6c9] text-sm">
+              <div className="rounded-none bg-[#0f172a] border border-[#334155] p-8 text-center text-[#94A3B8] text-sm">
                 {activeTab === 'ACTIVE'
                   ? '当前暂无进行中的任务，继续推进剧情或探索地点以触发新指派。'
                   : activeTab === 'CLAIMED'
@@ -234,37 +234,37 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
 
                   const borderLeftTone =
                     rec.status === 'CLAIMED'
-                      ? 'border-l-emerald-400'
+                      ? 'border-l-[#34d399]'
                       : rec.status === 'EXPIRED'
-                      ? 'border-l-rose-400'
+                      ? 'border-l-rose-500'
                       : ready
-                      ? 'border-l-emerald-400'
-                      : 'border-l-sky-400';
+                      ? 'border-l-[#34d399]'
+                      : 'border-l-[#F59E0B]';
 
                   return (
                     <div
                       key={def.id}
-                      className={`relative overflow-hidden rounded-lg bg-[#162238] border border-[#324a73] border-l-2 ${borderLeftTone} p-5 space-y-4`}
+                      className={`relative overflow-hidden rounded-none bg-[#0f172a] border border-[#334155] border-l-[4px] ${borderLeftTone} p-5 space-y-4`}
                     >
-                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-sky-400/45" />
+                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-[#F59E0B]/70" />
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <span className={`px-2 py-0.5 rounded-sm text-[11px] font-medium border ${categoryStyle[def.category]}`}>
+                          <span className={`px-2 py-0.5 rounded-none text-[11px] font-bold border ${categoryStyle[def.category]}`}>
                             {CATEGORY_LABELS[def.category]}
                           </span>
-                          <h4 className="text-lg font-bold text-[#f8fafc] truncate">{def.title}</h4>
+                          <h4 className="text-lg font-bold text-[#F8FAFC] truncate">{def.title}</h4>
                         </div>
 
                         <span
-                          className={`px-2 py-0.5 rounded-sm text-xs font-medium border ${
+                          className={`px-2 py-0.5 rounded-none text-xs font-bold border ${
                             rec.status === 'CLAIMED'
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40'
+                              ? 'bg-[#1e293b] text-[#34d399] border-[#34d399]/60'
                               : rec.status === 'EXPIRED'
-                              ? 'bg-rose-500/15 text-rose-300 border-rose-400/40'
+                              ? 'bg-rose-950/60 text-rose-300 border-rose-500/60'
                               : ready
-                              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-                              : 'bg-sky-500/15 text-sky-200 border-sky-400/40'
+                              ? 'bg-[#34d399]/20 text-[#34d399] border-[#34d399]'
+                              : 'bg-[#1e293b] text-[#F59E0B] border-[#F59E0B]/60'
                           }`}
                         >
                           {rec.status === 'CLAIMED'
@@ -277,28 +277,28 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs p-3 rounded-md bg-[#223354] hud-hatch border border-[#354f7d] text-[#e2e8f0]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs p-3 rounded-none bg-[#1e293b] hud-hatch border border-[#334155] text-[#E2E8F0]">
                         <div>
-                          <span className="text-[#8fa6c9] mr-1.5">发送方：</span>
+                          <span className="text-[#94A3B8] mr-1.5">发送方：</span>
                           <span>{def.sender || '白塔系统'}</span>
                         </div>
                         <div>
-                          <span className="text-[#8fa6c9] mr-1.5">期限：</span>
-                          <span className={isUrgent ? 'text-amber-300 font-semibold' : remainingDays === null ? 'text-sky-200' : 'text-amber-200'}>
+                          <span className="text-[#94A3B8] mr-1.5">期限：</span>
+                          <span className={isUrgent ? 'text-[#F59E0B] font-bold' : remainingDays === null ? 'text-[#22d3ee]' : 'text-[#FDE68A]'}>
                             {deadlineText}
                           </span>
                         </div>
                       </div>
 
                       {def.description && (
-                        <div className="text-sm leading-7 text-[#dbe7f5] font-serif pl-3 border-l border-[#2d436b]">
+                        <div className="text-sm leading-7 text-[#CBD5E1] font-serif pl-3 border-l-2 border-[#F59E0B]">
                           <RichText text={def.description} inline={false} paragraphClassName="mb-1.5 last:mb-0 leading-7" />
                         </div>
                       )}
 
                       {/* 目标清单 */}
                       <div className="space-y-2 pt-1">
-                        <div className="text-xs font-medium text-[#8fa6c9]">任务目标</div>
+                        <div className="text-xs font-bold text-[#94A3B8]">任务目标</div>
                         <div className="space-y-2">
                           {progress.map(obj => {
                             const np = obj.numericProgress;
@@ -309,19 +309,19 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                             return (
                               <div
                                 key={obj.id}
-                                className={`rounded-md px-3 py-2 border text-xs ${
+                                className={`rounded-none px-3 py-2 border text-xs ${
                                   obj.completed
-                                    ? 'bg-emerald-500/10 border-emerald-400/35 text-emerald-100'
-                                    : 'bg-[#1d2d4a] border-[#324a73] text-[#dbe7f5]'
+                                    ? 'bg-[#0b1f18] border-[#34d399]/50 text-emerald-100'
+                                    : 'bg-[#1e293b] border-[#334155] text-[#E2E8F0]'
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0">
                                     <span
-                                      className={`inline-flex items-center justify-center w-4 h-4 rounded-sm border text-[10px] font-bold shrink-0 ${
+                                      className={`inline-flex items-center justify-center w-4 h-4 rounded-none border text-[10px] font-bold shrink-0 ${
                                         obj.completed
-                                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                                          : 'bg-[#162238] border-[#4c6fa8] text-transparent'
+                                          ? 'bg-[#34d399]/25 border-[#34d399] text-[#34d399]'
+                                          : 'bg-[#0f172a] border-[#475569] text-transparent'
                                       }`}
                                       aria-hidden="true"
                                     >
@@ -331,19 +331,19 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                                       {obj.label}
                                     </span>
                                     {obj.sticky && obj.completed && (
-                                      <span className="text-[10px] text-emerald-300/80 shrink-0">（已锁定达成）</span>
+                                      <span className="text-[10px] text-[#34d399] shrink-0">（已锁定达成）</span>
                                     )}
                                   </div>
                                   {np && (
-                                    <span className="font-mono tabular-nums text-[11px] text-sky-200 shrink-0">
+                                    <span className="font-mono tabular-nums text-[11px] text-[#22d3ee] shrink-0">
                                       {np.current} / {np.target}
                                     </span>
                                   )}
                                 </div>
                                 {pct !== null && (
-                                  <div className="mt-1.5 h-1.5 w-full rounded-sm bg-[#0f172a] overflow-hidden">
+                                  <div className="mt-1.5 h-1.5 w-full rounded-none bg-[#0f172a] border border-[#334155] overflow-hidden">
                                     <div
-                                      className={`h-full transition-all ${obj.completed ? 'bg-emerald-400' : 'bg-sky-400'}`}
+                                      className={`h-full transition-all ${obj.completed ? 'bg-[#34d399]' : 'bg-[#F59E0B]'}`}
                                       style={{ width: `${pct}%` }}
                                     />
                                   </div>
@@ -357,11 +357,11 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                       {/* 奖励预览 */}
                       {hasRewards && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-                          <span className="text-[#8fa6c9] mr-1">任务奖励：</span>
+                          <span className="text-[#94A3B8] mr-1">任务奖励：</span>
                           {rewardChanges.map((c, i) => (
                             <span
                               key={i}
-                              className="px-2 py-0.5 rounded-sm bg-[#223354] border border-[#3a5482] text-amber-200 font-medium"
+                              className="px-2 py-0.5 rounded-none bg-[#1e293b] border border-[#475569] text-[#F59E0B] font-semibold"
                             >
                               {formatRewardChange(c, gameState)}
                             </span>
@@ -369,13 +369,13 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                           {rewardFlags.map(([flagKey]) => (
                             <span
                               key={flagKey}
-                              className="px-2 py-0.5 rounded-sm bg-violet-500/15 border border-violet-400/35 text-violet-200"
+                              className="px-2 py-0.5 rounded-none bg-[#1e293b] border border-[#475569] text-[#22d3ee]"
                             >
                               解锁标记
                             </span>
                           ))}
                           {def.rewards?.nextEventId && (
-                            <span className="px-2 py-0.5 rounded-sm bg-sky-500/15 border border-sky-400/35 text-sky-200">
+                            <span className="px-2 py-0.5 rounded-none bg-[#1e293b] border border-[#475569] text-[#34d399]">
                               触发后续剧情
                             </span>
                           )}
@@ -387,10 +387,10 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                           type="button"
                           disabled={!ready}
                           onClick={() => onClaimMission(def.id)}
-                          className={`w-full py-2.5 px-4 rounded-md text-sm font-semibold transition-all ${
+                          className={`w-full py-2.5 px-4 rounded-none text-sm font-bold transition-all ${
                             ready
-                              ? 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.3)]'
-                              : 'bg-[#223354] text-[#8fa6c9] border border-[#354f7d] cursor-not-allowed'
+                              ? 'bg-[#F59E0B] hover:bg-[#D97706] text-[#0f172a] border border-[#F59E0B]'
+                              : 'bg-[#1e293b] text-[#64748B] border border-[#334155] cursor-not-allowed'
                           }`}
                         >
                           {ready ? '交付任务并领取奖励' : '请先完成全部目标'}
@@ -406,24 +406,24 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
           {/* 右侧：状态概览 & 存档管理 */}
           <div className="w-full lg:w-72 shrink-0 space-y-5">
             <div className="space-y-3">
-              <TacticalSectionDivider label="状态概览" tone="sky" />
-              <div className="rounded-lg bg-[#162238] border border-[#324a73] p-4 space-y-3">
-                <div className="flex items-baseline justify-between pb-2.5 border-b border-[#2b4066]">
-                  <span className="text-xs text-[#8fa6c9]">向导</span>
-                  <span className="text-sm font-semibold text-[#f8fafc]">{player.name}</span>
+              <TacticalSectionDivider label="状态概览" tone="amber" />
+              <div className="rounded-none bg-[#0f172a] border border-[#334155] border-l-[3px] border-l-[#F59E0B] p-4 space-y-3">
+                <div className="flex items-baseline justify-between pb-2.5 border-b border-dashed border-[#334155]">
+                  <span className="text-xs text-[#94A3B8]">向导</span>
+                  <span className="text-sm font-bold text-[#F8FAFC]">{player.name}</span>
                 </div>
 
                 {vitals.map(v => (
                   <div key={v.key}>
                     <div className="flex items-baseline justify-between text-xs mb-1">
-                      <span className={`font-medium ${labelToneColor[v.tone] ?? 'text-[#cbd5e1]'}`}>{v.label}</span>
-                      <span className="font-mono tabular-nums text-[#f8fafc] font-medium">
+                      <span className={`font-semibold ${labelToneColor[v.tone] ?? 'text-[#CBD5E1]'}`}>{v.label}</span>
+                      <span className="font-mono tabular-nums text-[#F8FAFC] font-bold">
                         {v.value}{v.isPercent ? ' / 100' : ''}
                       </span>
                     </div>
-                    <div className="relative h-2.5 w-full rounded-sm bg-[#0f172a] border border-[#2d436b] overflow-hidden p-[1px]">
+                    <div className="relative h-2.5 w-full rounded-none bg-[#161e2b] border border-[#334155] overflow-hidden p-[1px]">
                       <div
-                        className={`h-full rounded-[1px] ${barToneColor[v.tone] ?? 'bg-sky-400'}`}
+                        className={`h-full rounded-none ${barToneColor[v.tone] ?? 'bg-[#F59E0B]'}`}
                         style={{ width: `${clampMeterPercent(v.value, v.max)}%` }}
                       />
                       <span aria-hidden="true" className="pointer-events-none absolute inset-0 hud-bar-ticks" />
@@ -440,14 +440,14 @@ export const TowerProtocolScreen: React.FC<TowerProtocolScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenSaveLoad('SAVE')}
-                    className="py-2.5 px-3 rounded-md text-xs font-medium bg-[#223354] hover:bg-[#2a3f66] text-[#f8fafc] border border-[#3a5482] hover:border-sky-400/60 transition-colors"
+                    className="py-2.5 px-3 rounded-none text-xs font-bold bg-[#0f172a] hover:bg-[#243244] text-[#22d3ee] border border-[#22d3ee]/60 hover:border-[#22d3ee] transition-colors"
                   >
                     保存进度
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenSaveLoad('LOAD')}
-                    className="py-2.5 px-3 rounded-md text-xs font-medium bg-[#223354] hover:bg-[#2a3f66] text-[#f8fafc] border border-[#3a5482] hover:border-sky-400/60 transition-colors"
+                    className="py-2.5 px-3 rounded-none text-xs font-bold bg-[#0f172a] hover:bg-[#243244] text-[#F1F5F9] border border-[#475569] hover:border-[#F59E0B] transition-colors"
                   >
                     读取进度
                   </button>

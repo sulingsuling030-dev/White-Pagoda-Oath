@@ -19,70 +19,72 @@ export const EventModal: React.FC<EventModalProps> = ({ event, character, onChoi
 
   if (isCleanUi) {
     return (
-      <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-[#091122]/80 backdrop-blur-sm animate-in fade-in duration-200">
-        <div className="relative bg-[#1b2944] border border-[#3a5482] rounded-md shadow-[0_20px_50px_rgba(4,9,20,0.65)] max-w-2xl w-full flex flex-col max-h-[85vh] overflow-hidden text-[#f1f5f9]">
-          <TacticalCorners tone="sky" />
-          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-sky-400/80 to-transparent z-20" />
+      <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="relative bg-[#1e293b] border-2 border-[#F59E0B]/85 rounded-none shadow-[0_24px_60px_rgba(0,0,0,0.75)] max-w-2xl w-full flex flex-col max-h-[85vh] overflow-hidden text-[#F1F5F9]">
+          <TacticalCorners tone="amber" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#F59E0B] via-[#F59E0B]/60 to-transparent z-20" />
 
-          <div className="relative shrink-0 bg-[#162238] hud-hatch border-b border-[#324a73] px-6 py-5">
-            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/50 via-indigo-400/25 to-transparent" />
-            <div className="flex items-center gap-2 text-xs font-medium text-sky-300 mb-1.5">
-              <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]" />
+          <div className="relative shrink-0 bg-[#0f172a] hud-hatch border-b border-[#334155] px-6 py-5">
+            <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#F59E0B] mb-1.5">
+              <span aria-hidden="true" className="w-2 h-2 bg-[#F59E0B] shrink-0" />
               <span>剧情事件</span>
             </div>
-            <h2 className="text-2xl font-serif font-semibold tracking-wide text-[#f8fafc] leading-snug">
+            <h2 className="text-2xl font-serif font-bold tracking-wide text-[#F8FAFC] leading-snug">
               <RichText text={event.title} inline />
             </h2>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-6 py-5 bg-[#1b2944] custom-scrollbar">
+          <div className="flex-1 overflow-y-auto px-6 py-5 bg-[#1e293b] custom-scrollbar">
             {character && character.id !== 'NONE' && (
-              <div className="relative overflow-hidden flex items-center gap-3 mb-5 p-3 rounded-md bg-gradient-to-r from-[#162238] to-[#1c2b47] border border-[#324a73] border-l-2 border-l-amber-400 max-w-sm">
-                <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-amber-300/45" />
-                <div className={`w-9 h-9 rounded-md flex items-center justify-center text-white text-sm font-bold shrink-0 ring-1 ring-white/20 ${character.themeColor}`}>
+              <div className="relative overflow-hidden flex items-center gap-3 mb-5 p-3 rounded-none bg-[#0f172a] border border-[#334155] border-l-[3px] border-l-[#F59E0B] max-w-sm">
+                <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-[#F59E0B]/60" />
+                <div
+                  className={`w-9 h-9 flex items-center justify-center text-white text-sm font-bold shrink-0 ring-1 ring-[#F59E0B]/40 ${character.themeColor}`}
+                  style={{ clipPath: 'polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)' }}
+                >
                   {character.name.charAt(0)}
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-baseline gap-2">
-                    <span className="font-semibold text-sm text-[#f8fafc]">{character.name}</span>
-                    <span className="px-1.5 py-0.5 rounded-sm bg-amber-500/15 border border-amber-400/35 text-[11px] text-amber-200">{character.class}</span>
+                    <span className="font-semibold text-sm text-[#F8FAFC]">{character.name}</span>
+                    <span className="px-1.5 py-0.5 rounded-none bg-[#F59E0B]/15 border border-[#F59E0B]/45 text-[11px] font-medium text-[#FBBF24]">{character.class}</span>
                   </div>
                 </div>
               </div>
             )}
 
-            <div className="max-w-none pl-3 border-l border-[#2d436b]">
+            <div className="max-w-none pl-3.5 border-l-2 border-[#475569]">
               <RichText
                 text={event.narrative}
                 inline={false}
-                paragraphClassName="mb-4 last:mb-0 leading-8 text-[15px] font-serif text-[#e2e8f0]"
+                paragraphClassName="mb-4 last:mb-0 leading-8 text-[15px] font-serif text-[#E2E8F0]"
               />
             </div>
           </div>
 
-          <div className="px-6 py-4 border-t border-[#324a73] bg-[#162238] shrink-0 flex flex-col gap-2.5">
-            <TacticalSectionDivider label="选择行动" tone="sky" />
+          <div className="px-6 py-4 border-t border-[#334155] bg-[#0f172a] shrink-0 flex flex-col gap-2.5">
+            <TacticalSectionDivider label="选择行动" tone="amber" />
             {event.choices.map((choice, idx) => (
               <button
                 key={idx}
                 onClick={() => onChoice(idx)}
-                className="relative overflow-hidden w-full text-left p-3 rounded-md bg-gradient-to-r from-[#233557] to-[#1c2b47] border border-[#3a5482] border-l-2 border-l-sky-400/75 hover:border-sky-400 hover:from-[#2b426b] hover:to-[#223456] hover:shadow-[0_0_16px_rgba(56,189,248,0.16)] transition-all group"
+                className="relative overflow-hidden w-full text-left p-3 rounded-none bg-[#1e293b] border border-[#475569] border-l-[3px] border-l-[#F59E0B]/80 hover:border-[#F59E0B] hover:bg-[#243244] transition-all group"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="block font-medium text-sm text-[#f8fafc] group-hover:text-sky-300 transition-colors">
-                      <span className="mr-2 px-1.5 py-0.5 rounded-sm bg-sky-500/15 border border-sky-400/35 text-xs font-mono tabular-nums text-sky-300">
+                    <span className="block font-medium text-sm text-[#F1F5F9] group-hover:text-[#FBBF24] transition-colors">
+                      <span className="mr-2 px-1.5 py-0.5 rounded-none bg-[#F59E0B]/15 border border-[#F59E0B]/45 text-xs font-mono font-bold tabular-nums text-[#F59E0B]">
                         0{idx + 1}
                       </span>
                       <RichText text={choice.text} inline />
                     </span>
                     {choice.effectDescription && (
-                      <span className="block text-xs text-emerald-300 pl-9 mt-0.5">
+                      <span className="block text-xs text-[#34d399] pl-9 mt-0.5">
                         <RichText text={choice.effectDescription} inline />
                       </span>
                     )}
                   </div>
-                  <svg className="w-4 h-4 text-sky-300/60 group-hover:text-sky-300 group-hover:translate-x-0.5 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <svg className="w-4 h-4 text-[#94A3B8] group-hover:text-[#F59E0B] group-hover:translate-x-0.5 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
                 </div>

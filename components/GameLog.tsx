@@ -31,23 +31,23 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
 
   if (isCleanUi) {
     return (
-      <div className="bg-transparent text-[#f1f5f9] flex flex-col h-full min-h-0 overflow-hidden font-sans">
-        <div className="relative px-5 h-11 border-b border-[#324a73] bg-[#162238] flex justify-between items-center shrink-0">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-sky-400/45 via-sky-300/15 to-transparent" />
+      <div className="bg-transparent text-[#F1F5F9] flex flex-col h-full min-h-0 overflow-hidden font-sans">
+        <div className="relative px-5 h-11 border-b border-[#334155] bg-[#0f172a] flex justify-between items-center shrink-0">
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-[#F59E0B]/70 via-[#22d3ee]/25 to-transparent" />
           <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="w-1 h-4 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]" />
-            <h2 className="text-sm font-semibold text-[#f8fafc] tracking-wide">剧情日志</h2>
+            <span aria-hidden="true" className="w-1.5 h-4 bg-[#F59E0B] skew-x-[-15deg]" />
+            <h2 className="text-sm font-bold text-[#F8FAFC] tracking-wide">剧情日志</h2>
           </div>
-          <span className="px-2 py-0.5 rounded-sm bg-[#223354] border border-[#354f7d] text-xs font-mono tabular-nums text-sky-300">
+          <span className="px-2 py-0.5 rounded-none bg-[#1e293b] border border-[#475569] text-xs font-mono tabular-nums text-[#F59E0B]">
             共 {logs.length} 条记录
           </span>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-5 scroll-smooth custom-scrollbar">
           {logs.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-[#8fa6c9] text-sm gap-3">
-              <div className="w-8 h-8 rounded-md bg-[#162238] border border-[#324a73] flex items-center justify-center">
-                <span aria-hidden="true" className="w-2.5 h-2.5 rotate-45 bg-sky-400/70 shadow-[0_0_8px_rgba(56,189,248,0.6)]" />
+            <div className="h-full flex flex-col items-center justify-center text-[#94A3B8] text-sm gap-3">
+              <div className="w-8 h-8 rounded-none bg-[#0f172a] border border-[#F59E0B]/60 flex items-center justify-center">
+                <span aria-hidden="true" className="w-2.5 h-2.5 rotate-45 bg-[#F59E0B]" />
               </div>
               <span>暂无剧情记录，点击右侧地点或行动开始探索。</span>
             </div>
@@ -73,31 +73,36 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                     plainText.includes('确认');
 
                   const toneClass = isWarning
-                    ? 'border-rose-400/45 border-l-rose-400 bg-gradient-to-r from-rose-500/18 to-[#1a2742] text-rose-100'
+                    ? 'border-rose-500/60 border-l-rose-500 bg-[#1a090c] text-rose-100'
                     : isSuccess
-                      ? 'border-emerald-400/45 border-l-emerald-400 bg-gradient-to-r from-emerald-500/18 to-[#1a2742] text-emerald-100'
-                      : 'border-sky-400/45 border-l-sky-400 bg-gradient-to-r from-sky-500/16 to-[#1a2742] text-sky-100';
+                      ? 'border-[#22d3ee]/50 border-l-[#22d3ee] bg-[#0b1922] text-cyan-50'
+                      : 'border-[#475569] border-l-[#F59E0B] bg-[#0f172a] text-[#F1F5F9]';
                   const tagLabel = isWarning ? '系统警报' : isSuccess ? '执行确认' : '系统提示';
                   const tagColor = isWarning
-                    ? 'text-rose-300'
+                    ? 'text-rose-400'
                     : isSuccess
-                      ? 'text-emerald-300'
-                      : 'text-sky-300';
+                      ? 'text-[#22d3ee]'
+                      : 'text-[#F59E0B]';
                   const dotColor = isWarning
-                    ? 'bg-rose-400'
+                    ? 'bg-rose-500'
                     : isSuccess
-                      ? 'bg-emerald-400'
-                      : 'bg-sky-400';
+                      ? 'bg-[#22d3ee]'
+                      : 'bg-[#F59E0B]';
 
                   return (
-                    <div key={log.id} className={`relative overflow-hidden rounded-md border border-l-[3px] px-4 py-3 ${toneClass} ${animClass}`}>
-                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-current opacity-35" />
+                    <div key={log.id} className={`relative overflow-hidden rounded-none border border-l-[3px] px-4 py-3 ${toneClass} ${animClass}`}>
+                      {isWarning && (
+                        <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-5 h-5 bg-rose-500/25" style={{ clipPath: 'polygon(100% 0, 0 0, 100% 100%)' }} />
+                      )}
+                      {!isWarning && (
+                        <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-current opacity-40" />
+                      )}
                       <div className="flex items-baseline justify-between gap-3 mb-1">
-                        <span className={`text-xs font-semibold flex items-center gap-1.5 ${tagColor}`}>
+                        <span className={`text-xs font-bold flex items-center gap-1.5 ${tagColor}`}>
                           <span aria-hidden="true" className={`w-1.5 h-1.5 rotate-45 ${dotColor}`} />
                           {tagLabel}
                         </span>
-                        <span className="text-xs font-mono tabular-nums text-[#8fa6c9] shrink-0">
+                        <span className="text-xs font-mono tabular-nums text-[#64748B] shrink-0">
                           第{log.day}天 {log.timeStr}
                         </span>
                       </div>
@@ -112,18 +117,18 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                   return (
                     <div
                       key={log.id}
-                      className={`relative flex items-baseline justify-between gap-4 rounded-md border border-[#354f7d] border-l-2 border-l-emerald-400 bg-gradient-to-r from-[#233659] to-[#1d2d4a] px-3.5 py-2.5 shadow-sm ${animClass}`}
+                      className={`relative flex items-baseline justify-between gap-4 rounded-none border border-[#334155] border-l-[3px] border-l-[#34d399] bg-[#0f172a] px-3.5 py-2.5 ${animClass}`}
                     >
                       <div className="flex items-baseline gap-2.5 min-w-0">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 shrink-0">
-                          <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" />
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#34d399] shrink-0">
+                          <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 bg-[#34d399]" />
                           行动
                         </span>
-                        <span className="text-sm text-[#f8fafc] break-words">
+                        <span className="text-sm text-[#F8FAFC] break-words">
                           <RichText text={log.text} inline />
                         </span>
                       </div>
-                      <span className="text-xs font-mono tabular-nums text-[#8fa6c9] shrink-0">
+                      <span className="text-xs font-mono tabular-nums text-[#64748B] shrink-0">
                         {log.timeStr}
                       </span>
                     </div>
@@ -136,29 +141,29 @@ export const GameLog: React.FC<GameLogProps> = ({ logs }) => {
                     key={log.id}
                     className={`relative flex items-baseline gap-3.5 ${
                       isDialogue
-                        ? 'rounded-md bg-gradient-to-r from-[#223557]/90 to-[#1b2a47]/80 border border-[#375282]/85 border-l-2 border-l-sky-400 px-3.5 py-2.5'
+                        ? 'rounded-none bg-[#243244] border border-[#475569] border-l-[3px] border-l-[#F59E0B] px-3.5 py-2.5'
                         : 'py-1.5 pl-1'
                     } ${animClass}`}
                   >
                     {isDialogue && (
-                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-sky-400/40" />
+                      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-[#F59E0B]/55" />
                     )}
                     <div className="w-14 shrink-0 flex items-center justify-end gap-2">
-                      <span className="text-xs font-mono tabular-nums text-[#8fa6c9]">
+                      <span className="text-xs font-mono tabular-nums text-[#64748B]">
                         {log.timeStr}
                       </span>
                       <span
                         aria-hidden="true"
                         className={`w-1.5 h-1.5 rotate-45 shrink-0 ${
                           isDialogue
-                            ? 'bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.7)]'
-                            : 'bg-[#4b6999]'
+                            ? 'bg-[#F59E0B]'
+                            : 'bg-[#475569]'
                         }`}
                       />
                     </div>
                     <div
-                      className={`flex-1 min-w-0 text-[15px] leading-7 font-serif pl-3 border-l border-[#2d436b] ${
-                        isDialogue ? 'text-[#f8fafc]' : 'text-[#dbe7f5]'
+                      className={`flex-1 min-w-0 text-[15px] leading-7 font-serif pl-3 border-l border-dashed border-[#334155] ${
+                        isDialogue ? 'text-[#F8FAFC]' : 'text-[#CBD5E1]'
                       }`}
                     >
                       <RichText text={log.text} inline={false} paragraphClassName="mb-1.5 last:mb-0" />
