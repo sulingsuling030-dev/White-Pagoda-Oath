@@ -412,11 +412,19 @@ export const clearDraft = () => localStorage.removeItem(DRAFT_KEY);
 // 校验：找出数据问题（死链、重复 ID 等）
 // ---------------------------------------------------------------
 
+export type ValidationTargetTab = 'EVENTS' | 'MISSIONS' | 'CHARACTERS' | 'LOCATIONS' | 'UNLOCKS' | 'EVALUATIONS';
+
 export interface ValidationIssue {
     level: 'error' | 'warn';
     text: string;
-    /** 点击可跳转到对应事件 */
+    /** 点击可跳转到对应事件 / 任务 / 地点 / 战斗 / 考核 */
     eventId?: string;
+    missionId?: string;
+    locationId?: string;
+    characterId?: string;
+    combatId?: string;
+    planId?: string;
+    targetTab?: ValidationTargetTab;
 }
 
 export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
@@ -427,36 +435,36 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
     const actionIds = new Set(doc.locations.flatMap(l => l.actions.map(a => a.id)));
 
     for (const ev of doc.events) {
-        if (!ev.id.trim()) issues.push({ level: 'error', text: `存在 ID 为空的事件（${ev.title || '未命名'}）` });
-        if (ids.has(ev.id)) issues.push({ level: 'error', text: `事件 ID 重复：${ev.id}`, eventId: ev.id });
+        if (!ev.id.trim()) issues.push({ level: 'error', text: `存在 ID 为空的事件（${ev.title || '未命名'}）`, targetTab: 'EVENTS' });
+        if (ids.has(ev.id)) issues.push({ level: 'error', text: `事件 ID 重复：${ev.id}`, eventId: ev.id, targetTab: 'EVENTS' });
         ids.add(ev.id);
     }
 
     for (const ev of doc.events) {
         if (ev.choices.length === 0) {
-            issues.push({ level: 'error', text: `【${ev.title}】没有任何选项，玩家会卡在弹窗里`, eventId: ev.id });
+            issues.push({ level: 'error', text: `【${ev.title}】没有任何选项，玩家会卡在弹窗里`, eventId: ev.id, targetTab: 'EVENTS' });
         }
         ev.choices.forEach((c, i) => {
-            if (!c.text.trim()) issues.push({ level: 'warn', text: `【${ev.title}】选项 ${i + 1} 文本为空`, eventId: ev.id });
+            if (!c.text.trim()) issues.push({ level: 'warn', text: `【${ev.title}】选项 ${i + 1} 文本为空`, eventId: ev.id, targetTab: 'EVENTS' });
             if (c.nextEventId && !ids.has(c.nextEventId)) {
-                issues.push({ level: 'error', text: `【${ev.title}】选项 ${i + 1} 指向了不存在的事件：${c.nextEventId}`, eventId: ev.id });
+                issues.push({ level: 'error', text: `【${ev.title}】选项 ${i + 1} 指向了不存在的事件：${c.nextEventId}`, eventId: ev.id, targetTab: 'EVENTS' });
             }
         });
         if (ev.trigger.type === 'ACTION' && !actionIds.has(ev.trigger.actionId)) {
-            issues.push({ level: 'warn', text: `【${ev.title}】绑定的行动「${ev.trigger.actionId}」在当前地图数据中不存在`, eventId: ev.id });
+            issues.push({ level: 'warn', text: `【${ev.title}】绑定的行动「${ev.trigger.actionId}」在当前地图数据中不存在`, eventId: ev.id, targetTab: 'EVENTS' });
         }
         if (ev.trigger.type === 'ENTER' && !locIds.has(ev.trigger.locationId)) {
-            issues.push({ level: 'warn', text: `【${ev.title}】绑定的地点在当前地图数据中不存在`, eventId: ev.id });
+            issues.push({ level: 'warn', text: `【${ev.title}】绑定的地点在当前地图数据中不存在`, eventId: ev.id, targetTab: 'EVENTS' });
         }
         if (ev.characterId !== CharacterId.NONE && !charIds.has(ev.characterId)) {
-            issues.push({ level: 'warn', text: `【${ev.title}】关联的角色「${ev.characterId}」已被删除`, eventId: ev.id });
+            issues.push({ level: 'warn', text: `【${ev.title}】关联的角色「${ev.characterId}」已被删除`, eventId: ev.id, targetTab: 'EVENTS' });
         }
         if ((ev.once ?? true) === false) {
             // 重复触发事件的选项若不改变任何条件，会立刻再次弹出
             const changesCondition = ev.choices.some(c =>
                 (c.setFlags && Object.keys(c.setFlags).length > 0) || (c.effects && c.effects.length > 0));
             if (!changesCondition) {
-                issues.push({ level: 'warn', text: `【${ev.title}】once=false 但选项不改变任何数值/flag，可能无限弹窗`, eventId: ev.id });
+                issues.push({ level: 'warn', text: `【${ev.title}】once=false 但选项不改变任何数值/flag，可能无限弹窗`, eventId: ev.id, targetTab: 'EVENTS' });
             }
         }
     }
@@ -466,14 +474,15 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
     const combatIds = new Set<string>();
     for (const ec of doc.combats.encounters) {
         const at = `【${ec.title || ec.id}】`;
-        if (!ec.id.trim()) issues.push({ level: 'error', text: `存在 ID 为空的战斗遭遇（${ec.title || '未命名'}）` });
-        if (combatIds.has(ec.id)) issues.push({ level: 'error', text: `战斗遭遇 ID 重复：${ec.id}` });
+        const locStr = ec.entry?.locationId ? String(ec.entry.locationId) : undefined;
+        if (!ec.id.trim()) issues.push({ level: 'error', text: `存在 ID 为空的战斗遭遇（${ec.title || '未命名'}）`, targetTab: 'LOCATIONS', locationId: locStr, combatId: ec.id });
+        if (combatIds.has(ec.id)) issues.push({ level: 'error', text: `战斗遭遇 ID 重复：${ec.id}`, targetTab: 'LOCATIONS', locationId: locStr, combatId: ec.id });
         combatIds.add(ec.id);
         if (!charIds.has(ec.characterId)) {
-            issues.push({ level: 'error', text: `${at} 关联的角色「${ec.characterId}」已被删除` });
+            issues.push({ level: 'error', text: `${at} 关联的角色「${ec.characterId}」已被删除`, targetTab: 'LOCATIONS', locationId: locStr, combatId: ec.id });
         }
         if (!locIds.has(ec.entry.locationId)) {
-            issues.push({ level: 'warn', text: `${at} 触发地点「${ec.entry.locationId}」在当前地图数据中不存在` });
+            issues.push({ level: 'warn', text: `${at} 触发地点「${ec.entry.locationId}」在当前地图数据中不存在`, targetTab: 'LOCATIONS', combatId: ec.id });
         }
         // E8 的编辑器侧镜像：触发线必须严格高于胜利线，否则进场即胜利
         const successLine = doc.combats.globals.successLine;
@@ -481,20 +490,21 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
             issues.push({
                 level: 'error',
                 text: `${at} 触发侵蚀度 ${ec.entry.minPollution} 不高于胜利线 ${successLine} —— 进场那一瞬间就已满足胜利条件，会出现零回合战斗`,
+                targetTab: 'LOCATIONS',
+                locationId: locStr,
+                combatId: ec.id,
             });
         }
         for (const block of ['onWin', 'onLoseSanity', 'onLoseTimeout', 'onRetreat'] as const) {
             const r = ec.rewards[block];
             if (!r) continue;
             if (r.nextEventId && !eventIds.has(r.nextEventId)) {
-                issues.push({ level: 'error', text: `${at} 结算块 ${block} 指向了不存在的后续事件：${r.nextEventId}` });
+                issues.push({ level: 'error', text: `${at} 结算块 ${block} 指向了不存在的后续事件：${r.nextEventId}`, targetTab: 'LOCATIONS', locationId: locStr, combatId: ec.id });
             }
         }
     }
 
     // --- 事件选项挂载的战斗入口（EventChoice.startCombatId 的校验写入点）---
-    // startCombatId 不做「存得进去、校验得过、运行时没人读」的第三个假开关：
-    // 读取点在 engine/combatEntry.ts（能被 node 装进来，有断言），这里补编辑器侧的死链检查。
     for (const ev of doc.events) {
         ev.choices.forEach((c, i) => {
             const cid = c.startCombatId;
@@ -504,6 +514,7 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
                     level: 'error',
                     text: `【${ev.title}】选项 ${i + 1} 挂载的战斗「${cid}」不存在于 combats.json —— 点了之后没有战斗可进`,
                     eventId: ev.id,
+                    targetTab: 'EVENTS',
                 });
             }
         });
@@ -513,25 +524,25 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
     const evalPlanIds = new Set<string>();
     for (const plan of doc.evaluations?.plans ?? []) {
         const at = `【考核：${plan.title || plan.id}】`;
-        if (!plan.id.trim()) issues.push({ level: 'error', text: `${at} 缺少方案 ID` });
-        else if (evalPlanIds.has(plan.id)) issues.push({ level: 'error', text: `考核方案 ID 重复：${plan.id}` });
+        if (!plan.id.trim()) issues.push({ level: 'error', text: `${at} 缺少方案 ID`, targetTab: 'EVALUATIONS', planId: plan.id });
+        else if (evalPlanIds.has(plan.id)) issues.push({ level: 'error', text: `考核方案 ID 重复：${plan.id}`, targetTab: 'EVALUATIONS', planId: plan.id });
         evalPlanIds.add(plan.id);
 
         for (const cr of plan.criteria ?? []) {
             if (cr.type === 'CHAR_STAT' && cr.target && !charIds.has(cr.target as CharacterId)) {
-                issues.push({ level: 'warn', text: `${at} 指标「${cr.label || cr.id}」引用的角色「${cr.target}」不存在` });
+                issues.push({ level: 'warn', text: `${at} 指标「${cr.label || cr.id}」引用的角色「${cr.target}」不存在`, targetTab: 'EVALUATIONS', planId: plan.id });
             }
             if (cr.type === 'EVENT_COMPLETED' && cr.eventId && !eventIds.has(cr.eventId)) {
-                issues.push({ level: 'warn', text: `${at} 指标「${cr.label || cr.id}」引用的事件「${cr.eventId}」不存在` });
+                issues.push({ level: 'warn', text: `${at} 指标「${cr.label || cr.id}」引用的事件「${cr.eventId}」不存在`, targetTab: 'EVALUATIONS', planId: plan.id });
             }
         }
         for (const tier of plan.tiers ?? []) {
             if (tier.nextEventId && !eventIds.has(tier.nextEventId)) {
-                issues.push({ level: 'error', text: `${at} 档位「${tier.label || tier.id}」指向了不存在的后续事件：${tier.nextEventId}` });
+                issues.push({ level: 'error', text: `${at} 档位「${tier.label || tier.id}」指向了不存在的后续事件：${tier.nextEventId}`, targetTab: 'EVALUATIONS', planId: plan.id });
             }
             for (const ch of tier.changes ?? []) {
                 if (ch.target !== 'PLAYER' && !charIds.has(ch.target as CharacterId)) {
-                    issues.push({ level: 'warn', text: `${at} 档位「${tier.label || tier.id}」奖惩引用的角色「${ch.target}」不存在` });
+                    issues.push({ level: 'warn', text: `${at} 档位「${tier.label || tier.id}」奖惩引用的角色「${ch.target}」不存在`, targetTab: 'EVALUATIONS', planId: plan.id });
                 }
             }
         }
@@ -542,16 +553,16 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
     const missionIds = new Set<string>();
     for (const m of missionList) {
         const at = `【任务：${m.title || m.id}】`;
-        if (!m.id.trim()) issues.push({ level: 'error', text: `${at} 缺少任务 ID` });
-        else if (missionIds.has(m.id)) issues.push({ level: 'error', text: `任务 ID 重复：${m.id}` });
+        if (!m.id.trim()) issues.push({ level: 'error', text: `${at} 缺少任务 ID`, targetTab: 'MISSIONS', missionId: m.id });
+        else if (missionIds.has(m.id)) issues.push({ level: 'error', text: `任务 ID 重复：${m.id}`, targetTab: 'MISSIONS', missionId: m.id });
         missionIds.add(m.id);
 
-        if (!m.title.trim()) issues.push({ level: 'error', text: `${at} 缺少任务标题` });
+        if (!m.title.trim()) issues.push({ level: 'error', text: `${at} 缺少任务标题`, targetTab: 'MISSIONS', missionId: m.id });
         if (!m.objectives || m.objectives.length === 0) {
-            issues.push({ level: 'warn', text: `${at} 没有配置任何目标，玩家将无法在终端交付领奖` });
+            issues.push({ level: 'warn', text: `${at} 没有配置任何目标，玩家将无法在终端交付领奖`, targetTab: 'MISSIONS', missionId: m.id });
         }
         if (m.characterId && m.characterId !== CharacterId.NONE && !charIds.has(m.characterId)) {
-            issues.push({ level: 'warn', text: `${at} 关联角色「${m.characterId}」不存在` });
+            issues.push({ level: 'warn', text: `${at} 关联角色「${m.characterId}」不存在`, targetTab: 'MISSIONS', missionId: m.id });
         }
         if (m.triggerMode === 'AUTO') {
             const c = m.triggerConditions;
@@ -563,33 +574,33 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
                 (c.eventsCompleted?.length ?? 0) > 0
             );
             if (!hasCond) {
-                issues.push({ level: 'warn', text: `${at} 为自动触发任务但未配置任何条件，开局将立即派发` });
+                issues.push({ level: 'warn', text: `${at} 为自动触发任务但未配置任何条件，开局将立即派发`, targetTab: 'MISSIONS', missionId: m.id });
             }
             for (const eid of c?.eventsCompleted ?? []) {
-                if (!eventIds.has(eid)) issues.push({ level: 'error', text: `${at} 触发条件引用了不存在的事件：${eid}` });
+                if (!eventIds.has(eid)) issues.push({ level: 'error', text: `${at} 触发条件引用了不存在的事件：${eid}`, targetTab: 'MISSIONS', missionId: m.id });
             }
             if (c?.locationId && !locIds.has(c.locationId)) {
-                issues.push({ level: 'warn', text: `${at} 触发条件引用的地点「${c.locationId}」不存在` });
+                issues.push({ level: 'warn', text: `${at} 触发条件引用的地点「${c.locationId}」不存在`, targetTab: 'MISSIONS', missionId: m.id });
             }
         }
         for (const obj of m.objectives ?? []) {
-            if (!obj.label.trim()) issues.push({ level: 'warn', text: `${at} 存在未命名目标（${obj.id}）` });
+            if (!obj.label.trim()) issues.push({ level: 'warn', text: `${at} 存在未命名目标（${obj.id}）`, targetTab: 'MISSIONS', missionId: m.id });
             const oc = obj.conditions;
             if (oc?.locationId && !locIds.has(oc.locationId)) {
-                issues.push({ level: 'warn', text: `${at} 目标「${obj.label || obj.id}」引用的地点「${oc.locationId}」不存在` });
+                issues.push({ level: 'warn', text: `${at} 目标「${obj.label || obj.id}」引用的地点「${oc.locationId}」不存在`, targetTab: 'MISSIONS', missionId: m.id });
             }
             for (const eid of oc?.eventsCompleted ?? []) {
-                if (!eventIds.has(eid)) issues.push({ level: 'error', text: `${at} 目标「${obj.label || obj.id}」引用的事件「${eid}」不存在` });
+                if (!eventIds.has(eid)) issues.push({ level: 'error', text: `${at} 目标「${obj.label || obj.id}」引用的事件「${eid}」不存在`, targetTab: 'MISSIONS', missionId: m.id });
             }
         }
         for (const [blockName, outcome] of [['完成奖励', m.rewards], ['过期后果', m.onExpire]] as const) {
             if (!outcome) continue;
             if (outcome.nextEventId && !eventIds.has(outcome.nextEventId)) {
-                issues.push({ level: 'error', text: `${at} ${blockName}指向了不存在的后续事件：${outcome.nextEventId}` });
+                issues.push({ level: 'error', text: `${at} ${blockName}指向了不存在的后续事件：${outcome.nextEventId}`, targetTab: 'MISSIONS', missionId: m.id });
             }
             for (const ch of outcome.changes ?? []) {
                 if (ch.target !== 'PLAYER' && !charIds.has(ch.target as CharacterId)) {
-                    issues.push({ level: 'warn', text: `${at} ${blockName}引用的角色「${ch.target}」不存在` });
+                    issues.push({ level: 'warn', text: `${at} ${blockName}引用的角色「${ch.target}」不存在`, targetTab: 'MISSIONS', missionId: m.id });
                 }
             }
         }
@@ -604,6 +615,7 @@ export const validateDoc = (doc: EditorDoc): ValidationIssue[] => {
                     level: 'error',
                     text: `【${ev.title}】选项 ${i + 1} 派发的任务「${mid}」不存在于 missions.json`,
                     eventId: ev.id,
+                    targetTab: 'EVENTS',
                 });
             }
         });

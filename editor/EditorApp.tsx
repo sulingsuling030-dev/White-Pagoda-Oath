@@ -13,7 +13,7 @@
 // ============================================================
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { GameEvent, Character, GameLocation, CharacterId, StoryStage } from '../types';
+import { GameEvent, Character, GameLocation, CharacterId, LocationId, StoryStage } from '../types';
 import { GAME_EVENTS } from '../content/events';
 import { CHARACTER_ROSTER } from '../content/characters';
 import { LOCATIONS } from '../content/locations';
@@ -29,7 +29,7 @@ import {
     generateEventId, generateCharacterId, generateMissionId,
     docToDataFiles,
     saveSourceFile, supportsDirectSave,
-    saveDraft, loadDraft, clearDraft, validateDoc,
+    saveDraft, loadDraft, clearDraft, validateDoc, ValidationIssue,
     setBaseline, getBaseline, resetBaseline, pushHistory, listHistoryMeta, getHistoryDoc,
     getOrigin, syncOrigin, resetOrigin,
     diffDocs, diffDocsDetail, DocDiffDetail, exportBackup, importBackup,
@@ -37,7 +37,7 @@ import {
 import { validateContentDoc } from '../content/validateContent';
 import { derivePlaytestPatch, describePlaytestPatch } from './playtest';
 import { launchPlaytest, PlaytestPayload } from '../playtestBoot';
-import { SandboxState, initialSandbox } from './sandbox';
+import { SandboxState, initialSandbox, collectKnownFlags } from './sandbox';
 import { EventList } from './EventList';
 import { EventForm } from './EventForm';
 import { GraphView } from './GraphView';
@@ -50,6 +50,8 @@ import { MissionEditorCard } from './MissionEditorCard';
 import { SandboxPanel } from './SandboxPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { MoreMenu } from './MoreMenu';
+import { QuickSearchModal } from './QuickSearchModal';
+import type { GlobalSearchItem } from './editorHelpers';
 import {
     connectContentDir, getConnectedDir, reauthorizeDir, disconnectDir,
     writeFileToDir, supportsDirPicker, hasRememberedDir,
@@ -70,15 +72,43 @@ type DirState = 'unknown' | 'none' | 'connected' | 'need-auth';
 
 const AUTO_SAVE_KEY = 'WT_EDITOR_AUTOSAVE_V1';
 
-const TABS: { id: Tab; label: string }[] = [
-    { id: 'EVENTS', label: '剧情事件' },
-    { id: 'GRAPH', label: '关系图' },
-    { id: 'MISSIONS', label: '任务管理' },
-    { id: 'CHARACTERS', label: '角色档案' },
-    { id: 'LOCATIONS', label: '地图地点' },
-    { id: 'UNLOCKS', label: '解锁管理' },
-    { id: 'EVALUATIONS', label: '月度考核' },
-    { id: 'SANDBOX', label: '测试沙盒' },
+interface TabMeta {
+    id: Tab;
+    label: string;
+    group: string;
+    dot: string;
+    activeClass: string;
+}
+
+const TAB_GROUPS: { group: string; items: TabMeta[] }[] = [
+    {
+        group: '叙事',
+        items: [
+            { id: 'EVENTS', label: '剧情事件', group: '叙事', dot: 'bg-sky-400', activeClass: 'bg-sky-600 text-white' },
+            { id: 'GRAPH', label: '关系图', group: '叙事', dot: 'bg-sky-400', activeClass: 'bg-sky-600 text-white' },
+        ],
+    },
+    {
+        group: '世界',
+        items: [
+            { id: 'CHARACTERS', label: '角色档案', group: '世界', dot: 'bg-violet-400', activeClass: 'bg-violet-600 text-white' },
+            { id: 'LOCATIONS', label: '地图地点', group: '世界', dot: 'bg-indigo-400', activeClass: 'bg-indigo-600 text-white' },
+        ],
+    },
+    {
+        group: '规则',
+        items: [
+            { id: 'MISSIONS', label: '任务管理', group: '规则', dot: 'bg-teal-400', activeClass: 'bg-teal-600 text-white' },
+            { id: 'UNLOCKS', label: '解锁管理', group: '规则', dot: 'bg-amber-400', activeClass: 'bg-amber-600 text-white' },
+            { id: 'EVALUATIONS', label: '月度考核', group: '规则', dot: 'bg-amber-400', activeClass: 'bg-amber-600 text-white' },
+        ],
+    },
+    {
+        group: '验证',
+        items: [
+            { id: 'SANDBOX', label: '测试沙盒', group: '验证', dot: 'bg-emerald-400', activeClass: 'bg-emerald-600 text-white' },
+        ],
+    },
 ];
 
 /** 项目打包时内置的数据（即当前 content/ 文件的真实内容） */
@@ -118,6 +148,12 @@ export const EditorApp: React.FC = () => {
     const [selectedMissionId, setSelectedMissionId] = useState<string | null>(doc.missions?.missions?.[0]?.id ?? null);
     /** 在剧情编辑页点「＋新建任务 / 编辑任务」时打开的轻量浮层 */
     const [missionDrawerId, setMissionDrawerId] = useState<string | null>(null);
+    /** 全局快捷搜索弹窗 (Ctrl+K) */
+    const [showSearch, setShowSearch] = useState(false);
+    /** 跨模块定向跳转焦点信号 */
+    const [locFocus, setLocFocus] = useState<{ locationId?: string; combatId?: string; seq: number } | undefined>();
+    const [charFocus, setCharFocus] = useState<{ characterId?: string; seq: number } | undefined>();
+    const [evalFocus, setEvalFocus] = useState<{ planId?: string; seq: number } | undefined>();
     const [sandbox, setSandbox] = useState<SandboxState>(() => initialSandbox((loadDraft() ?? projectDoc()).characters));
     const [toast, setToast] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -222,6 +258,10 @@ export const EditorApp: React.FC = () => {
     const issues = useMemo(() => validateDoc(doc), [doc]);
     const errorCount = issues.filter(i => i.level === 'error').length;
     const warnCount = issues.length - errorCount;
+    const knownFlags = useMemo(
+        () => collectKnownFlags(doc.events, doc.unlocks, doc.evaluations, doc.missions),
+        [doc],
+    );
 
     const selectedEvent = doc.events.find(e => e.id === selectedEventId) ?? null;
 
@@ -283,6 +323,63 @@ export const EditorApp: React.FC = () => {
     const selectAndEdit = (id: string) => {
         setSelectedEventId(id);
         setTab('EVENTS');
+    };
+
+    const jumpToLocation = (locationId: LocationId | string, combatId?: string) => {
+        setLocFocus({ locationId: String(locationId), combatId, seq: Date.now() + Math.random() });
+        setTab('LOCATIONS');
+    };
+
+    const jumpToMission = (missionId: string) => {
+        setSelectedMissionId(missionId);
+        setTab('MISSIONS');
+    };
+
+    const jumpToCharacter = (characterId: string) => {
+        setCharFocus({ characterId, seq: Date.now() + Math.random() });
+        setTab('CHARACTERS');
+    };
+
+    const jumpToEvaluation = (planId: string) => {
+        setEvalFocus({ planId, seq: Date.now() + Math.random() });
+        setTab('EVALUATIONS');
+    };
+
+    const handleJumpToIssue = (i: ValidationIssue) => {
+        if (i.eventId) { selectAndEdit(i.eventId); return; }
+        if (i.missionId) { jumpToMission(i.missionId); return; }
+        if (i.locationId || i.combatId) { jumpToLocation(i.locationId ?? '', i.combatId); return; }
+        if (i.characterId) { jumpToCharacter(i.characterId); return; }
+        if (i.planId) { jumpToEvaluation(i.planId); return; }
+        if (i.targetTab) setTab(i.targetTab);
+    };
+
+    const handlePickSearchItem = (item: GlobalSearchItem) => {
+        switch (item.kind) {
+            case 'EVENT':
+                if (item.eventId) selectAndEdit(item.eventId);
+                break;
+            case 'MISSION':
+                if (item.missionId) jumpToMission(item.missionId);
+                break;
+            case 'CHARACTER':
+                if (item.characterId) jumpToCharacter(item.characterId);
+                break;
+            case 'LOCATION':
+                if (item.locationId) jumpToLocation(item.locationId);
+                break;
+            case 'COMBAT':
+                jumpToLocation(item.locationId ?? '', item.combatId);
+                break;
+            case 'EVALUATION':
+                if (item.evaluationId) jumpToEvaluation(item.evaluationId);
+                break;
+            case 'FLAG':
+                if (item.eventId) selectAndEdit(item.eventId);
+                else if (item.missionId) jumpToMission(item.missionId);
+                else setTab('SANDBOX');
+                break;
+        }
     };
 
     /** 选项旁「＋新建任务」：一键建 STORY_ONLY 任务、回填 acceptMissionId，并在抽屉内直接编辑 */
@@ -816,39 +913,62 @@ export const EditorApp: React.FC = () => {
             if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
             else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
             else if (k === 's') { e.preventDefault(); void saveRef.current(); }
+            else if (k === 'k') { e.preventDefault(); setShowSearch(s => !s); }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [doc]);
 
-    const activeTabClass = 'bg-indigo-600 text-white';
-    const idleTabClass = 'text-slate-400 hover:text-white hover:bg-slate-800';
-    // 注：原先的 iconBtn（顶栏小图标按钮样式）已随「⋯ 更多」收纳移入 MoreMenu.tsx，
-    // 顶栏现在只留状态项与保存主按钮，不再需要它。
+    const idleTabClass = 'text-slate-300 hover:text-white hover:bg-slate-800/90';
 
     return (
         <div className="h-screen w-screen flex flex-col bg-slate-100 text-slate-800 select-none">
             {/* 顶栏 */}
-            <header className="h-14 bg-slate-900 flex items-center px-5 gap-3 shrink-0 shadow-md z-20">
-                <div className="flex items-center gap-2">
+            <header className="h-14 bg-slate-900 flex items-center px-4 gap-2.5 shrink-0 shadow-md z-20 whitespace-nowrap overflow-x-auto">
+                <div className="flex items-center gap-2 shrink-0">
                     <span className="w-2 h-2 bg-indigo-400 rounded-full animate-pulse" />
-                    <h1 className="font-bold text-slate-100 tracking-wide">白塔誓约 · 可视化开发编辑器</h1>
-                    <span className="text-[10px] font-mono text-indigo-300 uppercase tracking-widest">DEV TOOL</span>
+                    <h1 className="font-bold text-sm text-slate-100 tracking-wide">白塔誓约 · 开发编辑器</h1>
+                    <span className="text-[10px] font-mono text-indigo-300 uppercase tracking-widest hidden xl:inline">DEV TOOL</span>
                 </div>
 
-                <nav className="flex gap-1 ml-4">
-                    {TABS.map(t => (
-                        <button key={t.id} onClick={() => setTab(t.id)}
-                            className={`px-4 py-1.5 rounded text-sm font-bold transition-colors ${tab === t.id ? activeTabClass : idleTabClass}`}>
-                            {t.label}
-                        </button>
+                <nav className="flex items-center gap-0.5 ml-2 shrink-0" aria-label="功能分区导航">
+                    {TAB_GROUPS.map((grp, gi) => (
+                        <React.Fragment key={grp.group}>
+                            {gi > 0 && <span className="w-px h-5 bg-slate-700/80 mx-1 shrink-0" aria-hidden="true" />}
+                            <div className="flex items-center gap-0.5">
+                                {grp.items.map(t => {
+                                    const active = tab === t.id;
+                                    return (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            onClick={() => setTab(t.id)}
+                                            title={`${grp.group} · ${t.label}`}
+                                            className={`px-2.5 py-1.5 rounded text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                                                active ? t.activeClass : idleTabClass
+                                            }`}
+                                        >
+                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? 'bg-white' : t.dot}`} />
+                                            <span>{t.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </React.Fragment>
                     ))}
                 </nav>
 
-                {/* 顶栏右侧只留「状态 + 高频操作」：错误徽标 / 连接状态 / 自动保存 / 保存。
-                    撤销、重做、版本历史、备份、导入、重置等低频项全部收进「⋯ 更多」，
-                    见 editor/MoreMenu.tsx —— 以后加/删菜单项只改下面那个 groups 数组。 */}
-                <div className="ml-auto flex items-center gap-1.5">
+                {/* 顶栏右侧只留「搜索 / 状态 + 高频操作」 */}
+                <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setShowSearch(true)}
+                        title="全局快速搜索跳转 (Ctrl+K)"
+                        className="text-xs px-2.5 py-1.5 rounded border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 hover:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                        <span>🔍 搜索</span>
+                        <kbd className="text-[10px] font-mono text-slate-400 bg-slate-900 px-1 rounded">Ctrl+K</kbd>
+                    </button>
                     {(errorCount > 0 || warnCount > 0) && (
                         <button onClick={() => setShowIssues(s => !s)}
                             className={`text-xs font-bold px-2 py-1 rounded ${errorCount > 0 ? 'text-red-400 hover:bg-red-900/30' : 'text-amber-400 hover:bg-amber-900/30'}`}>
@@ -983,15 +1103,19 @@ export const EditorApp: React.FC = () => {
             {showIssues && issues.length > 0 && (
                 <div className="bg-white border-b border-slate-200 px-5 py-3 max-h-48 overflow-y-auto custom-scrollbar shrink-0">
                     <ul className="space-y-1">
-                        {issues.map((i, idx) => (
-                            <li key={idx}>
-                                <button
-                                    onClick={() => i.eventId && selectAndEdit(i.eventId)}
-                                    className={`text-xs text-left ${i.level === 'error' ? 'text-red-600' : 'text-amber-600'} ${i.eventId ? 'hover:underline' : ''}`}>
-                                    {i.level === 'error' ? '✗' : '!'} {i.text}
-                                </button>
-                            </li>
-                        ))}
+                        {issues.map((i, idx) => {
+                            const clickable = Boolean(i.eventId || i.missionId || i.locationId || i.characterId || i.combatId || i.planId || i.targetTab);
+                            return (
+                                <li key={idx}>
+                                    <button
+                                        type="button"
+                                        onClick={() => clickable && handleJumpToIssue(i)}
+                                        className={`text-xs text-left ${i.level === 'error' ? 'text-red-600' : 'text-amber-600'} ${clickable ? 'hover:underline cursor-pointer' : ''}`}>
+                                        {i.level === 'error' ? '✗' : '!'} {i.text}{clickable ? ' ↗' : ''}
+                                    </button>
+                                </li>
+                            );
+                        })}
                     </ul>
                 </div>
             )}
@@ -1014,6 +1138,7 @@ export const EditorApp: React.FC = () => {
                     <div className="h-full flex">
                         <div className="w-72 shrink-0 border-r border-slate-200 bg-white">
                             <EventList events={doc.events} characters={doc.characters}
+                                missions={doc.missions}
                                 selectedId={selectedEventId} issues={issues}
                                 onSelect={setSelectedEventId} onCreate={createEvent} />
                         </div>
@@ -1023,10 +1148,13 @@ export const EditorApp: React.FC = () => {
                                     characters={doc.characters} locations={doc.locations}
                                     combats={doc.combats}
                                     missions={doc.missions}
+                                    knownFlags={knownFlags}
                                     onChange={updateEvent} onCreateFollowup={createFollowupEvent}
                                     onCreateMissionForChoice={createMissionForChoice}
                                     onCreateAutoMissionForEvent={createAutoMissionForEvent}
                                     onEditMission={handleEditMissionInline}
+                                    onJumpToEvent={selectAndEdit}
+                                    onJumpToLocation={jumpToLocation}
                                     onDelete={deleteEvent} onDuplicate={duplicateEvent}
                                     onPlaytest={handlePlaytest}
                                     repeatPlaytest={repeatPlaytest}
@@ -1051,6 +1179,7 @@ export const EditorApp: React.FC = () => {
                         events={doc.events}
                         characters={doc.characters}
                         locations={doc.locations}
+                        knownFlags={knownFlags}
                         selectedMissionId={selectedMissionId}
                         onSelectMission={setSelectedMissionId}
                         onChange={missions => commit({ ...doc, missions })}
@@ -1064,6 +1193,8 @@ export const EditorApp: React.FC = () => {
                         schedules={doc.calendar?.schedules ?? {}}
                         calendar={doc.calendar}
                         unlocks={doc.unlocks}
+                        knownFlags={knownFlags}
+                        focusRequest={charFocus}
                         clock={{ day: sandbox.day, hour: sandbox.hour, flags: sandbox.flags, completedEventIds: sandbox.completedEventIds }}
                         onSchedulesChange={schedules => commit({ ...doc, calendar: { ...doc.calendar, schedules } })}
                         onCalendarChange={calendar => commit({ ...doc, calendar })}
@@ -1076,6 +1207,9 @@ export const EditorApp: React.FC = () => {
                 {tab === 'LOCATIONS' && (
                     <LocationPanel locations={doc.locations} characters={doc.characters}
                         combats={doc.combats} events={doc.events}
+                        knownFlags={knownFlags}
+                        focusRequest={locFocus}
+                        onJumpToEvent={selectAndEdit}
                         onChange={locations => commit({ ...doc, locations })}
                         onCombatsChange={combats => commit({ ...doc, combats })} />
                 )}
@@ -1085,13 +1219,17 @@ export const EditorApp: React.FC = () => {
                         onChange={unlocks => commit({ ...doc, unlocks })}
                         events={doc.events}
                         characters={doc.characters}
-                        locations={doc.locations} />
+                        locations={doc.locations}
+                        knownFlags={knownFlags} />
                 )}
 
                 {tab === 'EVALUATIONS' && (
                     <EvaluationPanel evaluations={doc.evaluations}
                         characters={doc.characters}
                         events={doc.events}
+                        knownFlags={knownFlags}
+                        focusRequest={evalFocus}
+                        onJumpToEvent={selectAndEdit}
                         onChange={evaluations => commit({ ...doc, evaluations })} />
                 )}
 
@@ -1109,7 +1247,7 @@ export const EditorApp: React.FC = () => {
                         <div className="w-full max-w-4xl max-h-[90vh] bg-slate-50 border border-slate-300 rounded-xl shadow-2xl flex flex-col overflow-hidden">
                             <header className="px-5 py-3 bg-slate-900 text-slate-100 flex items-center justify-between shrink-0">
                                 <div className="flex items-center gap-2 min-w-0">
-                                    <span className="text-xs px-2 py-0.5 rounded bg-indigo-500 text-white font-bold">任务配置</span>
+                                    <span className="text-xs px-2 py-0.5 rounded bg-teal-600 text-white font-bold">任务配置</span>
                                     <span className="font-bold text-sm truncate">{targetMission.title || targetMission.id}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1140,6 +1278,11 @@ export const EditorApp: React.FC = () => {
                                     events={doc.events}
                                     characters={doc.characters}
                                     locations={doc.locations}
+                                    knownFlags={knownFlags}
+                                    onJumpToEvent={id => {
+                                        setMissionDrawerId(null);
+                                        selectAndEdit(id);
+                                    }}
                                     onChange={updated => {
                                         const prevId = targetMission.id;
                                         const nextMissions = (doc.missions?.missions ?? []).map(m => (m.id === prevId ? updated : m));
@@ -1165,6 +1308,15 @@ export const EditorApp: React.FC = () => {
                     </div>
                 );
             })()}
+
+            {/* 全局快速搜索弹窗 */}
+            <QuickSearchModal
+                open={showSearch}
+                doc={doc}
+                knownFlags={knownFlags}
+                onClose={() => setShowSearch(false)}
+                onPick={handlePickSearchItem}
+            />
 
             {/* Toast */}
             {toast && (

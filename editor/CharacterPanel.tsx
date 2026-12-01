@@ -12,16 +12,16 @@
 // 保存后新角色会自动出现在游戏的档案、通讯录和地图 NPC 列表里。
 // ============================================================
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     Character, CharacterId, CharacterClass, Affiliation, BindingStatus, LocationId,
     CalendarData, StatLabelsData, ChatsData, StatChange,
 } from '../types';
-import { emptyCharacter, generateCharacterId, characterListOf, UnlockData, PLAYER_STATS, CHAR_STATS } from './model';
-import { ConditionBuilder } from './ConditionBuilder';
+import { emptyCharacter, generateCharacterId, UnlockData, PLAYER_STATS, CHAR_STATS } from './model';
 import { AppearancePanel } from './AppearancePanel';
 import { AppearanceScheduleMap, AppearanceClock } from './appearanceForm';
 import { RichTextField } from './RichTextInput';
+import { SectionCard } from './SectionCard';
 import {
     renameSeason, addFestival, patchFestivalFields, patchFestivalDate,
     removeFestival, festivalReferrersOf, festivalProblemsOf,
@@ -45,6 +45,8 @@ interface Props {
     clock: AppearanceClock;
     /** 解锁规则（只为收集「剧情标记」候选，让作息卡片的条件下拉有值可选） */
     unlocks: UnlockData;
+    knownFlags?: readonly string[];
+    focusRequest?: { characterId?: string; seq: number };
     onSchedulesChange: (next: AppearanceScheduleMap) => void;
     /** 历法（季节 / 节日）写回：与作息同一个 calendar.json */
     onCalendarChange: (next: CalendarData) => void;
@@ -93,14 +95,23 @@ const THEME_COLORS = [
 ];
 
 export const CharacterPanel: React.FC<Props> = ({
-    characters, locations, events, onChange, schedules, calendar, clock, unlocks, onSchedulesChange, onCalendarChange,
+    characters, locations, events, onChange, schedules, calendar, clock, unlocks,
+    knownFlags: externalKnownFlags, focusRequest, onSchedulesChange, onCalendarChange,
     labels, onLabelsChange, chats, onChatsChange,
 }) => {
     const [selectedId, setSelectedId] = useState<CharacterId | null>(characters[0]?.id ?? null);
     const [showCalendar, setShowCalendar] = useState(false);
     const [showLabels, setShowLabels] = useState(false);
+
+    useEffect(() => {
+        if (focusRequest?.characterId) setSelectedId(focusRequest.characterId as CharacterId);
+    }, [focusRequest?.seq, focusRequest?.characterId]);
+
     const selected = characters.find(c => c.id === selectedId) ?? null;
-    const knownFlags = useMemo(() => collectKnownFlags(events, unlocks), [events, unlocks]);
+    const knownFlags = useMemo(
+        () => (externalKnownFlags ? [...externalKnownFlags] : collectKnownFlags(events, unlocks)),
+        [externalKnownFlags, events, unlocks],
+    );
 
     const patch = (p: Partial<Character>) => {
         if (!selected) return;
@@ -157,8 +168,8 @@ export const CharacterPanel: React.FC<Props> = ({
                     {characters.map(c => (
                         <button key={c.id} onClick={() => setSelectedId(c.id)}
                             className={`w-full text-left px-3 py-2.5 border-b border-slate-100 transition-colors ${c.id === selectedId
-                                ? 'bg-indigo-50 border-l-4 border-l-indigo-500'
-                                : 'hover:bg-slate-50 border-l-4 border-l-transparent'}`}>
+                                ? 'bg-indigo-50/90 ring-1 ring-inset ring-indigo-300'
+                                : 'hover:bg-slate-50'}`}>
                             <div className="flex items-center gap-2">
                                 <span className={`w-6 h-6 rounded-full shrink-0 ${c.themeColor}`} />
                                 <span className="font-bold text-sm text-slate-800 truncate">{c.name}</span>
@@ -173,19 +184,18 @@ export const CharacterPanel: React.FC<Props> = ({
 
             {/* 右：表单 */}
             <div className="flex-1 overflow-y-auto p-6 custom-scrollbar bg-slate-50">
-                {/* 历法（季节 / 节日）—— 与作息同一个 calendar.json，但不属于任何
-                    单个角色，所以放在右栏最上方、不随角色选择变化。
-                    季节只能改名：长度 = 4 是硬契约（seasonOf 按 30 天一段取模，
-                    增删会让所有已配日期漂移）；id 都不可改（作息规则按 id 引用）。 */}
+                {/* 历法（季节 / 节日） */}
                 <div className="max-w-3xl mb-4">
-                    <div className={cardClass}>
-                        <button className="w-full flex items-center justify-between"
-                            onClick={() => setShowCalendar(v => !v)}>
-                            <span className={sectionTitleClass + ' mb-0'}>历法：季节与节日（作息条件里引用它们）</span>
-                            <span className="text-[10px] text-slate-400">{showCalendar ? '▲ 收起' : '▼ 展开'}</span>
-                        </button>
-                        {showCalendar && (
-                            <>
+                    <SectionCard
+                        tone="trigger"
+                        title="历法：季节与节日"
+                        badge="全局历法"
+                        summary={`${calendar.seasons?.length ?? 0} 季节 · ${calendar.festivals?.length ?? 0} 节日`}
+                        collapsible
+                        open={showCalendar}
+                        onToggle={setShowCalendar}
+                    >
+                        <>
                                 <div>
                                     <div className={sectionTitleClass}>季节（固定 4 个，只能改名）</div>
                                     {(calendar.seasons ?? []).map(s => (
@@ -250,22 +260,22 @@ export const CharacterPanel: React.FC<Props> = ({
                                         节日的 id 创建后不可改（作息规则按 id 引用）。
                                     </div>
                                 </div>
-                            </>
-                        )}
-                    </div>
+                        </>
+                    </SectionCard>
                 </div>
 
-                {/* 全局数值显示名（labels.json）—— 玩家在界面看到的数值叫法。
-                    与历法一样不属于任何单个角色，放在右栏顶部。 */}
+                {/* 全局数值显示名（labels.json） */}
                 <div className="max-w-3xl mb-4">
-                    <div className={cardClass}>
-                        <button className="w-full flex items-center justify-between"
-                            onClick={() => setShowLabels(v => !v)}>
-                            <span className={sectionTitleClass + ' mb-0'}>全局数值显示名（玩家看到的叫法）</span>
-                            <span className="text-[10px] text-slate-400">{showLabels ? '▲ 收起' : '▼ 展开'}</span>
-                        </button>
-                        {showLabels && (
-                            <>
+                    <SectionCard
+                        tone="reward"
+                        title="全局数值显示名"
+                        badge="全局词条"
+                        summary="玩家在界面看到的数值叫法"
+                        collapsible
+                        open={showLabels}
+                        onToggle={setShowLabels}
+                    >
+                        <>
                                 <div className={hintClass}>
                                     改的是 labels.json：游戏与编辑器里的数值叫法一起变（比如把「好感」改成「思念」）。
                                     <b>清空 = 删掉这条改名</b>，回退为默认叫法；字段名本身（英文 key）动不得。
@@ -307,14 +317,13 @@ export const CharacterPanel: React.FC<Props> = ({
                                 <div className={hintClass}>
                                     shielding 在两侧同名不同义：玩家侧是「屏障」（减伤），角色侧是「心防」（抗性），可以分别起名。
                                 </div>
-                            </>
-                        )}
-                    </div>
+                        </>
+                    </SectionCard>
                 </div>
 
                 {selected ? (
                     <div className="max-w-3xl space-y-4">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between bg-white border border-slate-200 rounded-lg p-4">
                             <div className="flex items-center gap-3">
                                 <span className={`w-10 h-10 rounded-full shrink-0 ${selected.themeColor}`} />
                                 <div>
@@ -331,8 +340,7 @@ export const CharacterPanel: React.FC<Props> = ({
                         </div>
 
                         {/* 基础身份 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>基础身份</div>
+                        <SectionCard tone="identity" title="基础身份" badge="基础">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className={labelClass}>姓名</label>
@@ -397,11 +405,10 @@ export const CharacterPanel: React.FC<Props> = ({
                                         tags: e.target.value.split(/[、,，]/).map(s => s.trim()).filter(Boolean),
                                     })} />
                             </div>
-                        </div>
+                        </SectionCard>
 
                         {/* 精神体 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>精神体 / 量子兽</div>
+                        <SectionCard tone="mission" title="精神体 / 量子兽" badge="设定">
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
                                     <label className={labelClass}>名称</label>
@@ -424,11 +431,10 @@ export const CharacterPanel: React.FC<Props> = ({
                                 <RichTextField compact inputClassName={inputClass} value={selected.quantumBeast?.description ?? ''}
                                     onChange={val => patchBeast({ description: val })} />
                             </div>
-                        </div>
+                        </SectionCard>
 
                         {/* 档案条目 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>档案条目（会在游戏档案页展示）</div>
+                        <SectionCard tone="narrative" title="档案条目" badge="文案" subtitle="会在游戏档案页展示">
                             {PROFILE_FIELDS.map(f => (
                                 <div key={String(f.key)}>
                                     <label className={labelClass}>{f.label}</label>
@@ -446,11 +452,10 @@ export const CharacterPanel: React.FC<Props> = ({
                                     )}
                                 </div>
                             ))}
-                        </div>
+                        </SectionCard>
 
                         {/* 数值初值 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>数值初始值（开局时的养成基线）</div>
+                        <SectionCard tone="reward" title="数值初始值" badge="基线" subtitle="开局时的养成基线">
                             <div className="grid grid-cols-3 gap-3">
                                 {EDITABLE_STATS.map(s => (
                                     <div key={String(s.key)}>
@@ -461,11 +466,10 @@ export const CharacterPanel: React.FC<Props> = ({
                                     </div>
                                 ))}
                             </div>
-                        </div>
+                        </SectionCard>
 
                         {/* 出场设置 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>出场设置</div>
+                        <SectionCard tone="trigger" title="出场设置" badge="状态">
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
                                     <label className={labelClass}>常驻地点</label>
@@ -494,7 +498,7 @@ export const CharacterPanel: React.FC<Props> = ({
                                     {Object.values(BindingStatus).map(v => <option key={v} value={v}>{v}</option>)}
                                 </select>
                             </div>
-                        </div>
+                        </SectionCard>
 
                         {/* 通讯对话（chats.json）—— 树按角色 id 字符串挂，不挂角色档案对象：
                             新角色没有树 = 合法（游戏显示「暂无对话」）；删角色级联删树、
@@ -552,20 +556,21 @@ const ChatsCard: React.FC<ChatsCardProps> = ({ charId, chats, characters, onChat
         onChatsChange(patchOption(chats, charId, state, i, { changes: next.length ? next : undefined }));
 
     return (
-        <div className={cardClass}>
-            <div className="flex items-center justify-between">
-                <div className={sectionTitleClass + ' mb-0'}>通讯对话（聊天树）</div>
-                {tree && (
-                    <button className="text-xs px-2.5 py-1.5 rounded border border-red-200 text-red-500 hover:bg-red-50"
-                        onClick={() => {
-                            if (window.confirm('确定清空 TA 的全部对话吗？（角色本身保留，游戏里的通讯器会显示「暂无对话」）')) {
-                                onChatsChange(removeTree(chats, charId));
-                            }
-                        }}>
-                        清空对话
-                    </button>
-                )}
-            </div>
+        <SectionCard
+            tone="choice"
+            title="通讯对话（聊天树）"
+            badge="对话"
+            actions={tree ? (
+                <button className="text-xs px-2.5 py-1 rounded border border-red-200 bg-white text-red-500 hover:bg-red-50"
+                    onClick={() => {
+                        if (window.confirm('确定清空 TA 的全部对话吗？（角色本身保留，游戏里的通讯器会显示「暂无对话」）')) {
+                            onChatsChange(removeTree(chats, charId));
+                        }
+                    }}>
+                    清空对话
+                </button>
+            ) : undefined}
+        >
 
             {!tree ? (
                 <>
@@ -700,6 +705,6 @@ const ChatsCard: React.FC<ChatsCardProps> = ({ charId, chats, characters, onChat
                     )}
                 </>
             )}
-        </div>
+        </SectionCard>
     );
 };

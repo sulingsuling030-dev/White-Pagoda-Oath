@@ -23,8 +23,10 @@
 // 这条全靠写对。docToDataFiles 也只是 JSON.stringify，不做字段白名单重建。
 // ============================================================
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RichTextField } from './RichTextInput';
+import { SectionCard } from './SectionCard';
+import { FlagInput } from './FlagInput';
 import {
     GameLocation, LocationAction, LocationId, CharacterId, ZoneId,
     StatChange, ActionCondition, GameEvent, CombatData, CombatEncounter,
@@ -55,6 +57,9 @@ interface Props {
     combats: CombatData;
     /** 剧情事件：只为展示「一次性入口」谁在引用这场战斗 */
     events: GameEvent[];
+    knownFlags?: readonly string[];
+    focusRequest?: { locationId?: string; combatId?: string; seq: number };
+    onJumpToEvent?: (eventId: string) => void;
     onChange: (locations: GameLocation[]) => void;
     onCombatsChange: (combats: CombatData) => void;
 }
@@ -174,12 +179,13 @@ const ChangeRow: React.FC<{
 
 const ConditionEditor: React.FC<{
     condition: ActionCondition;
+    knownFlags?: readonly string[];
     onChange: (c: ActionCondition) => void;
     onRemove: () => void;
-}> = ({ condition, onChange, onRemove }) => {
+}> = ({ condition, knownFlags = [], onChange, onRemove }) => {
     const byFlag = condition.flag !== undefined;
     return (
-        <div className="space-y-2 bg-slate-50 border border-slate-200 rounded p-2">
+        <div className="space-y-2 bg-amber-50/40 border border-amber-200/80 rounded p-2.5">
             <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-slate-500 w-16">判断方式</span>
                 <select className={selectClass} value={byFlag ? 'flag' : 'stat'}
@@ -201,9 +207,13 @@ const ConditionEditor: React.FC<{
             {byFlag ? (
                 <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs text-slate-500 w-16">标记名</span>
-                    <input className={`${inputClass} flex-1 min-w-[180px] font-mono`} value={condition.flag ?? ''}
+                    <FlagInput
+                        value={condition.flag ?? ''}
+                        knownFlags={knownFlags}
                         placeholder="如 dark_net_invited"
-                        onChange={e => onChange({ ...condition, flag: e.target.value })} />
+                        className={`${inputClass} flex-1 min-w-[160px] font-mono`}
+                        onChange={val => onChange({ ...condition, flag: val })}
+                    />
                     <span className="text-xs text-slate-500">为</span>
                     <select className={selectClass} value={String(condition.value === true)}
                         onChange={e => onChange({ ...condition, value: e.target.value === 'true' })}>
@@ -232,7 +242,7 @@ const ConditionEditor: React.FC<{
 // ---------------------------------------------------------------
 
 export const LocationPanel: React.FC<Props> = ({
-    locations, characters = [], combats, events = [], onChange, onCombatsChange,
+    locations, characters = [], combats, events = [], knownFlags = [], focusRequest, onJumpToEvent, onChange, onCombatsChange,
 }) => {
     const [selectedId, setSelectedId] = useState<string | null>(locations[0]?.id ?? null);
     const selected = locations.find(l => String(l.id) === selectedId) ?? null;
@@ -242,6 +252,12 @@ export const LocationPanel: React.FC<Props> = ({
     const [openCombatId, setOpenCombatId] = useState<string | null>(null);
     /** 战斗全局数值卡片的展开状态（默认收起：它影响所有战斗，不常改） */
     const [showGlobals, setShowGlobals] = useState(false);
+
+    useEffect(() => {
+        if (!focusRequest) return;
+        if (focusRequest.locationId) setSelectedId(focusRequest.locationId);
+        if (focusRequest.combatId) setOpenCombatId(focusRequest.combatId);
+    }, [focusRequest?.seq, focusRequest?.locationId, focusRequest?.combatId]);
 
     const actions = selected?.actions ?? [];
     /** 面板上唯一写回 onChange 的出口：所有改动都经由它落到选中的地点 */
@@ -364,8 +380,8 @@ export const LocationPanel: React.FC<Props> = ({
                     {locations.map(l => (
                         <button key={String(l.id)} onClick={() => { setSelectedId(String(l.id)); setOpenActionId(null); }}
                             className={`w-full text-left px-3 py-2.5 border-b border-slate-100 transition-colors ${String(l.id) === selectedId
-                                ? 'bg-indigo-50 border-l-4 border-l-indigo-500'
-                                : 'hover:bg-slate-50 border-l-4 border-l-transparent'}`}>
+                                ? 'bg-indigo-50/90 ring-1 ring-inset ring-indigo-300'
+                                : 'hover:bg-slate-50'}`}>
                             <div className="text-sm font-bold text-slate-800 truncate">{l.name}</div>
                             <div className="flex items-center gap-1.5 mt-0.5">
                                 <span className="text-[10px] text-slate-400 font-mono truncate">{String(l.id)}</span>
@@ -386,8 +402,7 @@ export const LocationPanel: React.FC<Props> = ({
                 ) : (
                     <div className="max-w-3xl space-y-5">
                         {/* 基本信息 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>基本信息</div>
+                        <SectionCard tone="identity" title="基本信息" badge="基础">
                             <div>
                                 <label className={labelClass}>地点 id</label>
                                 <input className={`${inputClass} font-mono`} value={String(selected.id)}
@@ -451,11 +466,10 @@ export const LocationPanel: React.FC<Props> = ({
                                         onChange={e => patch({ entrySanityCost: Number(e.target.value) })} />
                                 </div>
                             </div>
-                        </div>
+                        </SectionCard>
 
                         {/* 文案 */}
-                        <div className={cardClass}>
-                            <div className={sectionTitleClass}>文案</div>
+                        <SectionCard tone="narrative" title="地点文案" badge="文本">
                             <div>
                                 <label className={labelClass}>简介（列表 / 卡片上显示）</label>
                                 <RichTextField multiline compact rows={2} inputClassName={inputClass} value={selected.description}
@@ -467,19 +481,19 @@ export const LocationPanel: React.FC<Props> = ({
                                     onChange={val => patch({ narrative: val })} />
                                 <div className={hintClass}>进入地点时打在日志里的一段文字（支持加粗/变色）</div>
                             </div>
-                        </div>
+                        </SectionCard>
 
-                        {/* 战斗全局数值（所有战斗共用）—— 写的是 combats.json 的
-                            globals 与 tiers。与「此处战斗」同页（N2：战斗的事都在
-                            地图地点页办），但它不属于任何单个地点，所以放在卡片最上方。 */}
-                        <div className={cardClass}>
-                            <button className="w-full flex items-center justify-between"
-                                onClick={() => setShowGlobals(v => !v)}>
-                                <span className={sectionTitleClass + ' mb-0'}>战斗全局数值（所有战斗共用）</span>
-                                <span className="text-[10px] text-slate-400">{showGlobals ? '▲ 收起' : '▼ 展开'}</span>
-                            </button>
-                            {showGlobals && (
-                                <>
+                        {/* 战斗全局数值（所有战斗共用） */}
+                        <SectionCard
+                            tone="trigger"
+                            title="战斗全局数值"
+                            badge="全局系数"
+                            summary="对所有战斗生效"
+                            collapsible
+                            open={showGlobals}
+                            onToggle={setShowGlobals}
+                        >
+                            <>
                                     <div className={hintClass}>
                                         改的是 combats.json 的 globals 与 tiers：16 个系数 + 侵蚀度回涨档位，对<b>全部</b>战斗生效。
                                         除「防御·减伤系数」外都必须是整数；留空或填非数字不会被写入。
@@ -518,17 +532,15 @@ export const LocationPanel: React.FC<Props> = ({
                                         </div>
                                     </div>
                                 </>
-                            )}
-                        </div>
+                        </SectionCard>
 
-                        {/* 此处战斗 —— 写的是第 6 个数据文件 combats.json。
-                            主语是「地点」：用户在这里增删的是「这个地点上会发生什么战斗」，
-                            不是「战斗列表 + 选一个地点挂上去」（方案 §8）。 */}
-                        <div className={cardClass}>
-                            <div className="flex items-center justify-between">
-                                <div className={sectionTitleClass + ' mb-0'}>此处战斗（{combatsAt.length}）</div>
-                                <button className={addBtnClass} onClick={addCombat}>+ 在此布置战斗</button>
-                            </div>
+                        {/* 此处战斗 —— 写的是第 6 个数据文件 combats.json */}
+                        <SectionCard
+                            tone="combat"
+                            title={`此处战斗（${combatsAt.length}）`}
+                            badge="战斗"
+                            actions={<button type="button" className={addBtnClass} onClick={addCombat}>+ 在此布置战斗</button>}
+                        >
 
                             {combatsAt.length === 0 ? (
                                 <div className="flex items-center justify-between px-3 py-2.5 rounded border border-dashed border-slate-300 bg-slate-50">
@@ -716,10 +728,20 @@ export const LocationPanel: React.FC<Props> = ({
                                                         {m.eventRefs.length > 0 && (
                                                             <div className="pt-1 border-t border-slate-100">
                                                                 <div className={sectionTitleClass}>一次性入口（剧情选项）</div>
-                                                                <div className="text-xs text-slate-600">
-                                                                    {m.eventRefs.map(r => `剧情 ${r.eventId}：${r.choiceText}`).join('；')}
+                                                                <div className="flex flex-wrap gap-1.5">
+                                                                    {m.eventRefs.map((r, ri) => (
+                                                                        <button
+                                                                            key={`${r.eventId}-${ri}`}
+                                                                            type="button"
+                                                                            disabled={!onJumpToEvent}
+                                                                            onClick={() => onJumpToEvent?.(r.eventId)}
+                                                                            className="text-xs px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+                                                                        >
+                                                                            剧情 {r.eventId}：{r.choiceText} {onJumpToEvent ? '↗' : ''}
+                                                                        </button>
+                                                                    ))}
                                                                 </div>
-                                                                <div className={hintClass}>在「剧情事件」页的选项里改。</div>
+                                                                <div className={hintClass}>点击可跳转到对应剧情事件选项编辑。</div>
                                                             </div>
                                                         )}
 
@@ -768,14 +790,15 @@ export const LocationPanel: React.FC<Props> = ({
                                     </div>
                                 </div>
                             )}
-                        </div>
+                        </SectionCard>
 
                         {/* 行动 */}
-                        <div className={cardClass}>
-                            <div className="flex items-center justify-between">
-                                <div className={sectionTitleClass + ' mb-0'}>可执行行动（{actions.length}）</div>
-                                <button className={addBtnClass} onClick={addAction}>+ 新建行动</button>
-                            </div>
+                        <SectionCard
+                            tone="choice"
+                            title={`可执行行动（${actions.length}）`}
+                            badge="交互"
+                            actions={<button type="button" className={addBtnClass} onClick={addAction}>+ 新建行动</button>}
+                        >
                             {actions.length === 0 && (
                                 <div className="text-xs text-slate-400">这个地点还没有行动，玩家进来会无事可做。</div>
                             )}
@@ -888,6 +911,7 @@ export const LocationPanel: React.FC<Props> = ({
                                                         <div className={sectionTitleClass}>触发条件（可选）</div>
                                                         {a.condition ? (
                                                             <ConditionEditor condition={a.condition}
+                                                                knownFlags={knownFlags}
                                                                 onChange={c => applyToSelected(loc => setActionCondition(loc, a.id, c))}
                                                                 onRemove={() => applyToSelected(loc => setActionCondition(loc, a.id, undefined))} />
                                                         ) : (
@@ -909,7 +933,7 @@ export const LocationPanel: React.FC<Props> = ({
                                     );
                                 })}
                             </div>
-                        </div>
+                        </SectionCard>
 
                         {/* 地点级操作 */}
                         <div className="flex gap-2 pb-4">

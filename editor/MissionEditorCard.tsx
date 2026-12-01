@@ -2,7 +2,7 @@
 // editor/MissionEditorCard.tsx — 单条任务的可视化编辑表单
 //
 // 同时复用于「任务管理」独立标签页与「剧情编辑器」内联抽屉，
-// 保证在两处修改同一任务时字段与校验规则完全一致。
+// 采用统一语义色标卡片 + 目标排序 + Flag联想 + 剧情跳转。
 // ============================================================
 
 import React, { useState } from 'react';
@@ -26,6 +26,9 @@ import {
 } from './model';
 import { ConditionBuilder } from './ConditionBuilder';
 import { RichTextField } from './RichTextInput';
+import { SectionCard } from './SectionCard';
+import { FlagInput } from './FlagInput';
+import { moveItem } from './editorHelpers';
 
 interface Props {
     mission: MissionDefinition;
@@ -33,15 +36,15 @@ interface Props {
     events: GameEvent[];
     characters: Character[];
     locations: GameLocation[];
+    knownFlags?: readonly string[];
+    onJumpToEvent?: (eventId: string) => void;
     onChange: (next: MissionDefinition) => void;
     onDuplicate?: () => void;
     onDelete?: () => void;
 }
 
-const labelCls = 'block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5';
+const labelCls = 'block text-xs font-bold text-slate-600 mb-1.5';
 const inputCls = 'w-full px-3 py-2 border border-slate-300 rounded bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300';
-const cardCls = 'bg-white border border-slate-200 rounded-lg p-4 space-y-3';
-const addBtnCls = 'text-xs px-2.5 py-1.5 rounded border border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 transition-colors';
 const removeBtnCls = 'text-slate-400 hover:text-red-500 px-1.5 text-base leading-none';
 
 const CATEGORY_OPTIONS: { value: MissionCategory; label: string }[] = [
@@ -56,6 +59,8 @@ export const MissionEditorCard: React.FC<Props> = ({
     events,
     characters,
     locations,
+    knownFlags = [],
+    onJumpToEvent,
     onChange,
     onDuplicate,
     onDelete,
@@ -128,41 +133,14 @@ export const MissionEditorCard: React.FC<Props> = ({
 
     return (
         <div className="space-y-4">
-            {/* 基础信息 */}
-            <div className={cardCls}>
-                <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 min-w-[260px]">
-                        <div>
-                            <label className={labelCls}>任务标题</label>
-                            <input
-                                className={inputCls}
-                                value={mission.title}
-                                placeholder="例如：向导资格认证"
-                                onChange={e => patch({ title: e.target.value })}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>内部 ID（英文大写标识）</label>
-                            <div className="flex gap-1.5">
-                                <input
-                                    className={`${inputCls} font-mono text-xs`}
-                                    value={mission.id}
-                                    onChange={e => patch({ id: e.target.value.replace(/\s/g, '_').toUpperCase() })}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={regenerateId}
-                                    title="按当前角色重新生成 ID"
-                                    className="px-2.5 py-1 rounded border border-slate-300 text-slate-500 hover:bg-slate-50 text-xs shrink-0"
-                                >
-                                    🔄
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-5 shrink-0">
-                        <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer px-2.5 py-1.5 rounded border border-slate-200 bg-slate-50">
+            {/* 基础信息（靛蓝） */}
+            <SectionCard
+                tone="identity"
+                title="任务基础信息"
+                badge="身份"
+                actions={
+                    <div className="flex items-center gap-1.5">
+                        <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer px-2.5 py-1 rounded border border-indigo-200 bg-white">
                             <input
                                 type="checkbox"
                                 checked={mission.enabled ?? true}
@@ -175,7 +153,7 @@ export const MissionEditorCard: React.FC<Props> = ({
                             <button
                                 type="button"
                                 onClick={onDuplicate}
-                                className="text-xs px-3 py-1.5 rounded border border-slate-300 text-slate-600 hover:bg-slate-50"
+                                className="text-xs px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
                             >
                                 复制
                             </button>
@@ -184,11 +162,41 @@ export const MissionEditorCard: React.FC<Props> = ({
                             <button
                                 type="button"
                                 onClick={onDelete}
-                                className="text-xs px-3 py-1.5 rounded border border-red-200 text-red-500 hover:bg-red-50"
+                                className="text-xs px-2.5 py-1 rounded border border-red-200 bg-white text-red-600 hover:bg-red-50"
                             >
                                 删除
                             </button>
                         )}
+                    </div>
+                }
+            >
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label className={labelCls}>任务标题</label>
+                        <input
+                            className={inputCls}
+                            value={mission.title}
+                            placeholder="例如：向导资格认证"
+                            onChange={e => patch({ title: e.target.value })}
+                        />
+                    </div>
+                    <div>
+                        <label className={labelCls}>内部 ID（英文大写标识）</label>
+                        <div className="flex gap-1.5">
+                            <input
+                                className={`${inputCls} font-mono text-xs`}
+                                value={mission.id}
+                                onChange={e => patch({ id: e.target.value.replace(/\s/g, '_').toUpperCase() })}
+                            />
+                            <button
+                                type="button"
+                                onClick={regenerateId}
+                                title="按当前角色重新生成 ID"
+                                className="px-2.5 py-1 rounded border border-slate-300 text-slate-500 hover:bg-slate-50 text-xs shrink-0"
+                            >
+                                🔄
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -229,7 +237,7 @@ export const MissionEditorCard: React.FC<Props> = ({
                     </div>
                 </div>
 
-                <div>
+                <div className="pt-1 border-t border-sky-100">
                     <label className={labelCls}>任务详情（终端内展示给玩家的委托描述，支持富文本）</label>
                     <RichTextField
                         multiline
@@ -240,12 +248,16 @@ export const MissionEditorCard: React.FC<Props> = ({
                         onChange={val => patch({ description: val })}
                     />
                 </div>
-            </div>
+            </SectionCard>
 
-            {/* 触发方式 & 限时规则 */}
-            <div className={cardCls}>
+            {/* 触发方式 & 限时规则（琥珀） */}
+            <SectionCard
+                tone="trigger"
+                title="触发方式与时间限制"
+                badge="时机"
+                subtitle="支持剧情选项派发或条件自动接取；可选限时或不限时"
+            >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* 触发方式 */}
                     <div className="space-y-2">
                         <label className={labelCls}>触发 / 派发方式</label>
                         <select
@@ -256,14 +268,13 @@ export const MissionEditorCard: React.FC<Props> = ({
                             <option value="STORY_ONLY">剧情选项派发（由事件选项指定派发）</option>
                             <option value="AUTO">条件自动派发（满足下方条件立即接取）</option>
                         </select>
-                        <p className="text-[11px] text-slate-400 leading-relaxed">
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
                             {mission.triggerMode === 'STORY_ONLY'
                                 ? '推荐用于剧情推进任务：可在「剧情事件」任意选项中勾选派发此任务。'
                                 : '只要游戏内达成下方触发条件（例如完成前置剧情、达到某数值/天数），系统会自动将任务发到玩家终端。'}
                         </p>
                     </div>
 
-                    {/* 限时设置 */}
                     <div className="space-y-2">
                         <label className={labelCls}>时间限制（开发者可选限时或不限时）</label>
                         <select
@@ -317,7 +328,7 @@ export const MissionEditorCard: React.FC<Props> = ({
                 </div>
 
                 {mission.triggerMode === 'AUTO' && (
-                    <div className="pt-3 border-t border-slate-200">
+                    <div className="pt-3 border-t border-amber-100">
                         <label className={labelCls}>自动触发前置条件（全部满足时派发给玩家）</label>
                         <ConditionBuilder
                             conditions={mission.triggerConditions ?? {}}
@@ -325,33 +336,41 @@ export const MissionEditorCard: React.FC<Props> = ({
                             events={events}
                             characters={charList}
                             locations={locList}
+                            knownFlags={knownFlags}
                         />
                     </div>
                 )}
-            </div>
+            </SectionCard>
 
-            {/* 任务目标（支持多条目标 + sticky 达成锁定） */}
-            <div className={cardCls}>
-                <div className="flex items-center justify-between">
-                    <div>
-                        <label className={labelCls + ' mb-0'}>完成目标（全部达成后，玩家可在终端点击「交付领奖」）</label>
-                    </div>
-                    <button type="button" className={addBtnCls} onClick={addObjective}>
+            {/* 任务目标（青绿：支持多条目标 + sticky 锁定 + 上下调序） */}
+            <SectionCard
+                tone="mission"
+                title={`完成目标（${objectives.length}）`}
+                badge="目标"
+                subtitle="全部目标达成后，玩家可在终端点击「交付领奖」"
+                actions={
+                    <button
+                        type="button"
+                        className="text-xs px-2.5 py-1 rounded border border-dashed border-teal-400 text-teal-800 hover:bg-teal-50 transition-colors"
+                        onClick={addObjective}
+                    >
                         + 添加目标
                     </button>
-                </div>
-
+                }
+            >
                 {objectives.length === 0 && (
-                    <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded p-3">
+                    <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-3">
                         当前没有任何目标。请至少添加一条目标，否则玩家无法交付此任务。
                     </div>
                 )}
 
                 <div className="space-y-3">
                     {objectives.map((obj, idx) => (
-                        <div key={obj.id} className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
+                        <div key={obj.id} className="bg-teal-50/25 border border-teal-200/80 rounded-lg p-3.5 space-y-3">
                             <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold text-indigo-600 shrink-0">目标 {idx + 1}</span>
+                                <span className="text-xs font-bold px-2 py-0.5 rounded bg-teal-600 text-white shrink-0">
+                                    目标 {idx + 1}
+                                </span>
                                 <input
                                     className="flex-1 min-w-[200px] px-2.5 py-1.5 border border-slate-300 rounded bg-white text-sm"
                                     value={obj.label}
@@ -366,18 +385,38 @@ export const MissionEditorCard: React.FC<Props> = ({
                                         type="checkbox"
                                         checked={obj.sticky ?? (obj.conditions?.locationId !== undefined)}
                                         onChange={e => patchObjective(idx, { sticky: e.target.checked })}
-                                        className="accent-indigo-600"
+                                        className="accent-teal-600"
                                     />
                                     达成一次后锁定完成
                                 </label>
-                                <button
-                                    type="button"
-                                    className={removeBtnCls}
-                                    title="删除此目标"
-                                    onClick={() => setObjectives(objectives.filter((_, i) => i !== idx))}
-                                >
-                                    ×
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                        type="button"
+                                        disabled={idx === 0}
+                                        onClick={() => setObjectives(moveItem(objectives, idx, -1))}
+                                        title="上移目标"
+                                        className="px-1.5 py-0.5 text-xs rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-35"
+                                    >
+                                        ↑
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={idx >= objectives.length - 1}
+                                        onClick={() => setObjectives(moveItem(objectives, idx, 1))}
+                                        title="下移目标"
+                                        className="px-1.5 py-0.5 text-xs rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-35"
+                                    >
+                                        ↓
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={removeBtnCls}
+                                        title="删除此目标"
+                                        onClick={() => setObjectives(objectives.filter((_, i) => i !== idx))}
+                                    >
+                                        ×
+                                    </button>
+                                </div>
                             </div>
 
                             <ConditionBuilder
@@ -386,34 +425,33 @@ export const MissionEditorCard: React.FC<Props> = ({
                                 events={events}
                                 characters={charList}
                                 locations={locList}
+                                knownFlags={knownFlags}
                             />
                         </div>
                     ))}
                 </div>
-            </div>
+            </SectionCard>
 
-            {/* 任务交付奖励 */}
+            {/* 任务交付奖励（翠绿） */}
             <OutcomeEditor
                 title="交付奖励（玩家在终端点击「交付并领取奖励」时发放）"
-                tone="emerald"
+                tone="reward"
                 outcome={mission.rewards}
                 events={events}
                 characters={charList}
+                knownFlags={knownFlags}
+                onJumpToEvent={onJumpToEvent}
                 onChange={next => patch({ rewards: next })}
             />
 
-            {/* 过期后果（仅限时任务显示折叠入口） */}
+            {/* 过期后果（玫瑰红，仅限时任务显示） */}
             {deadline.mode !== 'NONE' && (
-                <div className={cardCls}>
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-                                过期惩罚 / 后果（可选）
-                            </div>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                                超过期限仍未交付时触发（如扣名望、写标记或触发惩罚剧情）
-                            </p>
-                        </div>
+                <SectionCard
+                    tone="combat"
+                    title="过期惩罚 / 后果（可选）"
+                    badge="超时"
+                    subtitle="超过期限仍未交付时触发（如扣名望、写标记或触发惩罚剧情）"
+                    actions={
                         <button
                             type="button"
                             onClick={() => {
@@ -427,25 +465,32 @@ export const MissionEditorCard: React.FC<Props> = ({
                             }}
                             className={`text-xs px-2.5 py-1 rounded border ${
                                 showExpireEditor
-                                    ? 'border-red-200 text-red-600 hover:bg-red-50'
-                                    : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                                    ? 'border-rose-200 bg-white text-rose-600 hover:bg-rose-50'
+                                    : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
                             }`}
                         >
                             {showExpireEditor ? '清除过期后果' : '+ 配置过期后果'}
                         </button>
-                    </div>
-
-                    {showExpireEditor && (
+                    }
+                >
+                    {showExpireEditor ? (
                         <OutcomeEditor
                             title="过期时执行"
-                            tone="amber"
+                            tone="combat"
+                            embedded
                             outcome={mission.onExpire}
                             events={events}
                             characters={charList}
+                            knownFlags={knownFlags}
+                            onJumpToEvent={onJumpToEvent}
                             onChange={next => patch({ onExpire: next })}
                         />
+                    ) : (
+                        <div className="text-xs text-slate-400">
+                            尚未配置过期惩罚。未配置时，任务超时仅会在终端中标为「已过期」。
+                        </div>
                     )}
-                </div>
+                </SectionCard>
             )}
         </div>
     );
@@ -457,19 +502,25 @@ export const MissionEditorCard: React.FC<Props> = ({
 
 interface OutcomeEditorProps {
     title: string;
-    tone: 'emerald' | 'amber';
+    tone: 'reward' | 'combat';
+    embedded?: boolean;
     outcome: MissionOutcome | undefined;
     events: GameEvent[];
     characters: { id: CharacterId; name: string }[];
+    knownFlags: readonly string[];
+    onJumpToEvent?: (eventId: string) => void;
     onChange: (next: MissionOutcome | undefined) => void;
 }
 
 const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
     title,
     tone,
+    embedded = false,
     outcome,
     events,
     characters,
+    knownFlags,
+    onJumpToEvent,
     onChange,
 }) => {
     const out: MissionOutcome = outcome ?? {};
@@ -500,17 +551,20 @@ const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
     const setFlags = (entries: [string, boolean][]) =>
         patchOut({ setFlags: entries.length ? Object.fromEntries(entries) : undefined });
 
-    const borderTone = tone === 'emerald'
-        ? 'border-emerald-200 bg-emerald-50/30'
-        : 'border-amber-200 bg-amber-50/30';
-
-    return (
-        <div className={`border rounded-lg p-4 space-y-3 ${borderTone}`}>
-            <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">{title}</div>
-
+    const content = (
+        <div className="space-y-3">
             {/* 数值变更 */}
             <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-500">数值增减</div>
+                <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-600">数值增减</span>
+                    <button
+                        type="button"
+                        className="text-xs px-2.5 py-1 rounded border border-dashed border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                        onClick={() => setChanges([...changes, { target: 'PLAYER', stat: 'merit', value: tone === 'reward' ? 10 : -5 }])}
+                    >
+                        + 添加数值增减
+                    </button>
+                </div>
                 {changes.map((ef, i) => (
                     <div key={i} className="flex items-center gap-2 flex-wrap">
                         <select
@@ -536,7 +590,7 @@ const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
                             value={ef.value}
                             onChange={e => patchChange(i, { value: Number(e.target.value) })}
                         />
-                        <span className={`text-xs font-mono ${ef.value >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                        <span className={`text-xs font-mono font-bold ${ef.value >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                             {ef.value >= 0 ? '+' : ''}{ef.value}
                         </span>
                         <button
@@ -548,25 +602,27 @@ const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
                         </button>
                     </div>
                 ))}
-                <button
-                    type="button"
-                    className={addBtnCls}
-                    onClick={() => setChanges([...changes, { target: 'PLAYER', stat: 'merit', value: tone === 'emerald' ? 10 : -5 }])}
-                >
-                    + 添加数值增减
-                </button>
             </div>
 
             {/* 设置 flag */}
-            <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-500">设置剧情标记（flag）</div>
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-600">设置剧情标记（flag）</span>
+                    <button
+                        type="button"
+                        className="text-xs px-2.5 py-1 rounded border border-dashed border-teal-300 text-teal-700 hover:bg-teal-50"
+                        onClick={() => setFlags([...flagEntries, ['mission_flag', true]])}
+                    >
+                        + 添加标记
+                    </button>
+                </div>
                 {flagEntries.map(([key, val], i) => (
                     <div key={i} className="flex items-center gap-2 flex-wrap">
-                        <input
-                            className="px-2 py-1 border border-slate-300 rounded bg-white text-sm font-mono flex-1 min-w-[160px]"
+                        <FlagInput
                             value={key}
-                            placeholder="flag 名称"
-                            onChange={e => setFlags(flagEntries.map(([k, v], idx) => (idx === i ? [e.target.value, v] : [k, v])))}
+                            knownFlags={knownFlags}
+                            onChange={nextKey => setFlags(flagEntries.map(([k, v], idx) => (idx === i ? [nextKey, v] : [k, v])))}
+                            className="px-2 py-1 border border-slate-300 rounded bg-white text-sm font-mono flex-1 min-w-[160px]"
                         />
                         <select
                             className="px-2 py-1 border border-slate-300 rounded bg-white text-sm"
@@ -585,20 +641,13 @@ const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
                         </button>
                     </div>
                 ))}
-                <button
-                    type="button"
-                    className={addBtnCls}
-                    onClick={() => setFlags([...flagEntries, ['mission_flag', true]])}
-                >
-                    + 添加标记
-                </button>
             </div>
 
             {/* 后续衔接剧情 */}
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 shrink-0">触发后续剧情：</span>
+            <div className="flex items-center gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                <span className="text-xs font-bold text-indigo-800 shrink-0">触发后续剧情：</span>
                 <select
-                    className="px-2 py-1 border border-slate-300 rounded bg-white text-sm flex-1"
+                    className="px-2 py-1.5 border border-indigo-200 rounded bg-white text-sm flex-1 min-w-[180px]"
                     value={out.nextEventId ?? ''}
                     onChange={e => patchOut({ nextEventId: e.target.value || undefined })}
                 >
@@ -607,11 +656,20 @@ const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
                         <option key={ev.id} value={ev.id}>{ev.title} · {ev.id}</option>
                     ))}
                 </select>
+                {out.nextEventId && onJumpToEvent && (
+                    <button
+                        type="button"
+                        onClick={() => onJumpToEvent(out.nextEventId!)}
+                        className="text-xs px-2.5 py-1.5 rounded border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 shrink-0"
+                    >
+                        跳转剧情 ↗
+                    </button>
+                )}
             </div>
 
             {/* 结算日志 */}
             <div>
-                <div className="text-xs font-bold text-slate-500 mb-1">写入日志提示（可选）</div>
+                <div className="text-xs font-bold text-slate-600 mb-1">写入日志提示（可选）</div>
                 <RichTextField
                     compact
                     inputClassName={inputCls}
@@ -621,5 +679,17 @@ const OutcomeEditor: React.FC<OutcomeEditorProps> = ({
                 />
             </div>
         </div>
+    );
+
+    if (embedded) return content;
+
+    return (
+        <SectionCard
+            tone={tone}
+            title={title}
+            badge={tone === 'reward' ? '奖励' : '后果'}
+        >
+            {content}
+        </SectionCard>
     );
 };

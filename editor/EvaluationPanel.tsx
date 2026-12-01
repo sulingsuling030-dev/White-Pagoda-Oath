@@ -5,7 +5,7 @@
 // 评级分档与奖惩/剧情衔接，所有改动写入 content/data/evaluations.json。
 // ============================================================
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     Affiliation,
     Character,
@@ -21,6 +21,8 @@ import {
 } from '../types';
 import { CHAR_STATS, COMPARISONS, PLAYER_STATS } from './model';
 import { RichTextField } from './RichTextInput';
+import { SectionCard } from './SectionCard';
+import { FlagInput } from './FlagInput';
 import {
     AGGREGATE_OPTIONS,
     CRITERION_TYPE_OPTIONS,
@@ -52,6 +54,9 @@ interface Props {
     evaluations: EvaluationsData;
     characters: Character[];
     events: GameEvent[];
+    knownFlags?: readonly string[];
+    focusRequest?: { planId?: string; seq: number };
+    onJumpToEvent?: (eventId: string) => void;
     onChange: (next: EvaluationsData) => void;
 }
 
@@ -62,10 +67,16 @@ const btnSm = 'px-2.5 py-1 text-xs rounded border border-slate-200 hover:border-
 const CLASS_OPTIONS = Object.values(CharacterClass);
 const AFFILIATION_OPTIONS = Object.values(Affiliation);
 
-export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, events, onChange }) => {
+export const EvaluationPanel: React.FC<Props> = ({
+    evaluations, characters, events, knownFlags = [], focusRequest, onJumpToEvent, onChange,
+}) => {
     const plans = evaluations.plans ?? [];
     const [selectedId, setSelectedId] = useState<string | null>(plans[0]?.id ?? null);
     const [flagDrafts, setFlagDrafts] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        if (focusRequest?.planId) setSelectedId(focusRequest.planId);
+    }, [focusRequest?.seq, focusRequest?.planId]);
 
     const activePlan: EvaluationPlan | null = useMemo(
         () => plans.find(p => p.id === selectedId) ?? plans[0] ?? null,
@@ -174,14 +185,15 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                 ) : (
                     <>
                         {/* 基础信息 & 方案开关 */}
-                        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                                <div>
-                                    <h3 className="font-bold text-slate-800 text-base">方案基础设置</h3>
-                                    <p className="text-xs text-slate-400">所有字段名和数值完全自定义，修改后可在「测试沙盒」即时预览结算结果</p>
-                                </div>
+                        <SectionCard
+                            tone="identity"
+                            title="方案基础设置"
+                            badge="基础"
+                            subtitle="所有字段名和数值完全自定义，修改后可在「测试沙盒」即时预览结算结果"
+                            bodyClassName="p-5 space-y-4"
+                            actions={(
                                 <div className="flex items-center gap-2">
-                                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer px-2.5 py-1 rounded border border-slate-200 bg-slate-50">
+                                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer px-2.5 py-1 rounded border border-slate-200 bg-white">
                                         <input
                                             type="checkbox"
                                             className="accent-indigo-600"
@@ -201,7 +213,8 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                         删除方案
                                     </button>
                                 </div>
-                            </div>
+                            )}
+                        >
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
@@ -256,11 +269,10 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                     onChange={e => onChange(patchPlan(evaluations, activePlan.id, { reminderText: e.target.value }))}
                                 />
                             </div>
-                        </section>
+                        </SectionCard>
 
                         {/* 周期调度配置 */}
-                        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                            <h3 className="font-bold text-slate-800 text-base border-b border-slate-100 pb-2">触发周期与提醒</h3>
+                        <SectionCard tone="trigger" title="触发周期与提醒" badge="周期" bodyClassName="p-5 space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                 <div>
                                     <label className={labelCls}>调度模式</label>
@@ -339,23 +351,25 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                     }))}
                                 />
                             </div>
-                        </section>
+                        </SectionCard>
 
                         {/* 考核条目列表 */}
-                        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                                <div>
-                                    <h3 className="font-bold text-slate-800 text-base">考核指标 ({activePlan.criteria.length})</h3>
-                                    <p className="text-xs text-slate-400">可自由组合玩家属性、单个角色、角色群体、flag 与剧情完成度，无固定数值绑定</p>
-                                </div>
+                        <SectionCard
+                            tone="mission"
+                            title={`考核指标 (${activePlan.criteria.length})`}
+                            badge="指标"
+                            subtitle="可自由组合玩家属性、单个角色、角色群体、flag 与剧情完成度"
+                            bodyClassName="p-5 space-y-4"
+                            actions={(
                                 <button
                                     type="button"
                                     onClick={() => onChange(addCriterion(evaluations, activePlan.id, 'PLAYER_STAT'))}
-                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded transition-colors"
+                                    className="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold rounded transition-colors"
                                 >
                                     ＋ 添加考核指标
                                 </button>
-                            </div>
+                            )}
+                        >
 
                             {activePlan.criteria.length === 0 && (
                                 <div className="p-4 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
@@ -654,12 +668,13 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3 rounded border border-slate-200">
                                                 <div>
                                                     <label className={labelCls}>剧情标记名 (flagName)</label>
-                                                    <input
-                                                        className={`${inputCls} font-mono`}
+                                                    <FlagInput
                                                         value={cr.flagName ?? ''}
+                                                        knownFlags={knownFlags}
                                                         placeholder="如: met_julian"
-                                                        onChange={e => onChange(patchCriterion(evaluations, activePlan.id, cr.id, {
-                                                            flagName: e.target.value,
+                                                        className={`${inputCls} font-mono flex-1 min-w-[140px]`}
+                                                        onChange={val => onChange(patchCriterion(evaluations, activePlan.id, cr.id, {
+                                                            flagName: val,
                                                         }))}
                                                     />
                                                 </div>
@@ -697,23 +712,25 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                     </div>
                                 ))}
                             </div>
-                        </section>
+                        </SectionCard>
 
                         {/* 评级档位与奖惩 */}
-                        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                                <div>
-                                    <h3 className="font-bold text-slate-800 text-base">评级档位与结算奖惩 ({activePlan.tiers.length})</h3>
-                                    <p className="text-xs text-slate-400">按从高到低顺序匹配首个满足门槛的档位；建议保留一条兜底档位（minScore=0, minPassed=0）</p>
-                                </div>
+                        <SectionCard
+                            tone="reward"
+                            title={`评级档位与结算奖惩 (${activePlan.tiers.length})`}
+                            badge="结算"
+                            subtitle="按从高到低顺序匹配首个满足门槛的档位；建议保留一条兜底档位（minScore=0, minPassed=0）"
+                            bodyClassName="p-5 space-y-4"
+                            actions={(
                                 <button
                                     type="button"
                                     onClick={() => onChange(addTier(evaluations, activePlan.id))}
-                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded transition-colors"
+                                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded transition-colors"
                                 >
                                     ＋ 添加评级档位
                                 </button>
-                            </div>
+                            )}
+                        >
 
                             <div className="space-y-4">
                                 {activePlan.tiers.map((tier, idx) => {
@@ -832,16 +849,28 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                                 </div>
                                                 <div>
                                                     <label className={labelCls}>结算确认后触发后续事件 (nextEventId)</label>
-                                                    <select
-                                                        className={inputCls}
-                                                        value={tier.nextEventId ?? ''}
-                                                        onChange={e => onChange(patchTier(evaluations, activePlan.id, tier.id, {
-                                                            nextEventId: e.target.value || null,
-                                                        }))}
-                                                    >
-                                                        <option value="">不触发后续事件</option>
-                                                        {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title} ({ev.id})</option>)}
-                                                    </select>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <select
+                                                            className={`${inputCls} flex-1`}
+                                                            value={tier.nextEventId ?? ''}
+                                                            onChange={e => onChange(patchTier(evaluations, activePlan.id, tier.id, {
+                                                                nextEventId: e.target.value || null,
+                                                            }))}
+                                                        >
+                                                            <option value="">不触发后续事件</option>
+                                                            {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title} ({ev.id})</option>)}
+                                                        </select>
+                                                        {tier.nextEventId && onJumpToEvent && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onJumpToEvent(tier.nextEventId!)}
+                                                                className="text-xs px-2.5 py-1.5 rounded border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 shrink-0"
+                                                                title="跳转到该后续剧情"
+                                                            >
+                                                                跳转 ↗
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -923,14 +952,15 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                                         </span>
                                                     ))}
                                                 </div>
-                                                <div className="flex items-center gap-2">
-                                                    <input
-                                                        className={`${inputCls} font-mono max-w-xs`}
-                                                        placeholder="输入新 flag 名，如 eval_passed"
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <FlagInput
                                                         value={flagKeyDraft}
-                                                        onChange={e => setFlagDrafts(prev => ({
+                                                        knownFlags={knownFlags}
+                                                        placeholder="输入新 flag 名，如 eval_passed"
+                                                        className={`${inputCls} font-mono flex-1 min-w-[160px]`}
+                                                        onChange={val => setFlagDrafts(prev => ({
                                                             ...prev,
-                                                            [`${activePlan.id}:${tier.id}`]: e.target.value,
+                                                            [`${activePlan.id}:${tier.id}`]: val,
                                                         }))}
                                                     />
                                                     <button
@@ -961,7 +991,7 @@ export const EvaluationPanel: React.FC<Props> = ({ evaluations, characters, even
                                     );
                                 })}
                             </div>
-                        </section>
+                        </SectionCard>
                     </>
                 )}
             </main>

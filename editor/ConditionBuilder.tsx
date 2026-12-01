@@ -6,7 +6,8 @@
 
 import React from 'react';
 import { EventConditions, StatCondition, CharacterId, LocationId, GameEvent } from '../types';
-import { eventLabel, PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
+import { PLAYER_STATS, CHAR_STATS, COMPARISONS } from './model';
+import { FlagInput } from './FlagInput';
 
 interface Props {
     conditions: EventConditions;
@@ -15,21 +16,28 @@ interface Props {
     events: GameEvent[];
     characters: { id: CharacterId; name: string }[];
     locations: { id: LocationId; name: string }[];
+    /** 已知 flag 列表，供输入框下拉联想，防止手误拼错 */
+    knownFlags?: readonly string[];
 }
 
-const selectClass ='px-2 py-1.5 border border-slate-300 rounded bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300';
+const selectClass = 'px-2 py-1.5 border border-slate-300 rounded bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-300';
 const inputClass = selectClass;
-const addBtnClass = 'text-xs px-2.5 py-1.5 rounded border border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 transition-colors';
+const addBtnClass = 'text-xs px-2.5 py-1.5 rounded border border-dashed border-amber-300 text-amber-700 hover:bg-amber-50 transition-colors';
 const removeBtnClass = 'text-slate-400 hover:text-red-500 px-1.5 text-base leading-none';
 
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const Section: React.FC<{ title: string; dotColor: string; children: React.ReactNode }> = ({ title, dotColor, children }) => (
     <div className="space-y-2">
-        <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">{title}</div>
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+            <span className={`w-2 h-2 rounded-xs shrink-0 ${dotColor}`} aria-hidden="true" />
+            <span>{title}</span>
+        </div>
         {children}
     </div>
 );
 
-export const ConditionBuilder: React.FC<Props> = ({ conditions, onChange, events = [], characters = [], locations = [] }) => {
+export const ConditionBuilder: React.FC<Props> = ({
+    conditions, onChange, events = [], characters = [], locations = [], knownFlags = [],
+}) => {
     const c = conditions;
     const patch = (p: Partial<EventConditions>) => onChange({ ...c, ...p });
 
@@ -65,9 +73,9 @@ export const ConditionBuilder: React.FC<Props> = ({ conditions, onChange, events
     return (
         <div className="space-y-4">
             {/* 数值条件 */}
-            <Section title="数值条件（全部满足才触发）">
+            <Section title="数值条件（全部满足才触发）" dotColor="bg-emerald-500">
                 {stats.map((s, i) => (
-                    <div key={i} className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded p-2">
+                    <div key={i} className="flex items-center gap-2 flex-wrap bg-emerald-50/40 border border-emerald-200/80 rounded p-2">
                         <select className={selectClass} value={s.target}
                             onChange={e => patchStat(i, { target: e.target.value as StatCondition['target'] })}>
                             <option value="PLAYER">玩家</option>
@@ -84,20 +92,23 @@ export const ConditionBuilder: React.FC<Props> = ({ conditions, onChange, events
                         </select>
                         <input type="number" className={`${inputClass} w-20`} value={s.value}
                             onChange={e => patchStat(i, { value: Number(e.target.value) })} />
-                        <button className={removeBtnClass} title="删除此条件"
+                        <button type="button" className={removeBtnClass} title="删除此条件"
                             onClick={() => setStats(stats.filter((_, idx) => idx !== i))}>×</button>
                     </div>
                 ))}
-                <button className={addBtnClass} onClick={addStat}>+ 添加数值条件</button>
+                <button type="button" className={addBtnClass} onClick={addStat}>+ 添加数值条件</button>
             </Section>
 
             {/* flag 条件 */}
-            <Section title="剧情标记（flag）条件">
+            <Section title="剧情标记（flag）条件" dotColor="bg-teal-500">
                 {flagEntries.map(([key, val], i) => (
-                    <div key={i} className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded p-2">
-                        <input className={`${inputClass} flex-1 min-w-[180px] font-mono`} value={key}
-                            placeholder="flag 名称，如 dark_net_invited"
-                            onChange={e => patchFlagKey(i, e.target.value)} />
+                    <div key={i} className="flex items-center gap-2 flex-wrap bg-teal-50/40 border border-teal-200/80 rounded p-2">
+                        <FlagInput
+                            value={key}
+                            knownFlags={knownFlags}
+                            onChange={nextKey => patchFlagKey(i, nextKey)}
+                            className={`${inputClass} flex-1 min-w-[160px] font-mono`}
+                        />
                         <span className="text-xs text-slate-500">需要为</span>
                         <select className={selectClass} value={String(val)}
                             onChange={e => {
@@ -107,23 +118,23 @@ export const ConditionBuilder: React.FC<Props> = ({ conditions, onChange, events
                             <option value="true">已设立（true）</option>
                             <option value="false">未设立（false）</option>
                         </select>
-                        <button className={removeBtnClass} title="删除此条件"
+                        <button type="button" className={removeBtnClass} title="删除此条件"
                             onClick={() => setFlags(flagEntries.filter((_, idx) => idx !== i))}>×</button>
                     </div>
                 ))}
-                <button className={addBtnClass} onClick={() => setFlags([...flagEntries, ['new_flag', true]])}>+ 添加标记条件</button>
+                <button type="button" className={addBtnClass} onClick={() => setFlags([...flagEntries, ['new_flag', true]])}>+ 添加标记条件</button>
             </Section>
 
             {/* 天数 / 地点 */}
-            <Section title="其他条件">
-                <div className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded p-2">
+            <Section title="时间与地点限制" dotColor="bg-amber-500">
+                <div className="flex items-center gap-2 flex-wrap bg-amber-50/40 border border-amber-200/80 rounded p-2">
                     <span className="text-sm text-slate-600">最早第</span>
                     <input type="number" min={1} className={`${inputClass} w-20`}
                         value={c.minDay ?? ''} placeholder="不限"
                         onChange={e => patch({ minDay: e.target.value === '' ? undefined : Number(e.target.value) })} />
                     <span className="text-sm text-slate-600">天触发（留空 = 不限）</span>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="flex items-center gap-2 flex-wrap bg-amber-50/40 border border-amber-200/80 rounded p-2">
                     <span className="text-sm text-slate-600">要求身处</span>
                     <select className={selectClass} value={c.locationId ?? ''}
                         onChange={e => patch({ locationId: (e.target.value || undefined) as LocationId | undefined })}>
@@ -134,16 +145,16 @@ export const ConditionBuilder: React.FC<Props> = ({ conditions, onChange, events
             </Section>
 
             {/* 已完成事件 */}
-            <Section title="需要先完成的剧情">
+            <Section title="需要先完成的剧情" dotColor="bg-sky-500">
                 {events.length === 0 && <div className="text-xs text-slate-400">（暂无其他事件可选）</div>}
                 <div className="flex flex-wrap gap-2">
                     {events.map(ev => (
-                        <button key={ev.id} onClick={() => toggleDoneId(ev.id)}
+                        <button key={ev.id} type="button" onClick={() => toggleDoneId(ev.id)}
                             className={`text-xs px-2.5 py-1.5 rounded border transition-colors ${doneIds.includes(ev.id)
-                                ? 'bg-indigo-600 border-indigo-600 text-white'
-                                : 'border-slate-300 text-slate-500 hover:border-indigo-300 hover:text-indigo-600'}`}>
+                                ? 'bg-sky-600 border-sky-600 text-white'
+                                : 'border-slate-300 text-slate-600 hover:border-sky-300 hover:text-sky-700'}`}>
                             {ev.title}
-                            <span className="ml-1.5 opacity-50 font-mono text-[10px]">{ev.id}</span>
+                            <span className="ml-1.5 opacity-55 font-mono text-[10px]">{ev.id}</span>
                         </button>
                     ))}
                 </div>
